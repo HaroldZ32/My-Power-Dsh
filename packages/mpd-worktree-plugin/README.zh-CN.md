@@ -31,9 +31,11 @@
   `{teamId, member}` 幂等；worktree 落在 `<worktree dir>/<teamId>/<member slug>`，分支为
   `agent/<teamId>/<member slug>`。
 - `cwdForMember(exec, { teamId, member }) -> string | undefined` —— compaction reseed 使用的只读查询。
+- `retireTeamWorktrees(request)` —— 团队生命周期的可选回调。该回调检查成员索引和 Git 登记，通过非强制
+  Git 移除回收符合条件的工作树，并保留分支。
 
-两个方法**永不抛出**。工作区不是 git 仓库、本行被禁用或创建失败时返回 `undefined`，并在行日志里写
-**恰好一行**；成员随后回落到共享 checkout —— 也就是今天的行为。
+服务会自行处理失败。创建无法提供工作树时，成员使用共享 checkout，日志只记录一次原因。执行器或 Git 状态无法
+确认时，回收会推迟。用户操作流程和保留规则见 [Agent 工作树](../../docs/worktree.zh-CN.md)。
 
 ## 配置
 

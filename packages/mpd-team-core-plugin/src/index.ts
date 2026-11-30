@@ -24,8 +24,8 @@
 // this bundle's captains, skills and docs already use, and a plan/task contract is the same
 // concept under either implementation — the alternative (inventing new names for old ideas) is
 // what makes a migration unreadable.
-import { existsSync, readdirSync } from "node:fs"
-import { join } from "node:path"
+import { existsSync, readdirSync, realpathSync } from "node:fs"
+import { isAbsolute, join } from "node:path"
 import { rowLogLine, isRecord, createLazyDshAdapter, dshSeamInject, DSH_SEAM_COMMANDS, DSH_SEAM_TOOLS, type DshAdapter, type DshContextPressure, type DshToolExec } from "../../mpd-dsh-adapter-plugin/src/index"
 import { toolCard } from "../../mpd-dsh-adapter-plugin/src/dshgo-view.ts"
 import { agentTeamsDispatchCard, agentTeamsPlanCard, agentTeamsTaskCard } from "./tool-cards.ts"
@@ -93,6 +93,7 @@ import { withProjectTaskWrite } from "./task-ownership"
 import { commitResplit, resplitTicketAccepted } from "./cellwork-resplit"
 import { installIdleGuard, withIdlePreamble } from "./idle-guard"
 import { memberWorktreeLookup, type MemberWorktreeAssignment } from "./worktree.ts"
+import { beginWorktreeWake, reconcileTeamWorktrees, type WorktreeResident } from "./worktree-retirement.ts"
 import { appendTeamJournal } from "./team-journal.ts"
 import { GraphModels } from "./graph-model"
 import type { GraphModel } from "../../mpd-graph-core/src/index.ts"
@@ -1715,6 +1716,29 @@ export function apply(ctx: any): void {
         rowLogLine("mpd-team-core", "the failed-spawn worktree " + ref.teamId + "/" + ref.member + " could not be released: " + String((error as Error)?.message ?? error))
       }
     },
+    worktreeResidents: (caller): readonly WorktreeResident[] | undefined => {
+      /** The exact caller must be present before an empty or degraded registry could authorize removal. */
+      const agents = dsh.liveAgents()
+      if (!agents.some((agent) => agent === caller.agent)) return undefined
+      /** Keep both registry and session identities, including a reseed with a different board handle. */
+      const residents: WorktreeResident[] = []
+      for (const agent of agents) {
+        /** Never infer cwd from the host process when deciding whether a checkout is in use. */
+        const session = agent.session as { id?: unknown; header?: { cwd?: unknown } } | undefined
+        if (typeof agent.id !== "string" || typeof session?.id !== "string" || typeof session.header?.cwd !== "string" || !isAbsolute(session.header.cwd)) return undefined
+        /** The inherited header is a state root; the host separately records the actual child cwd. */
+        const effective = dsh.agentWorkingDirectory?.(agent)
+        if (effective === undefined || !isAbsolute(effective)) return undefined
+        /** Aliases into the target must count just like their canonical paths. */
+        const cwd = existsSync(effective) ? realpathSync(effective) : effective
+        residents.push({ id: session.id, cwd })
+        if (agent.id !== session.id) residents.push({ id: agent.id, cwd })
+        if (session.header.cwd !== effective) residents.push({ id: session.id, cwd: existsSync(session.header.cwd) ? realpathSync(session.header.cwd) : session.header.cwd })
+      }
+      return residents
+    },
+    holdColdWorktreeSession: (sessionId) => dsh.holdColdTeamSession?.(sessionId) ?? Promise.resolve(undefined),
+    worktreeDispatchInFlight: (memberId) => idleGuard.dispatchInFlight(memberId),
     beginDispatch: (memberId) => idleGuard.beginDispatch(memberId),
     assertPlanGraph,
     assertScopesOrdered,
@@ -3284,6 +3308,12 @@ export function apply(ctx: any): void {
             rowLogLine("mpd-team-core", `[mpd-team-core] the mailbox recorded ${message.id}; ${member.name} has no executor handle`)
             continue
           }
+          if (mailTeam !== undefined && readTeam(workspace, mailTeam.teamId)?.endedAt !== undefined) {
+            recordWake(workspace, message.id, { sent: false, reason: "the owning team ended before wake delivery" }, now())
+            continue
+          }
+          /** Waking a cold recipient keeps its checkout live until the executor accepts or refuses. */
+          const closeWindow = beginWorktreeWake(member.handle)
           try {
             await executor().send(exec.agent, member.handle, `[${message.subject}]\n\n${message.body}`, exec.signal)
             recordWake(workspace, message.id, { sent: true }, now())
@@ -3293,6 +3323,8 @@ export function apply(ctx: any): void {
             // now WITH the reason on the durable side, exactly as the cellwork captain path does.
             recordWake(workspace, message.id, { sent: false, reason: `the transport refused it: ${String((error as Error)?.message ?? error)}` }, now())
             rowLogLine("mpd-team-core", `[mpd-team-core] the mailbox recorded ${message.id} but the transport refused it: ${String((error as Error)?.message ?? error)}`)
+          } finally {
+            closeWindow()
           }
         }
         if (delivered.length > 0) markDelivered(workspace, delivered, now())
@@ -3539,7 +3571,7 @@ export function apply(ctx: any): void {
       const title = sessionTitleOf(exec)
       /** The caller this action acts as, built exactly like every other team action's caller. */
       const caller: TeamActionCaller = {
-        workspace, sessionId, lineage,
+        workspace, checkoutRoot: dsh.workspaceRoot(exec), sessionId, lineage,
         ...(title === "" ? {} : { title }),
         ...(exec.agent === undefined ? {} : { agent: exec.agent }),
         ...(exec.signal === undefined ? {} : { signal: exec.signal }),
@@ -3741,6 +3773,9 @@ export function apply(ctx: any): void {
         if (workspace === "") return undefined
         void (async () => {
           try {
+            if (agent !== undefined && !sessionIsDelegatedChild({ agent })) {
+              reconcileTeamWorktrees(teamActionsDeps, { workspace, sessionId, lineage: [], agent })
+            }
             for (const team of listTeams(workspace)) {
               if (!team.members.some((member) => member.executorRef === sessionId)) continue
               /** The record as it stands on disk RIGHT NOW, never a snapshot from an earlier read. */

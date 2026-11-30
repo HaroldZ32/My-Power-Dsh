@@ -4,7 +4,7 @@
 // What this row owns (frozen contract: `.mpd/plans/agent-worktrees.md` §3 Lane A):
 //   * the linked worktree tools (create / list / status / merge / remove) and their state file
 //     `<ws>/.mpd/worktrees/index.json` (atomic write, tolerant read, in-process critical section);
-//   * the `mpdWorktree` service (`createForMember` / `cwdForMember`) — the ONLY surface the team-core
+//   * the `mpdWorktree` service for member allocation, reseeding and retirement — the ONLY surface the team-core
 //     and cellwork lanes call, which NEVER throws: a degraded spawn is today's shared-checkout
 //     behaviour plus ONE log line (D4);
 //   * the config knobs in `src/config.ts` (row config, optionally overlaid by `.mpd/mpd.jsonc`

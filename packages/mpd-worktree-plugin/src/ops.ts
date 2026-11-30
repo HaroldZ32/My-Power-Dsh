@@ -30,6 +30,7 @@ import {
   worktreePaths,
 } from "./git.ts"
 import { canonicalPath, isUnderRoot, isValidName, slugify } from "./paths.ts"
+import { createRetirement, type RetirementRequest } from "./retirement.ts"
 import { readIndex, withLock, writeIndex, type WorktreeEntry, type WorktreeStatus } from "./store.ts"
 
 /** Everything one operation needs: the CALLING session's workspace root, the effective config, one log sink. */
@@ -246,6 +247,8 @@ export interface MpdWorktreeService {
    * @returns the existing path, or undefined when no active worktree is recorded (never a throw).
    */
   cwdForMember: (exec: unknown, ref: MemberRef) => string | undefined
+  /** Reconcile ended team checkouts under a directly supplied canonical workspace. */
+  retireTeamWorktrees: (request: RetirementRequest) => Promise<void>
 }
 
 /** Construction inputs for {@link createWorktreeService}. */
@@ -426,7 +429,7 @@ function createEntry(deps: WorktreeDeps, plan: CreatePlan): CreateResult {
       (candidate) => !(candidate.key === key || candidate.name === plan.name || canonicalPath(candidate.path) === canonicalPath(plan.path)),
     )
     try {
-      writeIndex(file, { version: 1, worktrees: [...kept, entry] })
+      writeIndex(file, { ...index, worktrees: [...kept, entry] })
     } catch (error) {
       // An unrecorded worktree must not survive: a retry would hit `path-exists`/`branch-exists`.
       // The branch is deleted only when THIS call created it, so a reattached branch keeps its commits.
@@ -648,8 +651,14 @@ export function worktreeStatus(deps: WorktreeDeps, name: string): WorktreeRecord
 export function mergeWorktree(deps: WorktreeDeps, args: MergeArgs): MergeResult {
   /** The state file this call reads and finally updates. */
   const file = indexFile(deps)
+  return withLock(file, () => mergeRecordedWorktree(deps, args, file))
+}
+
+/** Keep the checked-out branch and its index row stable through the whole merge. */
+function mergeRecordedWorktree(deps: WorktreeDeps, args: MergeArgs, file: string): MergeResult {
   /** The record the caller addressed. */
   const entry = findEntry(file, typeof args.name === "string" ? args.name.trim() : "")
+  if (entry.retiringGitDir !== undefined) throw new WorktreeError("retirement-pending", "automatic retirement recovery needs the checkout's existing Git registration; retry after the next top-level turn")
   if (entry.status !== "active") {
     throw new WorktreeError("not-active", `"${entry.name}" is ${entry.status}, not active; nothing to merge`)
   }
@@ -695,16 +704,14 @@ export function mergeWorktree(deps: WorktreeDeps, args: MergeArgs): MergeResult 
   }
   /** The merge commit the main checkout now points at. */
   const commit = headSha(repo) ?? ""
-  withLock(file, () => {
-    /** The index re-read inside the lock, so the status write lands on the current file. */
-    const index = readIndex(file)
-    /** The record this merge addresses. */
-    const target = index.worktrees.find((candidate) => candidate.key === entry.key)
-    if (target !== undefined) {
-      target.status = "merged"
-      writeIndex(file, index)
-    }
-  })
+  /** Re-read the index for its sibling entries and reconciliation state. */
+  const index = readIndex(file)
+  /** The record this merge addresses. */
+  const target = index.worktrees.find((candidate) => candidate.key === entry.key)
+  if (target !== undefined) {
+    target.status = "merged"
+    writeIndex(file, index)
+  }
   return { merged: true, branch: entry.branch, into, commit }
 }
 
@@ -718,9 +725,15 @@ export function mergeWorktree(deps: WorktreeDeps, args: MergeArgs): MergeResult 
 export function removeWorktree(deps: WorktreeDeps, args: RemoveArgs): RemoveResult {
   /** The state file this call reads and finally updates. */
   const file = indexFile(deps)
+  return withLock(file, () => removeRecordedWorktree(deps, args, file))
+}
+
+/** Serialize an explicit removal with automatic retirement of the same registration. */
+function removeRecordedWorktree(deps: WorktreeDeps, args: RemoveArgs, file: string): RemoveResult {
   /** The record the caller addressed. */
   const entry = findEntry(file, typeof args.name === "string" ? args.name.trim() : "")
-  if (entry.status === "removed" && entry.branchPending !== true) {
+  if (entry.retiringGitDir !== undefined) throw new WorktreeError("retirement-pending", "automatic retirement recovery needs the checkout's existing Git registration; retry after the next top-level turn")
+  if (entry.status === "removed" && entry.branchPending !== true && entry.retired !== true) {
     return { removed: true, name: entry.name, path: entry.path, branch: entry.branch, branchDeleted: false }
   }
   /** The repository, re-canonicalised; a moved checkout refuses instead of deleting the wrong tree. */
@@ -774,20 +787,19 @@ export function removeWorktree(deps: WorktreeDeps, args: RemoveArgs): RemoveResu
   const branchFailure = branchPresent ? deleteBranch(repo, entry.branch, force) : undefined
   /** The terminal status this removal records. */
   const status: WorktreeStatus = "removed"
-  withLock(file, () => {
-    /** The index re-read inside the lock, so the tombstone lands on the current file. */
-    const index = readIndex(file)
-    /** The record this removal addresses. */
-    const target = index.worktrees.find((candidate) => candidate.key === entry.key)
-    if (target !== undefined) {
-      target.status = status
-      // A tombstone whose branch git refused to delete stays REPEATABLE: the flag makes a later
-      // remove retry the branch, instead of returning at the terminal-status check above.
-      if (branchFailure === undefined) delete target.branchPending
-      else target.branchPending = true
-      writeIndex(file, index)
-    }
-  })
+  /** Re-read the index for its sibling entries and reconciliation state. */
+  const index = readIndex(file)
+  /** The record this removal addresses. */
+  const target = index.worktrees.find((candidate) => candidate.key === entry.key)
+  if (target !== undefined) {
+    target.status = status
+    delete target.retired
+    delete target.retirementReason
+    // A failed branch deletion remains retryable through the manual tool.
+    if (branchFailure === undefined) delete target.branchPending
+    else target.branchPending = true
+    writeIndex(file, index)
+  }
   return {
     removed: true,
     name: entry.name,
@@ -817,6 +829,7 @@ export function createForMember(deps: WorktreeDeps, ref: MemberRef): { path: str
   const file = indexFile(deps)
   /** An active record for this pair, when one exists. */
   const existing = readIndex(file).worktrees.find((candidate) => candidate.key === key && candidate.status === "active")
+  if (existing?.retiringGitDir !== undefined) return undefined
   // Only a directory git STILL MANAGES may be returned: a leftover directory whose registration git
   // dropped is not a worktree, and handing it to the child would point the member at a dead cwd.
   if (existing !== undefined && existsSync(existing.path) && isGitManaged(existing)) {
@@ -885,6 +898,7 @@ export function createWorktreeService(options: WorktreeServiceOptions): MpdWorkt
    */
   const depsFor = (exec: unknown): WorktreeDeps => ({ root: options.rootOf(exec), config: options.config, log: options.log })
   return {
+    retireTeamWorktrees: createRetirement(options.config, options.log),
     createForMember: (exec, ref) => {
       try {
         return createForMember(depsFor(exec), ref)

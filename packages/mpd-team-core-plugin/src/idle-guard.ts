@@ -82,6 +82,8 @@ export interface IdleGuard {
    * @returns the release for this window.
    */
   beginDispatch(sessionId: string): () => void
+  /** True until the host accepts or refuses the current cold-start delivery. */
+  dispatchInFlight(sessionId: string): boolean
   /** Every registration this installer made, for the row's own disposal list. */
   readonly disposers: ReadonlyArray<() => void>
 }
@@ -388,6 +390,7 @@ export function installIdleGuard(dsh: IdleGuardSeams): IdleGuard {
       return (): void => { controlSeats.delete(sessionId) }
     },
     beginDispatch,
+    dispatchInFlight: (sessionId: string): boolean => dispatching.has(sessionId),
     disposers,
   }
 }

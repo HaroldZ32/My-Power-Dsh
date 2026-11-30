@@ -34,10 +34,12 @@ team-core and cellwork lanes may call:
   `agent/<teamId>/<member slug>`.
 - `cwdForMember(exec, { teamId, member }) -> string | undefined` — the read-only lookup a compaction
   reseed uses.
+- `retireTeamWorktrees(request)` — the optional team-lifecycle callback. It checks the member index
+  and Git registration, retires eligible checkouts with non-forced Git removal, and keeps the branch.
 
-Both methods NEVER throw. A non-repository workspace, a disabled row or a failed create returns
-`undefined` and writes exactly ONE line to the row log; the member then spawns in the shared checkout
-— today's behaviour.
+The service contains failures. When creation cannot provide a worktree, the member uses the shared
+checkout and the reason is logged once. Retirement defers when executor or Git state is uncertain.
+See the user workflow and retention rules in [Agent worktrees](../../docs/worktree.md).
 
 ## Config
 

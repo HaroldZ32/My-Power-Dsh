@@ -27,11 +27,12 @@ export const GIT_TIMEOUT_CODE = -2
  * @param args the git arguments, in argv order.
  * @param timeoutMs the wall-clock bound for this invocation; defaults to {@link GIT_TIMEOUT_MS}.
  * @param env optional child environment for isolated copy operations.
+ * @param maxBuffer optional bytes per stream for bounded large Git inventories.
  * @returns the exit code and both streams; never throws.
  */
-export function runGit(cwd: string, args: readonly string[], timeoutMs: number = GIT_TIMEOUT_MS, env?: NodeJS.ProcessEnv): GitResult {
+export function runGit(cwd: string, args: readonly string[], timeoutMs: number = GIT_TIMEOUT_MS, env?: NodeJS.ProcessEnv, maxBuffer?: number): GitResult {
   /** The child's captured result; spawnSync kills a run past the bound and reports `ETIMEDOUT`. */
-  const result = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL", env })
+  const result = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL", env, ...(maxBuffer === undefined ? {} : { maxBuffer }) })
   /** Whether the bound, not git, ended the run; that answer must not be confused with a spawn failure. */
   const timedOut = (result.error as { code?: string } | undefined)?.code === "ETIMEDOUT"
   return {

@@ -57,8 +57,8 @@ deployment-owned and out of scope for this bundle.
    It owns that HEAD; it never commits in the main checkout.
 4. **Merge** — the captain merges the member's branch into the wave branch with `mpd_worktree_merge`
    (default target: the main checkout's current branch) after the review verdict.
-5. **Remove** — `mpd_worktree_remove` deletes the worktree and its branch once it is merged, or with
-   `force` when it is not.
+5. **Retire** — ending the team retires eligible member checkouts after the executor releases them.
+   The branch is kept. Use `mpd_worktree_remove` to explicitly remove a checkout and its branch.
 
 **The merge is manual and captain-driven.** There is no merge queue and no gate runs automatically
 after a merge: the captain decides the order, runs the merge and re-runs the wave gates on the merged
@@ -126,6 +126,19 @@ read-only members, which are skipped by design.
   workspace that is itself a subdirectory of a larger git repository is therefore refused; a repo at
   the workspace root or nested under it is supported.
 - The official executor fallback cannot set `cwd`, so such a member runs in the shared checkout.
-- Worktrees are not destroyed automatically when a team ends; `mpd_worktree_remove` is explicit.
+- Explicit and automatic team endings use the same retirement checks. The end must be recorded and
+  MPD must be able to verify that the member's executor and checkout are no longer in use. A subsequent
+  top-level turn or team approval retries eligible entries from older runs and interrupted cleanup.
+  Historical passes inspect up to eight indexed checkouts and rotate through the index across restarts.
+- Retirement preserves branch tips, manual worktrees and project-owned checkouts. It retains worktrees
+  with tracked edits, unmerged commits, user files (including ignored files), unknown CodeGraph
+  entries, locks or mismatched Git state. It can discard a verified, completed CodeGraph database,
+  its generated ignore file and the MPD initialization cooldown stamp. Database sidecars and daemon
+  files are retained. Retention reasons are recorded in the index and summarized in the worktree row
+  log when they change. A late file keeps the checkout. If restoration needs operator attention, the
+  retention reason names its staged path.
+- Automatic retirement requires the live agent registry, effective working directories and an
+  exclusive write lease on the member's existing session log. It defers on hosts that cannot provide
+  these checks. The manual tools remain available.
 - Only the native in-process subagent backend is covered. External/SDK subagent providers were not
   traced and are not claimed.

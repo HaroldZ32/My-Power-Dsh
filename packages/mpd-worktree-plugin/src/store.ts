@@ -6,11 +6,11 @@
 //   * TOLERANT READ — a corrupt or absent file reads as an EMPTY index, never a throw: a damaged
 //     state file must not wedge every worktree operation.
 //
-// The in-process lock is a RE-ENTRANCY guard, not a queue: every mutation below is a synchronous
-// spawnSync sequence, so the event loop cannot interleave two of them. The guard still matters because
-// a future async step would otherwise race, and because it makes the critical section explicit.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+// Synchronous index transactions use the same process-owned SQLite lock pattern as project admission.
+// Older hosts without the builtin keep the manual tools' in-process guard.
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
+import type * as Sqlite from "node:sqlite"
 
 /** The lifecycle of one recorded worktree. */
 export type WorktreeStatus = "active" | "merged" | "removed"
@@ -39,6 +39,12 @@ export interface WorktreeEntry {
   status: WorktreeStatus
   /** True when the directory is gone but the branch could not be deleted yet; a later remove retries it. */
   branchPending?: boolean
+  /** Automatic retirement kept the branch for a later explicit removal. */
+  retired?: true
+  /** Last reported automatic retention reason, kept across process restarts. */
+  retirementReason?: string
+  /** Exact linked Git administrative directory while staged retirement is recoverable. */
+  retiringGitDir?: string
 }
 
 /** The whole state file. */
@@ -47,6 +53,8 @@ export interface WorktreeIndex {
   version: 1
   /** Every record the row has created, including tombstones. */
   worktrees: WorktreeEntry[]
+  /** Last indexed key attempted by the bounded legacy reconciliation. */
+  retirementCursor?: string
 }
 
 /** An empty, well-formed index — the answer for a missing or unreadable file. */
@@ -78,7 +86,10 @@ function isEntry(value: unknown): value is WorktreeEntry {
     statuses.includes(record.status) &&
     (record.teamId === undefined || typeof record.teamId === "string") &&
     (record.member === undefined || typeof record.member === "string") &&
-    (record.branchPending === undefined || typeof record.branchPending === "boolean")
+    (record.branchPending === undefined || typeof record.branchPending === "boolean") &&
+    (record.retired === undefined || record.retired === true) &&
+    (record.retirementReason === undefined || typeof record.retirementReason === "string") &&
+    (record.retiringGitDir === undefined || typeof record.retiringGitDir === "string")
   )
 }
 
@@ -88,18 +99,31 @@ function isEntry(value: unknown): value is WorktreeEntry {
  * @returns the parsed index, or an empty index when the file is absent, unparsable or misshapen.
  */
 export function readIndex(file: string): WorktreeIndex {
+  return loadIndex(file, false) ?? emptyIndex()
+}
+
+/** Read a complete version-1 index before automatic retirement can rewrite it. */
+export function readRetirementIndex(file: string): WorktreeIndex | undefined {
+  return loadIndex(file, true)
+}
+
+/** Parse the index once, with an all-or-nothing read for automatic mutation. */
+function loadIndex(file: string, strict: boolean): WorktreeIndex | undefined {
   try {
     /** The file's raw text; the try/catch below covers the read as well as the parse. */
     const text = readFileSync(file, "utf8")
     /** The parsed JSON value, narrowed to the bag shape before any field is read. */
     const parsed: unknown = JSON.parse(text)
-    if (parsed === null || typeof parsed !== "object") return emptyIndex()
-    /** The `worktrees` array, which is the only field this loader trusts. */
-    const list = (parsed as { worktrees?: unknown }).worktrees
-    if (!Array.isArray(list)) return emptyIndex()
-    return { version: 1, worktrees: list.filter((entry): entry is WorktreeEntry => isEntry(entry)) }
+    if (parsed === null || typeof parsed !== "object") return undefined
+    /** The index fields are narrowed before use; the array elements are checked individually. */
+    const { version, worktrees, retirementCursor } = parsed as { version?: unknown; worktrees?: unknown; retirementCursor?: unknown }
+    if (!Array.isArray(worktrees)) return undefined
+    /** Valid records stay available to manual tools even after an unrelated row was damaged. */
+    const entries = worktrees.filter(isEntry)
+    if (strict && (version !== 1 || entries.length !== worktrees.length || (retirementCursor !== undefined && typeof retirementCursor !== "string"))) return undefined
+    return { version: 1, worktrees: entries, ...(typeof retirementCursor === "string" ? { retirementCursor } : {}) }
   } catch {
-    return emptyIndex()
+    return undefined
   }
 }
 
@@ -126,11 +150,30 @@ const heldLocks = new Set<string>()
  * @param body the mutation; its return value is passed through.
  * @returns whatever `body` returned.
  */
-export function withLock<T>(file: string, body: () => T): T {
+export function withLock<T>(file: string, body: () => T, requireProcessLock: boolean = false): T {
   if (heldLocks.has(file)) throw new Error("[mpd-worktree] internal: re-entrant worktree state mutation for " + file)
   heldLocks.add(file)
   try {
-    return body()
+    /** Resolve the optional builtin lazily so older hosts can still use the manual tools. */
+    const sqlite: typeof Sqlite | undefined = process.getBuiltinModule?.("node:sqlite")
+    if (sqlite === undefined) {
+      if (requireProcessLock) throw new Error("index lock unavailable on this host")
+      return body()
+    }
+    mkdirSync(dirname(file), { recursive: true })
+    /** The database holds only the lock and is released by the OS on interruption. */
+    const lock = file + ".lock.sqlite"
+    /** A pre-existing link cannot redirect SQLite to a different checkout's lock or database. */
+    const stat = lstatSync(lock, { throwIfNoEntry: false })
+    if (stat !== undefined && (!stat.isFile() || stat.nlink !== 1)) throw new Error("unsafe worktree index lock path")
+    /** SQLite owns the OS mutex for the duration of this synchronous transaction. */
+    const db = new sqlite.DatabaseSync(lock)
+    try {
+      db.exec("PRAGMA busy_timeout = 5000; BEGIN IMMEDIATE")
+      return body()
+    } finally {
+      db.close()
+    }
   } finally {
     heldLocks.delete(file)
   }
