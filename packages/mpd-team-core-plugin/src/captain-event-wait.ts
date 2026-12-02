@@ -46,7 +46,10 @@ interface CaptainEventWaitInput {
   readonly warn: (message: string) => void
 }
 
-/** Park the existing tool call on board/mail and host events, with no timeout or polling loop. */
+/** Recheck durable state when filesystem or host events miss a committed change. */
+export const WAKE_RECHECK_MS = 1_000
+
+/** Park the original call on events with a scoped reconciliation timer while it is pending. */
 export function awaitCaptainEvent(input: CaptainEventWaitInput): Promise<CaptainEventWaitResult> {
   return new Promise((resolve, reject) => {
     /** Every subscription belongs to this one promise, never a resumed session. */
@@ -124,6 +127,12 @@ export function awaitCaptainEvent(input: CaptainEventWaitInput): Promise<Captain
       if (!settled && (signal === undefined || typeof offInbox !== "function" || typeof offAgent !== "function"
         || pendingHumanInput(input.agent) === undefined || input.agent.status !== "running")) {
         outcome("unsupported", { reason: "this host cannot safely keep the original running turn steerable and cancellable; use a durable arm after ending the turn" })
+      }
+      if (!settled) {
+        /** A missed notification must not strand the original tool promise. */
+        const timer = setInterval(check, WAKE_RECHECK_MS)
+        timer.unref()
+        disposers.push(() => { clearInterval(timer) })
       }
     } catch (error) {
       finish(() => { reject(error) })

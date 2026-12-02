@@ -1,7 +1,7 @@
 import { resolve } from "node:path"
 import { canSubmitUserTurn, isRecord, userMessage, type DshAdapter, type DshLiveAgent, type DshToolExec } from "../../mpd-dsh-adapter-plugin/src/index"
 import type { ChangeFeed } from "./change-feed.ts"
-import { awaitCaptainEvent, type CaptainEventWaitResult, type WakeEvaluation } from "./captain-event-wait.ts"
+import { awaitCaptainEvent, WAKE_RECHECK_MS, type CaptainEventWaitResult, type WakeEvaluation } from "./captain-event-wait.ts"
 import { readMailbox, type MailMessage } from "./mailbox-store.ts"
 import { projectStateWorkspace } from "./project-admission.ts"
 import { readTeam, recordNamesLead, type TeamRecord, type TaskStatus } from "./team-store.ts"
@@ -241,6 +241,8 @@ export class CaptainWakeController {
   private readonly listeners: Array<() => void> = []
   /** An outstanding coalesced callback, scheduled outside the host event handler. */
   private scheduled: ReturnType<typeof setImmediate> | undefined
+  /** Only pending registrations of live captains need the missed-event backstop. */
+  private reconcile: ReturnType<typeof setTimeout> | undefined
   /** A disposed row cannot enqueue work or create any new subscriptions. */
   private disposed = false
   /** Runtime seams supplied by this row's composition. */
@@ -254,7 +256,7 @@ export class CaptainWakeController {
       const off = deps.dsh.onEvent?.(event, () => { this.queue() })
       if (typeof off === "function") this.listeners.push(off)
     }
-    if (this.listeners.length > 0) this.queue()
+    this.queue()
   }
 
   /** Keep the ready check separate from the status event's dispatch chain. */
@@ -264,6 +266,20 @@ export class CaptainWakeController {
       this.scheduled = undefined
       this.scan()
     })
+  }
+
+  /** Leave one backstop armed for the row, and stop it when no live arm needs it. */
+  private reconcilePending(pending: boolean): void {
+    if (!pending) {
+      clearTimeout(this.reconcile)
+      this.reconcile = undefined
+    } else if (this.reconcile === undefined) {
+      this.reconcile = setTimeout(() => {
+        this.reconcile = undefined
+        this.queue()
+      }, WAKE_RECHECK_MS)
+      this.reconcile.unref()
+    }
   }
 
   /** Subscribe before the registration reads disk. Duplicate mounts reuse a single workspace watch. */
@@ -289,8 +305,11 @@ export class CaptainWakeController {
           const [record] = readWakeHistory(scope, 1)
           if (record === undefined || record.immediate !== undefined || readWakeDecision(scope, record) !== undefined) continue
           this.observe(scope.workspace)
-          this.deliver(scope, record, agent)
-          if (readWakeDecision(scope, record) === undefined) required.add(scope.workspace)
+          try {
+            this.deliver(scope, record, agent)
+          } finally {
+            if (readWakeDecision(scope, record) === undefined) required.add(scope.workspace)
+          }
         } catch (error) {
           this.deps.warn(`captain wake for ${session.sessionId}: ${error instanceof Error ? error.message : String(error)}`)
         }
@@ -300,6 +319,7 @@ export class CaptainWakeController {
         off()
         this.subscriptions.delete(workspace)
       }
+      this.reconcilePending(required.size > 0)
     } catch (error) {
       this.deps.warn(`captain wake scan: ${error instanceof Error ? error.message : String(error)}`)
     }
@@ -395,7 +415,7 @@ export class CaptainWakeController {
     this.observe(scope.workspace)
     /** Parse the declared predicate against the bound board after subscribing. */
     const input = parseCondition(raw, scope, team)
-    if (input.immediate === undefined && (this.listeners.length < 2 || !canSubmitUserTurn(agent)
+    if (input.immediate === undefined && (!canSubmitUserTurn(agent)
       || (agent.status !== "idle" && agent.status !== "running") || typeof this.deps.dsh.submitUserTurn !== "function")) {
       throw new Error("captain wake unsupported: the original captain needs observable idle status and next-turn submission")
     }
@@ -426,6 +446,7 @@ export class CaptainWakeController {
     this.disposed = true
     for (const waiter of this.waits.values()) waiter.abort()
     if (this.scheduled !== undefined) clearImmediate(this.scheduled)
+    this.reconcilePending(false)
     for (const off of this.listeners) off()
     for (const off of this.subscriptions.values()) off()
     this.subscriptions.clear()

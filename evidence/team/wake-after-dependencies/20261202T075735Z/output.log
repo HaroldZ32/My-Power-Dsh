@@ -1,0 +1,29 @@
+.toolchain/node_modules/.bin/bun test (exit 0)
+(pass) dependent dispatch preserves yield behavior after a member closes the join [356.24ms]
+(pass) dependent dispatch preserves halt behavior after a member closes the join [485.94ms]
+(pass) dependent dispatch preserves fence behavior after a member closes the join [473.37ms]
+(pass) dependent dispatch preserves end behavior after a member closes the join [417.06ms]
+(pass) dependent dispatch preserves manual behavior after a member closes the join [361.72ms]
+(pass) dependent dispatch preserves concurrent behavior after a member closes the join [367.34ms]
+ 4398 pass
+ 6 skip
+ 0 fail
+Ran 4404 tests across 294 files. [94.98s]
+
+.toolchain/node_modules/.bin/bun run test:qa in the original .mpd worktree (exit 1)
+[codegraph-smoke self-test] FAIL: temp project path violates the exclusion precondition
+[test:qa] FAIL - 53 passed, 4 skipped, 1 failed (58 total)
+
+.toolchain/node_modules/.bin/bun run test:qa in a private Git mirror without an excluded path component (exit 0)
+[codegraph-smoke self-test] ok: project-path precondition + composed codegraph server name (mcp__codegraph__codegraph_explore) + sink marker contract verified on fixtures
+[mpd-qa] SKIP case=relocate-smoke lane=self-test reason=absent-staged-pack prereq=dist/mpd-package/package.json remedy="node scripts/pack-mpd.ts"
+[mpd-qa] SKIP case=skill-catalog-probe lane=self-test reason=absent-staged-pack prereq=dist/mpd-package/package.json remedy="node scripts/pack-mpd.ts"
+[mpd-qa] SKIP case=tui-distribution lane=real reason=absent-fixture prereq=vendor/meta-protocols/dsh-distribution in a mounted dsh-ecosystem-spec checkout remedy="check out the host repo with its submodules initialised, or set MPD_TUI_SPEC_ROOT"
+[mpd-qa] SKIP case=tui-spec-conformance lane=real reason=absent-fixture prereq=dsh-ecosystem-spec with conformance/requirements-v0.15.json remedy="check out the host repo with its submodules initialised, or set MPD_TUI_SPEC_ROOT"
+[test:qa] COMPLETE WITH SKIPS - 54 passed, 4 skipped, 0 failed (58 total)
+
+.toolchain/node_modules/.bin/bun skills/dsh-qa/scripts/team-dispatch-guard.ts (exit 0)
+ok   (a) cross-team pairing REFUSED, naming both team ids — refused a CROSS-TEAM pairing: task T1 belongs to team-a while member "qa-reader-writer" belongs to team-b
+ok   (c) terminal/archived team SKIPPED, live team resolves, none when only a ghost, and the archive arm keys by the record's OWN plan id — resolved=team-live onlyGhost=(none) archiveReaped=false archiveLiveKept=true legacyKeyIgnored=true
+ok   (d-real) REAL store NEGATIVE CONTROL: the same task pairs with the write-capable member — ["sess-w"]
+ok   (f2) a member session whose id IS the executorRef closes a row owned by its NAME — refused=(none) closedBy=owner status=completed

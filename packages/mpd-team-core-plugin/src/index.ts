@@ -98,6 +98,7 @@ import { GraphModels } from "./graph-model"
 import type { GraphModel } from "../../mpd-graph-core/src/index.ts"
 import { ChangeFeed } from "./change-feed"
 import { captainWakeScope, installCaptainWake, renderCaptainWake } from "./captain-wake.ts"
+import { installDependentDispatch } from "./dependent-dispatch.ts"
 import {
   activeTeamId,
   addTeamMember,
@@ -1719,6 +1720,9 @@ export function apply(ctx: any): void {
     assertPlanGraph,
     assertScopesOrdered,
   }
+  /** Automatic dependency releases reuse the normal dispatch action under the lead's identity. */
+  const dependentDispatch = installDependentDispatch(dsh, teamActionsDeps)
+  disposers.push(dependentDispatch.dispose)
 
   /**
    * The live agent that serves ONE SESSION, not merely the agent whose own id is that string.
@@ -2929,6 +2933,7 @@ export function apply(ctx: any): void {
           const freed = release(readLedger(workspace), record.teamId, taskId)
           if (freed.released) { writeLedger(workspace, freed.ledger); releasedFromDispatch = true }
         }
+        dependentDispatch.enqueue(workspace, next, new Set(outcome.dependents.map((dependent) => dependent.id)))
         rowLogLine("mpd-team-core", `[mpd-team-core] task ${taskId} ${outcome.status} by ${outcome.closedBy}`)
         return {
           taskId,

@@ -88,11 +88,10 @@ The selected team ID appears in the response. If the team closes, a ready match 
 a terminal task outcome recorded at or before close still counts. An unmet condition fails. Mail
 first observed after close needs a send timestamp strictly before close.
 
-Ordinary `agent_teams_mail` sends to the Team captain notify the wake in process after commit.
-Canonical mail written by other producers or processes depends on filesystem notifications or a
-later reconciliation. If the filesystem watcher is unavailable, those writes may go unobserved
-until a host status event or when the original session reopens. `cellwork_send` uses cell addresses
-and is outside this Team mail condition.
+Board and mailbox notifications trigger a check after commit. While an arm is pending for a live
+captain, the Team row also rechecks the stored condition and the captain’s status about once a
+second. This recovers missed filesystem and host status events. `cellwork_send` uses cell addresses
+outside this Team mail condition.
 
 Pending arms survive a resident-host restart and are checked when the original session reopens in
 its original workspace. A stopped host needs to reopen the session before it can submit a turn.
@@ -103,10 +102,10 @@ turns independently.
 
 ### Wait for a Team event in the current turn
 
-Use `wait` when an active goal should stay armed while the captain waits for Team work. The original
-tool call waits for a committed event and returns in the same turn, without a polling loop or a
-follow-up. The running turn keeps the host from admitting another automatic goal round during the
-wait. The goal can continue normally after the call or turn ends.
+Use `wait` when an active goal should stay armed while the captain waits for Team work. The tool
+returns in the same turn. It reacts to committed events and rechecks the stored condition about
+once a second while pending. The running turn holds off automatic goal rounds during the wait. The
+goal can continue normally after the call or turn ends.
 
 ```json
 {"action":"wake","wake":{"action":"wait","task_ids":["T2","T3"],"mode":"all"}}
@@ -136,6 +135,11 @@ follow-up and admit it at its normal next-turn boundary.
 | `agent_teams_control` | `halt`, `resume`, `fence`, `unfence`, `end` | a hold that stops new dispatch and nothing else; `fence`/`unfence` close one seat; `end` closes the team for good (Lead only, idempotent) |
 
 `/agent-teams <what the team is for>` stages a plan from the current goal.
+
+A `complete` or `fail` call queues assigned tasks whose last blocker it releases. The dispatch pass
+uses the recorded captain’s executor and waits for the declared owner to become available. Team
+holds and fenced or checkpointing seats defer delivery. The queue lives in the current host process.
+Use `agent_teams_dispatch` to start root tasks or to dispatch already-ready tasks after a host restart.
 
 **The dependency guard (mpd record plane).** Every `create_task` MUST state its dependency answer —
 `blocked_by: [...]` (an array, possibly empty: an explicit root) or `independent: true`; omitting both,
@@ -350,13 +354,10 @@ carries an agent, so its behaviour is unchanged. That refusal is what makes a ro
 tool-call context to inherit, so it must never spawn, send or half-write a team just to discover that it
 cannot act.
 
-**One action at a time, per workspace + session.** Both functions take an in-process in-flight slot keyed
-by `workspace + sessionId`, checked BEFORE the first `await` and released in a `finally`. A second caller
-is REFUSED — `an approval for this session is already running` / `a dispatch pass for this session is
-already running` — never queued, because a queue would hide the duplicate from the operator. That is what
-keeps two concurrent approvals from minting TWO teams out of one staged plan, and two concurrent passes
-from delivering the same pairing before either compare-and-set can reject it. The slot is **process-local**:
-it does not coordinate two dsh processes sharing one workspace, which is a stated bound.
+Both actions admit one call per workspace and session. Dispatch also admits one pass per team, so
+automatic and manual passes share the same slot. A concurrent manual call is refused while that slot
+is occupied. An automatic pass can retry its pending assignments once the slot is available. These
+slots coordinate callers within one DSH process.
 
 **A policy refusal and an unexpected failure are different answers.** The sentences the body returns
 (validation and policy) stay `{ ok: false, error }`, and a route answers `400` with them. Anything that

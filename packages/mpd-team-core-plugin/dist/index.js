@@ -7089,6 +7089,7 @@ function unexpectedRefusalOf(error) {
 }
 var approvalsInFlight = new Set;
 var dispatchesInFlight = new Set;
+var dispatchTeamsInFlight = new Set;
 function actionSlotKey(caller) {
   return `${caller.workspace}\x00${caller.sessionId}`;
 }
@@ -7652,18 +7653,18 @@ async function approveTeamBody(deps, caller, input) {
     return unexpectedRefusalOf(error);
   }
 }
-async function runDispatch(deps, caller, input = {}) {
+async function runDispatch(deps, caller, input = {}, dependency) {
   const slot = actionSlotKey(caller);
   if (dispatchesInFlight.has(slot))
     return { ok: false, error: "a dispatch pass for this session is already running" };
   dispatchesInFlight.add(slot);
   try {
-    return await runDispatchBody(deps, caller, input);
+    return await runDispatchBody(deps, caller, input, dependency);
   } finally {
     dispatchesInFlight.delete(slot);
   }
 }
-async function runDispatchBody(deps, caller, input) {
+async function runDispatchBody(deps, caller, input, dependency) {
   if (caller.agent === undefined)
     return { ok: false, error: "dispatch needs a live agent" };
   const handover = readReassign(input.reassign);
@@ -7675,9 +7676,10 @@ async function runDispatchBody(deps, caller, input) {
   }
   const mode = requestedMode;
   const { workspace, sessionId, lineage } = caller;
+  let teamSlot;
   try {
     const hold = readHold(workspace);
-    const reaped = reapReapedTeams(workspace, deps.now());
+    const reaped = dependency === undefined ? reapReapedTeams(workspace, deps.now()) : [];
     let ledgerAfterReap = readLedger(workspace);
     const terminalForgotten = [];
     for (const endedTeamId of reaped) {
@@ -7695,6 +7697,14 @@ async function runDispatchBody(deps, caller, input) {
     if (resolvedDispatch.record === undefined)
       return { ok: true, pairs: [], skipped: [], refused: resolvedDispatch.refusal ?? "no team record in this workspace — approve a plan first", ...reaped.length === 0 ? {} : { reaped } };
     let record = resolvedDispatch.record;
+    if (dependency !== undefined && (record.teamId !== dependency.teamId || record.leadSessionId !== sessionId)) {
+      return { ok: true, pairs: [], skipped: [], refused: "the dependency dispatch no longer has the recorded captain and team" };
+    }
+    const boardSlot = `${workspace}\x00${record.teamId}`;
+    if (dispatchTeamsInFlight.has(boardSlot))
+      return { ok: false, error: "a dispatch pass for this team is already running" };
+    dispatchTeamsInFlight.add(boardSlot);
+    teamSlot = boardSlot;
     const rosterRows = (() => {
       try {
         const roles = deps.service("mpdRoles");
@@ -7726,7 +7736,7 @@ async function runDispatchBody(deps, caller, input) {
     }
     const opened = record;
     const readyIds = new Set(readyTasks(opened).filter((candidate) => resplitTicketAccepted(workspace, opened.teamId, candidate)).map((candidate) => candidate.id));
-    const tasks = opened.tasks.map((task) => ({
+    const tasks = opened.tasks.filter((task) => dependency === undefined || dependency.revisions.get(task.id) === task.revision).map((task) => ({
       id: task.id,
       subject: task.subject,
       status: task.status,
@@ -7734,20 +7744,20 @@ async function runDispatchBody(deps, caller, input) {
       blockedBy: task.blockedBy,
       teamId: opened.teamId,
       writeScopes: task.writeScopes,
-      ...task.owner === undefined ? {} : { ownerName: task.owner }
+      ...task.owner === undefined ? {} : { ownerName: dependency === undefined ? task.owner : opened.members.find((member) => taskOwnerMatches(opened, task.owner, [member.id]))?.name ?? task.owner }
     }));
     const idle = new Set(idleMembers(opened).map((member) => member.name));
     const members = opened.members.map((member) => ({
       id: member.executorRef ?? member.id,
       name: member.name,
-      status: idle.has(member.name) ? "inactive" : "running",
+      status: idle.has(member.name) && (dependency === undefined || member.executorRef !== undefined && !dependency.memberBusy(member.executorRef)) ? "inactive" : "running",
       teamId: opened.teamId,
       readonly: isReadonlyMemberName(member.name, readonlyKeys) || member.role !== undefined && isReadonlyMemberName(member.role, readonlyKeys),
       ...member.mode === undefined ? {} : { mode: member.mode },
       ...member.fenced === true ? { fenced: true } : {},
       ...member.fencedReason === undefined ? {} : { fencedReason: member.fencedReason }
     }));
-    const pruned = reconcile(readLedger(workspace), opened.teamId, tasks);
+    const pruned = reconcile(readLedger(workspace), opened.teamId, opened.tasks);
     const forgotten = [...new Set([...terminalForgotten, ...pruned.forgotten])];
     const plan = planDispatch({
       tasks,
@@ -7766,6 +7776,15 @@ async function runDispatchBody(deps, caller, input) {
     const sent = [];
     const skipped = [...plan.skipped];
     for (const pair of plan.pairs) {
+      if (dependency !== undefined) {
+        const current = readTeam(workspace, opened.teamId);
+        if (current === undefined || current.endedAt !== undefined || current.phase === "ended" || current.leadSessionId !== sessionId || readHold(workspace) !== undefined || deps.readWatchdogHold(workspace, sessionId, lineage).state === "held")
+          break;
+        const member = idleMembers(current).find((candidate) => candidate.name === pair.memberName && candidate.executorRef === pair.memberId);
+        const task = readyTasks(current).find((candidate) => candidate.id === pair.taskId);
+        if (member === undefined || memberFenceReason(member) !== undefined || dependency.memberBusy(pair.memberId) || task === undefined || task.revision !== dependency.revisions.get(task.id) || !taskOwnerMatches(current, task.owner, [member.id]) || !resplitTicketAccepted(workspace, current.teamId, task) || !dependency.beginSend(task.id))
+          continue;
+      }
       const endDispatchWindow = deps.beginDispatch(pair.memberId);
       try {
         const task = opened.tasks.find((candidate) => candidate.id === pair.taskId);
@@ -7819,10 +7838,14 @@ async function runDispatchBody(deps, caller, input) {
       if (task !== undefined && (task.status === "claimed" || task.status === "in_progress") && (task.owner === pair.memberId || task.owner === pair.memberName) && ledger[key] !== undefined)
         merged[key] = ledger[key];
     }
-    writeLedger(workspace, merged);
+    if (dependency === undefined || sent.length > 0 || fresh.forgotten.length > 0)
+      writeLedger(workspace, merged);
     return { ok: true, pairs: sent, skipped, forgotten, ...holdNote === undefined ? {} : { holdRead: holdNote }, ...reaped.length === 0 ? {} : { reaped }, ...reassigned.length === 0 ? {} : { reassigned } };
   } catch (error) {
     return unexpectedRefusalOf(error);
+  } finally {
+    if (teamSlot !== undefined)
+      dispatchTeamsInFlight.delete(teamSlot);
   }
 }
 async function applyReassignments(deps) {
@@ -10433,6 +10456,7 @@ class ChangeFeed {
 import { resolve as resolve7 } from "node:path";
 
 // packages/mpd-team-core-plugin/src/captain-event-wait.ts
+var WAKE_RECHECK_MS = 1000;
 function awaitCaptainEvent(input) {
   return new Promise((resolve7, reject) => {
     const disposers = [];
@@ -10529,6 +10553,13 @@ function awaitCaptainEvent(input) {
       check2();
       if (!settled && (signal === undefined || typeof offInbox !== "function" || typeof offAgent !== "function" || pendingHumanInput(input.agent) === undefined || input.agent.status !== "running")) {
         outcome("unsupported", { reason: "this host cannot safely keep the original running turn steerable and cancellable; use a durable arm after ending the turn" });
+      }
+      if (!settled) {
+        const timer = setInterval(check2, WAKE_RECHECK_MS);
+        timer.unref();
+        disposers.push(() => {
+          clearInterval(timer);
+        });
       }
     } catch (error) {
       finish(() => {
@@ -10796,6 +10827,7 @@ class CaptainWakeController {
   waits = new Map;
   listeners = [];
   scheduled;
+  reconcile;
   disposed = false;
   deps;
   constructor(deps) {
@@ -10807,8 +10839,7 @@ class CaptainWakeController {
       if (typeof off === "function")
         this.listeners.push(off);
     }
-    if (this.listeners.length > 0)
-      this.queue();
+    this.queue();
   }
   queue() {
     if (this.disposed || this.scheduled !== undefined)
@@ -10817,6 +10848,18 @@ class CaptainWakeController {
       this.scheduled = undefined;
       this.scan();
     });
+  }
+  reconcilePending(pending2) {
+    if (!pending2) {
+      clearTimeout(this.reconcile);
+      this.reconcile = undefined;
+    } else if (this.reconcile === undefined) {
+      this.reconcile = setTimeout(() => {
+        this.reconcile = undefined;
+        this.queue();
+      }, WAKE_RECHECK_MS);
+      this.reconcile.unref();
+    }
   }
   observe(workspace) {
     if (!this.subscriptions.has(workspace))
@@ -10838,9 +10881,12 @@ class CaptainWakeController {
           if (record === undefined || record.immediate !== undefined || readWakeDecision(scope, record) !== undefined)
             continue;
           this.observe(scope.workspace);
-          this.deliver(scope, record, agent);
-          if (readWakeDecision(scope, record) === undefined)
-            required.add(scope.workspace);
+          try {
+            this.deliver(scope, record, agent);
+          } finally {
+            if (readWakeDecision(scope, record) === undefined)
+              required.add(scope.workspace);
+          }
         } catch (error) {
           this.deps.warn(`captain wake for ${session.sessionId}: ${error instanceof Error ? error.message : String(error)}`);
         }
@@ -10851,6 +10897,7 @@ class CaptainWakeController {
         off();
         this.subscriptions.delete(workspace);
       }
+      this.reconcilePending(required.size > 0);
     } catch (error) {
       this.deps.warn(`captain wake scan: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -10943,7 +10990,7 @@ class CaptainWakeController {
     this.queue();
     this.observe(scope.workspace);
     const input = parseCondition(raw, scope, team);
-    if (input.immediate === undefined && (this.listeners.length < 2 || !canSubmitUserTurn(agent) || agent.status !== "idle" && agent.status !== "running" || typeof this.deps.dsh.submitUserTurn !== "function")) {
+    if (input.immediate === undefined && (!canSubmitUserTurn(agent) || agent.status !== "idle" && agent.status !== "running" || typeof this.deps.dsh.submitUserTurn !== "function")) {
       throw new Error("captain wake unsupported: the original captain needs observable idle status and next-turn submission");
     }
     const [previous] = readWakeHistory(scope, 1);
@@ -10971,12 +11018,111 @@ class CaptainWakeController {
       waiter.abort();
     if (this.scheduled !== undefined)
       clearImmediate(this.scheduled);
+    this.reconcilePending(false);
     for (const off of this.listeners)
       off();
     for (const off of this.subscriptions.values())
       off();
     this.subscriptions.clear();
   }
+}
+
+// packages/mpd-team-core-plugin/src/dependent-dispatch.ts
+function installDependentDispatch(dsh, deps) {
+  const pending2 = new Map;
+  let scheduled;
+  let retry;
+  let running = false;
+  let disposed = false;
+  const schedule = () => {
+    if (disposed || running || scheduled !== undefined || pending2.size === 0)
+      return;
+    clearTimeout(retry);
+    scheduled = setImmediate(() => {
+      scheduled = undefined;
+      running = true;
+      drain().finally(() => {
+        running = false;
+        if (disposed || pending2.size === 0)
+          return;
+        retry = setTimeout(schedule, WAKE_RECHECK_MS);
+        retry.unref();
+      });
+    });
+  };
+  const drain = async () => {
+    for (const [key, batch] of pending2) {
+      if (disposed)
+        return;
+      try {
+        const record = readTeam(batch.workspace, batch.teamId);
+        if (record === undefined || record.endedAt !== undefined || record.phase === "ended" || record.leadSessionId !== batch.lead) {
+          pending2.delete(key);
+          continue;
+        }
+        const ready = readyTasks(record);
+        for (const [id, rev] of batch.revisions) {
+          if (!ready.some((task) => task.id === id && task.revision === rev))
+            batch.revisions.delete(id);
+        }
+        if (batch.revisions.size === 0) {
+          pending2.delete(key);
+          continue;
+        }
+        const agents = (dsh.liveAgents?.() ?? []).filter((agent) => isRecord(agent.session) && agent.session.id === batch.lead);
+        const [captain] = agents;
+        if (agents.length !== 1 || captain === undefined || dsh.liveAgentExact?.(captain.id) !== captain)
+          continue;
+        const scope = captainWakeScope(captain);
+        if (scope?.workspace !== batch.workspace || scope.sessionId !== batch.lead)
+          continue;
+        const revisions = new Map(batch.revisions);
+        const result = await runDispatch(deps, { workspace: batch.workspace, checkoutRoot: scope.checkout, sessionId: batch.lead, lineage: [], agent: captain }, {}, {
+          teamId: batch.teamId,
+          revisions,
+          memberBusy: (handle) => dsh.liveAgentExact?.(handle)?.status === "running",
+          beginSend: (id) => !disposed && dsh.liveAgentExact?.(captain.id) === captain && pending2.get(key) === batch && batch.revisions.get(id) === revisions.get(id) && batch.revisions.delete(id)
+        });
+        if (result.ok) {
+          for (const skipped of result.skipped) {
+            if (!batch.revisions.has(skipped.taskId))
+              deps.log(`[mpd-team-core] dependency dispatch ${batch.teamId}/${skipped.taskId}: ${skipped.reason}`);
+          }
+        } else if (result.unexpected === true)
+          deps.log(`[mpd-team-core] dependency dispatch ${batch.teamId}: ${result.error}`);
+        if (batch.revisions.size === 0)
+          pending2.delete(key);
+      } catch (error) {
+        deps.log(`[mpd-team-core] dependency dispatch ${batch.teamId}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  };
+  const listeners = ["agent/status", "agent/created", "agent/disposed"].map((event) => dsh.onEvent?.(event, schedule));
+  return {
+    enqueue(workspace, record, ids) {
+      if (disposed)
+        return;
+      const tasks = record.tasks.filter((task) => ids.has(task.id) && task.status === "pending" && task.owner && task.blockedBy.length > 0);
+      if (tasks.length === 0)
+        return;
+      const key = JSON.stringify([workspace, record.teamId]);
+      const existing = pending2.get(key);
+      const batch = existing?.lead === record.leadSessionId ? existing : { workspace, teamId: record.teamId, lead: record.leadSessionId, revisions: new Map };
+      for (const task of tasks)
+        batch.revisions.set(task.id, task.revision);
+      pending2.set(key, batch);
+      schedule();
+    },
+    dispose() {
+      disposed = true;
+      clearImmediate(scheduled);
+      clearTimeout(retry);
+      pending2.clear();
+      for (const off of listeners)
+        if (typeof off === "function")
+          off();
+    }
+  };
 }
 
 // packages/mpd-team-core-plugin/src/index.ts
@@ -11557,6 +11703,8 @@ function apply(ctx) {
     assertPlanGraph,
     assertScopesOrdered
   };
+  const dependentDispatch = installDependentDispatch(dsh, teamActionsDeps);
+  disposers.push(dependentDispatch.dispose);
   const liveAgentForSession = (sessionId) => {
     try {
       const direct = dsh.liveAgent(sessionId);
@@ -12347,6 +12495,7 @@ WARNING: ${value2.warning}` : "";
               releasedFromDispatch = true;
             }
           }
+          dependentDispatch.enqueue(workspace, next, new Set(outcome.dependents.map((dependent) => dependent.id)));
           rowLogLine("mpd-team-core", `[mpd-team-core] task ${taskId} ${outcome.status} by ${outcome.closedBy}`);
           return {
             taskId,

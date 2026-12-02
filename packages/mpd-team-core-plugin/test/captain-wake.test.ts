@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { apply } from "../src/index"
-import { addTeamMember, addTeamTask, bindActiveTeam, createTeam, endTeamRecord, readTeam, updateTeamMember, updateTeamTask, writeTeam, type TaskStatus } from "../src/team-store"
+import { addTeamMember, addTeamTask, bindActiveTeam, createTeam, endTeamRecord, readTeam, updateTeamMember, updateTeamTask, writeTeam, teamRecordPath, type TaskStatus } from "../src/team-store"
 import { readMailbox, send } from "../src/mailbox-store"
 import { decideWake, readWakeHistory, readWakeMatch } from "../src/captain-wake-store"
 
@@ -41,6 +41,7 @@ function fixture(): {
   concluded: () => number
   listeners: () => number
   closeTask: (id: string, status: TaskStatus, at?: Date) => void
+  silentClose: () => () => void
   closeTeam: (at: Date, reason: string) => void
   injectMail: (at: Date, otherTeam?: boolean) => void
   idle: () => void
@@ -132,6 +133,22 @@ function fixture(): {
       const fresh = readTeam(workspace, team.teamId)
       if (fresh === undefined) throw new Error("missing team")
       writeTeam(workspace, updateTeamTask(fresh, id, { status }, at))
+    },
+    silentClose: (): (() => void) => {
+      /** Put the record bytes outside both watched directories without changing their authoritative read path. */
+      const path = teamRecordPath(workspace, team.teamId)
+      /** Only this filename receives the simulated external commit. */
+      const target = join(workspace, "external-board.json")
+      writeFileSync(target, readFileSync(path))
+      unlinkSync(path)
+      symlinkSync(target, path)
+      /** Return a writer that bypasses both the module hook and directory watches. */
+      return () => {
+        /** The test writes the latest board without using the in-process write hook. */
+        const fresh = readTeam(workspace, team.teamId)
+        if (fresh === undefined) throw new Error("missing team")
+        writeFileSync(target, JSON.stringify(updateTeamTask(fresh, "T1", { status: "completed" }, new Date())))
+      }
     },
     closeTeam: (at, reason): void => { endTeamRecord(workspace, team.teamId, reason, at) },
     injectMail: (at, otherTeam = false): void => {
@@ -402,6 +419,40 @@ test("in-turn wait ignores unrelated Team and inbox events and resolves once on 
     expect(value).toMatchObject({ wait: { state: "matched", match: { tasks: { T1: "failed", T2: "cancelled" } } } })
     expect(await f.tool({ action: "status" })).toEqual({ registrations: [] })
     expect(f.submitted).toEqual([])
+  } finally { f.cleanup() }
+})
+
+/** A write unseen by the change feed must still release the original parked tool. */
+test("in-turn wait recovers a committed task match without a file change event", async () => {
+  /** The parked tool and the external board writer share only the persisted bytes. */
+  const f = fixture()
+  try {
+    /** Redirect before the tool installs its directory watch. */
+    const close = f.silentClose()
+    /** Bound the regression on the old build without completing the condition through another event. */
+    const waiting = f.tool({ action: "wait", task_ids: ["T1"] }, AbortSignal.timeout(1800))
+    await settle()
+    close()
+    expect(await waiting).toMatchObject({ wait: { state: "matched", match: { tasks: { T1: "completed" } } } })
+    expect(f.submitted).toEqual([])
+  } finally { f.cleanup() }
+})
+
+/** A recorded match must survive a missed idle notification at the turn boundary. */
+test("ready captain wake follows the live idle state without a status event", async () => {
+  /** The original captain starts busy and the match is recorded first. */
+  const f = fixture()
+  try {
+    /** Keep the receipt scoped to this specific arm. */
+    const armed = registration(await f.tool({ action: "arm", task_ids: ["T1"] }))
+    f.closeTask("T1", "completed")
+    await settle()
+    expect(registration(await f.tool({ action: "status", id: armed.id })).state).toBe("ready")
+    expect(f.submitted).toEqual([])
+    f.captain.status = "idle"
+    await Bun.sleep(1400)
+    expect(f.submitted).toHaveLength(1)
+    expect(registration(await f.tool({ action: "status", id: armed.id })).state).toBe("submitted")
   } finally { f.cleanup() }
 })
 

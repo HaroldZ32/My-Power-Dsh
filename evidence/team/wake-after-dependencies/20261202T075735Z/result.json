@@ -1,0 +1,64 @@
+{
+  "verdict": "PASS",
+  "record": "rec-20261202T075735-149a08",
+  "base": "c7fd8862e8f0e15da45473691e59b805e0dfd0a1",
+  "toolchain": {
+    "DSH Web": "0.2.2-rc.5",
+    "Bun": "1.4.0"
+  },
+  "dist": {
+    "baselineSha256": "2593d670803fb08ae2093fcbb386ef52bd57f2b0cc7b93a6b5ab5c46d10ccf63",
+    "fixedSha256": "502beeec653feb9f8aebaf7684d9a963e7556ac13f84d34424f5edd631e1dfad",
+    "measurementsUtc": [
+      "2026-12-02T07:36:47Z",
+      "2026-12-02T07:38:59Z"
+    ]
+  },
+  "mounted": {
+    "dependentDispatch": [
+      "independent-baseline-native.json",
+      "independent-candidate-native.json"
+    ],
+    "missedEvent": [
+      "independent-baseline-silent-replay.json",
+      "independent-candidate-silent.json"
+    ],
+    "holdResumeAndTwoWakes": "independent-wave-verified.json",
+    "existingCaptainMailDiagnostic": "independent-passive-verified.json"
+  },
+  "gates": {
+    "focusedTests": {
+      "pass": 40,
+      "fail": 0
+    },
+    "rootTests": {
+      "pass": 4398,
+      "skip": 6,
+      "fail": 0
+    },
+    "typecheck": "pass",
+    "declarationComments": "pass",
+    "docs": "pass",
+    "freshDistTargets": "35/35",
+    "dispatchGuard": "pass",
+    "qaSelfTests": {
+      "nestedWorktree": {
+        "pass": 53,
+        "skip": 4,
+        "fail": 1,
+        "failure": "CodeGraph excludes .mpd paths"
+      },
+      "isolatedMirror": {
+        "pass": 54,
+        "skip": 4,
+        "fail": 0
+      }
+    }
+  },
+  "bounds": [
+    "Automatic delivery is scoped to successful public complete and fail calls in a live host process.",
+    "The replay used the pinned Web host with a local deterministic provider.",
+    "The same-process pass lock coordinates manual and automatic callers. Cross-process delivery arbitration was outside this change.",
+    "Live coverage was DSH Web 0.2.2-rc.5, native executor. TUI and older executors were not exercised."
+  ]
+}
