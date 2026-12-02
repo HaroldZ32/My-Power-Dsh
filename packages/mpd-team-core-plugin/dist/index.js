@@ -7789,7 +7789,17 @@ async function runDispatchBody(deps, caller, input, dependency) {
       try {
         const task = opened.tasks.find((candidate) => candidate.id === pair.taskId);
         try {
-          await deps.executor().send(caller.agent, pair.memberId, dispatchMessage({ id: pair.taskId, subject: pair.subject, status: "pending", ready: true }, task === undefined ? "" : String(task.description ?? "")), caller.signal);
+          const executor = deps.executor();
+          const message = dispatchMessage({ id: pair.taskId, subject: pair.subject, status: "pending", ready: true }, task === undefined ? "" : String(task.description ?? ""));
+          try {
+            await executor.send(caller.agent, pair.memberId, message, caller.signal);
+          } catch (error) {
+            if (dependency !== undefined && executor.kind === "native" && error instanceof Error && error.name === "SubagentError" && "code" in error && error.code === "ACTIVATION_LIMIT_REACHED") {
+              dependency.deferCapacity(pair.taskId);
+              continue;
+            }
+            throw error;
+          }
           const claimed = withProjectTaskWrite(workspace, () => {
             const onDisk = readTeam(workspace, opened.teamId);
             if (onDisk === undefined)
@@ -11061,8 +11071,8 @@ function installDependentDispatch(dsh, deps) {
           continue;
         }
         const ready = readyTasks(record);
-        for (const [id, rev] of batch.revisions) {
-          if (!ready.some((task) => task.id === id && task.revision === rev))
+        for (const [id, candidate] of batch.revisions) {
+          if (!ready.some((task) => task.id === id && task.revision === candidate.revision))
             batch.revisions.delete(id);
         }
         if (batch.revisions.size === 0) {
@@ -11076,12 +11086,24 @@ function installDependentDispatch(dsh, deps) {
         const scope = captainWakeScope(captain);
         if (scope?.workspace !== batch.workspace || scope.sessionId !== batch.lead)
           continue;
-        const revisions = new Map(batch.revisions);
+        const now = performance.now();
+        const candidates = new Map([...batch.revisions].filter(([, candidate]) => (candidate.retryAt ?? 0) <= now));
+        if (candidates.size === 0)
+          continue;
         const result = await runDispatch(deps, { workspace: batch.workspace, checkoutRoot: scope.checkout, sessionId: batch.lead, lineage: [], agent: captain }, {}, {
           teamId: batch.teamId,
-          revisions,
+          revisions: new Map([...candidates].map(([id, candidate]) => [id, candidate.revision])),
           memberBusy: (handle) => dsh.liveAgentExact?.(handle)?.status === "running",
-          beginSend: (id) => !disposed && dsh.liveAgentExact?.(captain.id) === captain && pending2.get(key) === batch && batch.revisions.get(id) === revisions.get(id) && batch.revisions.delete(id)
+          beginSend: (id) => !disposed && dsh.liveAgentExact?.(captain.id) === captain && pending2.get(key) === batch && batch.revisions.get(id) === candidates.get(id) && batch.revisions.delete(id),
+          deferCapacity: (id) => {
+            const candidate = candidates.get(id);
+            const queued = batch.revisions.get(id);
+            if (disposed || pending2.get(key) !== batch || candidate === undefined || queued !== undefined && queued.revision !== candidate.revision)
+              return;
+            batch.revisions.set(id, { revision: candidate.revision, retryAt: performance.now() + WAKE_RECHECK_MS });
+            if (candidate.retryAt === undefined)
+              deps.log(`[mpd-team-core] dependency dispatch ${batch.teamId}/${id}: native ACTIVATION_LIMIT_REACHED before inbox admission; retry scheduled`);
+          }
         });
         if (result.ok) {
           for (const skipped of result.skipped) {
@@ -11090,7 +11112,7 @@ function installDependentDispatch(dsh, deps) {
           }
         } else if (result.unexpected === true)
           deps.log(`[mpd-team-core] dependency dispatch ${batch.teamId}: ${result.error}`);
-        if (batch.revisions.size === 0)
+        if (batch.revisions.size === 0 && pending2.get(key) === batch)
           pending2.delete(key);
       } catch (error) {
         deps.log(`[mpd-team-core] dependency dispatch ${batch.teamId}: ${error instanceof Error ? error.message : String(error)}`);
@@ -11108,8 +11130,10 @@ function installDependentDispatch(dsh, deps) {
       const key = JSON.stringify([workspace, record.teamId]);
       const existing = pending2.get(key);
       const batch = existing?.lead === record.leadSessionId ? existing : { workspace, teamId: record.teamId, lead: record.leadSessionId, revisions: new Map };
-      for (const task of tasks)
-        batch.revisions.set(task.id, task.revision);
+      for (const task of tasks) {
+        if (batch.revisions.get(task.id)?.revision !== task.revision)
+          batch.revisions.set(task.id, { revision: task.revision });
+      }
       pending2.set(key, batch);
       schedule();
     },

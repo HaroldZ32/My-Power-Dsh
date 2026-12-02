@@ -86,6 +86,9 @@ function harness(host?: {
   readonly statuses: Set<(event: unknown) => unknown>
   readonly deliveries: Array<{ caller: unknown; handle: string; content: string }>
   readonly transport?: { started: () => void; release: Promise<void> }
+  readonly executorKind?: "native" | "official"
+  readonly beforeDelivery?: () => void
+  readonly afterDelivery?: () => void
 }): Harness {
   /** The sandbox workspace, which is also what `workspaceRoot` answers. */
   const workspace = mkdtempSync(join(tmpdir(), "mpd-member-close-"))
@@ -98,7 +101,7 @@ function harness(host?: {
   const membershipAnswers: Array<{ role?: string; name?: string } | undefined> = []
   /** The stub backend: it raises any member and mints a handle derived from the member's name. */
   const executor = {
-    kind: "native",
+    kind: host?.executorKind ?? "native",
     reason: "the arm's own executor",
     providers: (): string[] => ["spawn"],
     /**
@@ -113,7 +116,9 @@ function harness(host?: {
     }),
     /** Observe delivery and the agent object the executor actually received. */
     send: async (caller: unknown, handle: string, content: string): Promise<void> => {
+      host?.beforeDelivery?.()
       host?.deliveries.push({ caller, handle, content })
+      host?.afterDelivery?.()
       if (host?.transport !== undefined) { host.transport.started(); await host.transport.release }
     },
     /** Interrupt nobody; no arm interrupts. */
@@ -254,6 +259,75 @@ test.each(["yield", "halt", "fence", "end", "manual", "concurrent"] as const)("d
     expect.objectContaining({ id: "T3", status: "in_progress", owner: "Reviewer" }),
     expect.objectContaining({ id: "T4", status: "pending" }),
   ]))
+})
+
+/** The native host's structured capacity refusal observed through send_message. */
+class SubagentError extends Error {
+  /** The host's exact pre-admission refusal code. */
+  readonly code = "ACTIVATION_LIMIT_REACHED"
+  /** Keep the error name on the instance, as the pinned host does. */
+  override name = "SubagentError"
+}
+
+/** Exercise a true native refusal, a misleading post-admission failure, and the fallback executor. */
+test.each(["capacity", "uncertain", "fallback"] as const)("dependent transport outcome: %s", async (scenario) => {
+  /** Observe the first attempt separately from inbox acceptance. */
+  const firstAttempt = Promise.withResolvers<void>()
+  /** Resolve only when the transport admits an assignment. */
+  const accepted = Promise.withResolvers<void>()
+  /** Native capacity stays occupied until the test releases it. */
+  let full = true
+  /** Count refused attempts and accepted transport invocations separately. */
+  let attempts = 0
+  /** Observe the transport from the actual registered Team tools. */
+  const host: NonNullable<Parameters<typeof harness>[0]> = {
+    agents: new Map(), statuses: new Set(), deliveries: [],
+    executorKind: scenario === "fallback" ? "official" : "native",
+    beforeDelivery: () => {
+      attempts++
+      firstAttempt.resolve()
+      if (scenario !== "uncertain" && full) throw new SubagentError("capacity occupied")
+    },
+    afterDelivery: () => {
+      accepted.resolve()
+      if (scenario === "uncertain") {
+        throw Object.assign(new Error("receipt missing after send (ACTIVATION_LIMIT_REACHED)"), { code: "ACTIVATION_LIMIT_REACHED" })
+      }
+    },
+  }
+  /** The isolated public tool fixture and its exact live captain. */
+  const h = harness(host)
+  /** The transport must use this original captain object. */
+  const captain = { id: LEAD, status: "idle", session: { id: LEAD, header: { cwd: h.workspace } } }
+  host.agents.set(LEAD, captain)
+  /** The join is assigned to a cold reviewer and has two predecessors. */
+  const teamId = await approveTeam(h, true)
+  await h.call("agent_teams_task", { action: "claim", task_id: "T1" }, "child-Senior-Engineer")
+  await h.call("agent_teams_task", { action: "claim", task_id: "T2" }, "child-Reviewer")
+  await h.call("agent_teams_task", { action: "complete", task_id: "T1" }, "child-Senior-Engineer")
+  await h.call("agent_teams_task", { action: "complete", task_id: "T2" }, "child-Reviewer")
+  await Promise.race([firstAttempt.promise, Bun.sleep(800).then(() => { throw new Error("automatic dispatch did not attempt the join") })])
+  expect(statusOnDisk(h.workspace, teamId, "T3")).toBe("pending")
+  // Busy host activity must not trigger a tight send loop while the pool is full.
+  for (let edge = 0; edge < 4; edge++) {
+    for (const listener of host.statuses) listener({ agent: captain, status: "idle" })
+    await Bun.sleep(20)
+  }
+  expect(attempts).toBe(1)
+  full = false
+  if (scenario === "capacity") {
+    expect(host.deliveries).toEqual([])
+    await Promise.race([accepted.promise, Bun.sleep(2800).then(() => { throw new Error("automatic dispatch did not retry after capacity returned") })])
+    expect(attempts).toBe(2)
+    expect(host.deliveries).toEqual([{ caller: captain, handle: "child-Reviewer", content: expect.stringContaining("T3") }])
+    expect(statusOnDisk(h.workspace, teamId, "T3")).toBe("in_progress")
+  } else {
+    await Bun.sleep(1100)
+    expect(attempts).toBe(1)
+    expect(host.deliveries).toHaveLength(scenario === "uncertain" ? 1 : 0)
+    expect(statusOnDisk(h.workspace, teamId, "T3")).toBe("pending")
+  }
+  expect(statusOnDisk(h.workspace, teamId, "T4")).toBe("pending")
 })
 
 /**

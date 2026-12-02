@@ -4,6 +4,14 @@ import { captainWakeScope } from "./captain-wake.ts"
 import { runDispatch, type TeamActionDeps } from "./team-actions.ts"
 import { readTeam, readyTasks, type TeamRecord } from "./team-store.ts"
 
+/** A released revision and its earliest retry after a native capacity refusal. */
+interface PendingRevision {
+  /** The exact revision released by the predecessor. */
+  readonly revision: number
+  /** Monotonic deadline in milliseconds, absent before the first refusal. */
+  readonly retryAt?: number
+}
+
 /** Authorization for the specific pending revisions a successful closure released. */
 interface PendingDispatch {
   /** The canonical board location captured by the closing tool. */
@@ -13,7 +21,7 @@ interface PendingDispatch {
   /** The recorded lead at the time of the closure. */
   readonly lead: string
   /** Pending revisions that can be dispatched under this authorization. */
-  readonly revisions: Map<string, number>
+  readonly revisions: Map<string, PendingRevision>
 }
 
 /** Schedule committed releases on the captain's executor, outside the closing tool's write lock. */
@@ -61,8 +69,8 @@ export function installDependentDispatch(dsh: Pick<DshAdapter, "liveAgents" | "l
         }
         /** Drop changes such as a manual claim or a task reallocation. */
         const ready = readyTasks(record)
-        for (const [id, rev] of batch.revisions) {
-          if (!ready.some((task) => task.id === id && task.revision === rev)) batch.revisions.delete(id)
+        for (const [id, candidate] of batch.revisions) {
+          if (!ready.some((task) => task.id === id && task.revision === candidate.revision)) batch.revisions.delete(id)
         }
         if (batch.revisions.size === 0) { pending.delete(key); continue }
         /** Session IDs and Agent IDs can differ. Require one exact live captain on this board. */
@@ -73,23 +81,36 @@ export function installDependentDispatch(dsh: Pick<DshAdapter, "liveAgents" | "l
         /** Use the captain's explicit checkout and the closure's original project state root. */
         const scope = captainWakeScope(captain)
         if (scope?.workspace !== batch.workspace || scope.sessionId !== batch.lead) continue
-        /** Freeze the candidates while another tool may enqueue further releases. */
-        const revisions = new Map(batch.revisions)
+        /** Measure cooldowns independently of status events and wall-clock changes. */
+        const now = performance.now()
+        /** Freeze eligible candidates while another tool may enqueue further releases. */
+        const candidates = new Map([...batch.revisions].filter(([, candidate]) => (candidate.retryAt ?? 0) <= now))
+        if (candidates.size === 0) continue
         /** Reuse the owner-only planner, dispatch window, compare-and-set and ledger. */
         const result = await runDispatch(deps, { workspace: batch.workspace, checkoutRoot: scope.checkout, sessionId: batch.lead, lineage: [], agent: captain }, {}, {
           teamId: batch.teamId,
-          revisions,
+          revisions: new Map([...candidates].map(([id, candidate]) => [id, candidate.revision])),
           // An unmounted member can still be cold-resumed by the native executor.
           memberBusy: (handle) => dsh.liveAgentExact?.(handle)?.status === "running",
           beginSend: (id) => !disposed && dsh.liveAgentExact?.(captain.id) === captain && pending.get(key) === batch
-            && batch.revisions.get(id) === revisions.get(id) && batch.revisions.delete(id),
+            && batch.revisions.get(id) === candidates.get(id) && batch.revisions.delete(id),
+          deferCapacity: (id) => {
+            /** Restore only the revision this pass consumed, without replacing newer work. */
+            const candidate = candidates.get(id)
+            /** A fresh closure may have updated this task while transport was suspended. */
+            const queued = batch.revisions.get(id)
+            if (disposed || pending.get(key) !== batch || candidate === undefined
+              || (queued !== undefined && queued.revision !== candidate.revision)) return
+            batch.revisions.set(id, { revision: candidate.revision, retryAt: performance.now() + WAKE_RECHECK_MS })
+            if (candidate.retryAt === undefined) deps.log(`[mpd-team-core] dependency dispatch ${batch.teamId}/${id}: native ACTIVATION_LIMIT_REACHED before inbox admission; retry scheduled`)
+          },
         })
         if (result.ok) {
           for (const skipped of result.skipped) {
             if (!batch.revisions.has(skipped.taskId)) deps.log(`[mpd-team-core] dependency dispatch ${batch.teamId}/${skipped.taskId}: ${skipped.reason}`)
           }
         } else if (result.unexpected === true) deps.log(`[mpd-team-core] dependency dispatch ${batch.teamId}: ${result.error}`)
-        if (batch.revisions.size === 0) pending.delete(key)
+        if (batch.revisions.size === 0 && pending.get(key) === batch) pending.delete(key)
       } catch (error) {
         deps.log(`[mpd-team-core] dependency dispatch ${batch.teamId}: ${error instanceof Error ? error.message : String(error)}`)
       }
@@ -110,8 +131,10 @@ export function installDependentDispatch(dsh: Pick<DshAdapter, "liveAgents" | "l
       /** A captain change invalidates authorization captured under the previous lead. */
       const existing = pending.get(key)
       /** Reuse the batch only while it belongs to the same captain. */
-      const batch = existing?.lead === record.leadSessionId ? existing : { workspace, teamId: record.teamId, lead: record.leadSessionId, revisions: new Map<string, number>() }
-      for (const task of tasks) batch.revisions.set(task.id, task.revision)
+      const batch = existing?.lead === record.leadSessionId ? existing : { workspace, teamId: record.teamId, lead: record.leadSessionId, revisions: new Map<string, PendingRevision>() }
+      for (const task of tasks) {
+        if (batch.revisions.get(task.id)?.revision !== task.revision) batch.revisions.set(task.id, { revision: task.revision })
+      }
       pending.set(key, batch)
       schedule()
     },

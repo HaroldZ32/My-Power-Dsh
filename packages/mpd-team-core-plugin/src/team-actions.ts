@@ -370,6 +370,8 @@ export interface DependentDispatch {
   readonly memberBusy: (handle: string) => boolean
   /** Consume a candidate just before transport, since a failed return may still have enqueued it. */
   readonly beginSend: (id: string) => boolean
+  /** Requeue only the structured native refusal known to precede inbox admission. */
+  readonly deferCapacity: (id: string) => void
 }
 
 /** What one fence change produced. */
@@ -1848,7 +1850,22 @@ async function runDispatchBody(
         try {
           // DELIVERED THROUGH THE EXECUTOR, which on the native backend cold-resumes a child that
           // is not currently live — the behaviour a dispatch pass depends on.
-          await deps.executor().send(caller.agent, pair.memberId, dispatchMessage({ id: pair.taskId, subject: pair.subject, status: "pending", ready: true }, task === undefined ? "" : String(task.description ?? "")), caller.signal)
+          /** Only the native transport has a known pre-admission capacity error. */
+          const executor = deps.executor()
+          /** The same assignment delivered by manual and automatic passes. */
+          const message = dispatchMessage({ id: pair.taskId, subject: pair.subject, status: "pending", ready: true }, task === undefined ? "" : String(task.description ?? ""))
+          try {
+            await executor.send(caller.agent, pair.memberId, message, caller.signal)
+          } catch (error) {
+            // The pinned native host raises this SubagentError when pool.reserve fails, before inbox
+            // admission. Check the structured identity on send itself, never a message or a CAS error.
+            if (dependency !== undefined && executor.kind === "native" && error instanceof Error
+              && error.name === "SubagentError" && "code" in error && error.code === "ACTIVATION_LIMIT_REACHED") {
+              dependency.deferCapacity(pair.taskId)
+              continue
+            }
+            throw error
+          }
           // COMPARE-AND-SET (T2), AFTER the await and never before it. `opened` was read before the
           // loop, and another caller — a member's own `agent_teams_task {action:"claim"}` — may have
           // written the record while this pass was suspended. Re-reading here and applying the patch
