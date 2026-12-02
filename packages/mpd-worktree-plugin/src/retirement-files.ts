@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { lstatSync, mkdirSync, readFileSync, readdirSync, rmdirSync, unlinkSync } from "node:fs"
+import { lstatSync, readFileSync, readdirSync, readlinkSync, rmdirSync, symlinkSync, unlinkSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { pathToFileURL } from "node:url"
 import type * as Sqlite from "node:sqlite"
@@ -79,36 +79,46 @@ export function retirementFiles(root: string, index: string): RetirementFiles {
       const path = join(dir, entry.name)
       if (path === ".git" && entry.isFile()) continue
       if (tracked.has(path) && !entry.isDirectory()) continue
-      if (entry.isDirectory() && directories.has(path)) { pending.push(path); continue }
+      if (entry.isDirectory() && directories.has(path) && (path !== ".codegraph" || tracked.has(join(path, "codegraph.db"))
+        || lstatSync(join(root, path, "codegraph.db"), { throwIfNoEntry: false }) === undefined)) { pending.push(path); continue }
       if (path !== ".codegraph" || !entry.isDirectory()) return { reason: "untracked or ignored user data exists" }
-      /** `.codegraph/` is optional; every entry must match its producer and regular-file shape. */
+      /** A tracked producer marker needs both Git's clean status and the producer's exact bytes. */
       const cache = readdirSync(join(root, path))
       if (!cache.includes("codegraph.db") || !cache.every((name) => knownCacheFile(join(root, path, name), name))
+        || tracked.has(join(path, "init.cooldown"))
         || !isCodeGraphDatabase(join(root, path, "codegraph.db"))) return { reason: "CodeGraph ownership is unknown or a producer lock is present" }
-      files = cache
+      files = cache.filter((name) => !tracked.has(join(path, name)))
+      // Delete the database last so a crash before it leaves the producer's proof for the retry.
+      files.sort((a, b) => Number(a === "codegraph.db") - Number(b === "codegraph.db"))
     }
   }
   return { files }
 }
 
-/** Remove the named cache files while excluding the MPD initializer via its atomic lock directory. */
-export function clearRetirementCache(root: string, files: readonly string[]): boolean {
-  /** The only cache directory automatic retirement is authorized to touch. */
-  const cache = join(root, ".codegraph")
-  if (lstatSync(cache, { throwIfNoEntry: false }) === undefined) return files.length === 0
-  if (!lstatSync(cache).isDirectory()) return false
-  /** Use the initializer's own lock spelling and atomic acquisition. */
+/** Release only the exact token owned by this journal while the caller holds the index mutex. */
+export function releaseRetirementCache(cache: string, token: string): void {
+  /** The producer uses a directory, while the retirement lock atomically carries its token as a symlink. */
   const lock = join(cache, "init.lock")
-  mkdirSync(lock)
-  try {
-    /** Read back under the lock before unlinking anything. */
-    const found = readdirSync(cache).filter((name) => name !== "init.lock")
-    if (found.length !== files.length || !found.every((name) => files.includes(name) && knownCacheFile(join(cache, name), name))
-      || !isCodeGraphDatabase(join(cache, "codegraph.db"))) return false
-    for (const name of files) unlinkSync(join(cache, name))
-  } finally {
-    rmdirSync(lock)
+  if (lstatSync(lock, { throwIfNoEntry: false })?.isSymbolicLink() === true && readlinkSync(lock) === `mpd-retire-${token}`) unlinkSync(lock)
+  if (readdirSync(cache).length === 0) rmdirSync(cache)
+}
+
+/** Remove validated cache files while excluding the existing MPD initializer. */
+export function clearRetirementCache(cache: string, files: readonly string[], token: string): boolean {
+  /** Nonrecursive mkdir in the producer refuses any existing entry, including this dangling link. */
+  const lock = join(cache, "init.lock")
+  try { symlinkSync(`mpd-retire-${token}`, lock) } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "EEXIST") return false
+    throw error
   }
-  rmdirSync(cache)
-  return true
+  try {
+    /** A tracked producer marker remains for the tracked-file stage. */
+    const found = readdirSync(cache).filter((name) => name !== "init.lock")
+    if (!found.every((name) => (files.includes(name) || name === ".gitignore") && knownCacheFile(join(cache, name), name))
+      || !files.every((name) => found.includes(name)) || !isCodeGraphDatabase(join(cache, "codegraph.db"))) return false
+    for (const name of files) unlinkSync(join(cache, name))
+    return true
+  } finally {
+    releaseRetirementCache(cache, token)
+  }
 }

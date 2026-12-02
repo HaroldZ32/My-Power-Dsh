@@ -26,12 +26,14 @@ import {
   repoTopLevel,
   resolvesToCommit,
   revCount,
+  runGit,
   trackedDirty,
   worktreePaths,
 } from "./git.ts"
 import { canonicalPath, isUnderRoot, isValidName, slugify } from "./paths.ts"
 import { createRetirement, type RetirementRequest } from "./retirement.ts"
-import { readIndex, withLock, writeIndex, type WorktreeEntry, type WorktreeStatus } from "./store.ts"
+import { createAllocation } from "./retirement-identity.ts"
+import { readIndex, withLock, writeIndex, type WorktreeAllocation, type WorktreeEntry, type WorktreeStatus } from "./store.ts"
 
 /** Everything one operation needs: the CALLING session's workspace root, the effective config, one log sink. */
 export interface WorktreeDeps {
@@ -411,6 +413,20 @@ function createEntry(deps: WorktreeDeps, plan: CreatePlan): CreateResult {
     /** git's failure text for the creation or the safe reattach, or undefined on success. */
     const failure = reattach ? attachWorktree(repo, plan.path, plan.branch) : addWorktree(repo, plan.path, plan.branch, base)
     if (failure !== undefined) throw new WorktreeError("git-failed", `git worktree add failed: ${failure}`)
+    /** Only the nested member allocation can become a candidate for automatic retirement. */
+    let allocation: WorktreeAllocation | null | undefined
+    if (plan.name.includes("/")) {
+      /** Git reports the new allocation and its common directory as two absolute paths. */
+      const linked = runGit(plan.path, ["rev-parse", "--path-format=absolute", "--absolute-git-dir", "--git-common-dir"])
+      /** Require both exact lines before writing the private marker. */
+      const [admin, common] = linked.stdout.trimEnd().split("\n")
+      allocation = null
+      try {
+        if (linked.code === 0 && admin && common) allocation = createAllocation(common, admin, plan.path)
+      } catch (error) {
+        deps.log(`[mpd-worktree] allocation cannot be proved for automatic retirement: ${error instanceof Error ? error.name : "unknown error"}`)
+      }
+    }
     /** The record this call writes. */
     const entry: WorktreeEntry = {
       key,
@@ -423,6 +439,7 @@ function createEntry(deps: WorktreeDeps, plan: CreatePlan): CreateResult {
       base,
       createdAt: new Date().toISOString(),
       status: "active",
+      ...(allocation === undefined ? {} : { allocation }),
     }
     /** Older records for the same identity (a removed/merged tombstone) are superseded by this one. */
     const kept = index.worktrees.filter(

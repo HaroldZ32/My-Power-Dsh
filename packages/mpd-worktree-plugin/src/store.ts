@@ -12,6 +12,48 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { dirname } from "node:path"
 import type * as Sqlite from "node:sqlite"
 
+/** The admin path and unpredictable marker captured when Git allocated a member checkout. */
+export interface WorktreeAllocation {
+  /** Canonical path to a single linked admin under the source common directory. */
+  readonly admin: string
+  /** Contents of the allocation marker in that admin directory. */
+  readonly token: string
+}
+
+/** The write-ahead intent for a private retirement stage. */
+export interface RetirementStage {
+  /** Random reservation name and cache lock owner, protected by the process-owned index mutex. */
+  readonly token: string
+  /** Identity of the admin directory whose ownership was proved before staging. */
+  readonly admin: string
+  /** Identity of the original checkout directory, absent for a missing checkout. */
+  readonly checkout?: string
+  /** Identity of the inspected cache directory before acquiring its producer lock. */
+  cache?: string
+  /** Hash of the untouched Git index, recorded before removing tracked files. */
+  indexHash?: string
+}
+
+/** A v4 token can safely become one path component. */
+function isToken(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
+}
+
+/** Narrow the optional allocation metadata without treating damaged metadata as a legacy record. */
+function isAllocation(value: unknown): value is WorktreeAllocation {
+  return value !== null && typeof value === "object" && "admin" in value && typeof value.admin === "string"
+    && "token" in value && isToken(value.token)
+}
+
+/** Narrow the optional recovery intent before any path is derived from it. */
+function isStage(value: unknown): value is RetirementStage {
+  return value !== null && typeof value === "object" && "token" in value && isToken(value.token)
+    && "admin" in value && typeof value.admin === "string"
+    && (!("checkout" in value) || typeof value.checkout === "string")
+    && (!("cache" in value) || typeof value.cache === "string")
+    && (!("indexHash" in value) || typeof value.indexHash === "string")
+}
+
 /** The lifecycle of one recorded worktree. */
 export type WorktreeStatus = "active" | "merged" | "removed"
 
@@ -43,8 +85,12 @@ export interface WorktreeEntry {
   retired?: true
   /** Last reported automatic retention reason, kept across process restarts. */
   retirementReason?: string
+  /** New member allocations carry a marker, or null when its installation could not be proved. */
+  allocation?: WorktreeAllocation | null
   /** Exact linked Git administrative directory while staged retirement is recoverable. */
   retiringGitDir?: string
+  /** Private recovery state, written before the first filesystem mutation. */
+  retirementStage?: RetirementStage
 }
 
 /** The whole state file. */
@@ -89,7 +135,9 @@ function isEntry(value: unknown): value is WorktreeEntry {
     (record.branchPending === undefined || typeof record.branchPending === "boolean") &&
     (record.retired === undefined || record.retired === true) &&
     (record.retirementReason === undefined || typeof record.retirementReason === "string") &&
-    (record.retiringGitDir === undefined || typeof record.retiringGitDir === "string")
+    (record.allocation === undefined || record.allocation === null || isAllocation(record.allocation)) &&
+    (record.retiringGitDir === undefined || typeof record.retiringGitDir === "string") &&
+    (record.retirementStage === undefined || (typeof record.retiringGitDir === "string" && isStage(record.retirementStage)))
   )
 }
 

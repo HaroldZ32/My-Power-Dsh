@@ -2753,8 +2753,8 @@ function effectiveConfig(ctx, config) {
 }
 
 // packages/mpd-worktree-plugin/src/copy-git.ts
-import { lstatSync as lstatSync5, readdirSync as readdirSync2, realpathSync as realpathSync4 } from "node:fs";
-import { join as join7, matchesGlob } from "node:path";
+import { lstatSync as lstatSync6, readdirSync as readdirSync2, realpathSync as realpathSync4 } from "node:fs";
+import { join as join8, matchesGlob } from "node:path";
 
 // packages/mpd-worktree-plugin/src/git.ts
 import { spawnSync } from "node:child_process";
@@ -2895,8 +2895,8 @@ function mergeBranch(repo, branch, message) {
 }
 
 // packages/mpd-worktree-plugin/src/ops.ts
-import { existsSync as existsSync4 } from "node:fs";
-import { join as join6, resolve as resolve6 } from "node:path";
+import { existsSync as existsSync3 } from "node:fs";
+import { join as join7, resolve as resolve6 } from "node:path";
 
 // packages/mpd-worktree-plugin/src/paths.ts
 import { existsSync, realpathSync as realpathSync2 } from "node:fs";
@@ -2930,13 +2930,13 @@ function slugify(raw) {
 }
 
 // packages/mpd-worktree-plugin/src/retirement.ts
-import { lstatSync as lstatSync4, readFileSync as readFileSync4, realpathSync as realpathSync3 } from "node:fs";
-import { dirname as dirname6, join as join5, resolve as resolve5 } from "node:path";
+import { lstatSync as lstatSync5, realpathSync as realpathSync3 } from "node:fs";
+import { dirname as dirname7, join as join6, resolve as resolve5 } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
 // packages/mpd-worktree-plugin/src/retirement-files.ts
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync as mkdirSync2, readFileSync, readdirSync, rmdirSync, unlinkSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync, readlinkSync, rmdirSync, symlinkSync, unlinkSync } from "node:fs";
 import { dirname as dirname3, join as join3 } from "node:path";
 import { pathToFileURL } from "node:url";
 var CACHE_FILES = new Set(["codegraph.db", "init.cooldown", ".gitignore"]);
@@ -2998,148 +2998,315 @@ function retirementFiles(root, index) {
         continue;
       if (tracked.has(path) && !entry.isDirectory())
         continue;
-      if (entry.isDirectory() && directories.has(path)) {
+      if (entry.isDirectory() && directories.has(path) && (path !== ".codegraph" || tracked.has(join3(path, "codegraph.db")) || lstatSync(join3(root, path, "codegraph.db"), { throwIfNoEntry: false }) === undefined)) {
         pending.push(path);
         continue;
       }
       if (path !== ".codegraph" || !entry.isDirectory())
         return { reason: "untracked or ignored user data exists" };
       const cache = readdirSync(join3(root, path));
-      if (!cache.includes("codegraph.db") || !cache.every((name) => knownCacheFile(join3(root, path, name), name)) || !isCodeGraphDatabase(join3(root, path, "codegraph.db")))
+      if (!cache.includes("codegraph.db") || !cache.every((name) => knownCacheFile(join3(root, path, name), name)) || tracked.has(join3(path, "init.cooldown")) || !isCodeGraphDatabase(join3(root, path, "codegraph.db")))
         return { reason: "CodeGraph ownership is unknown or a producer lock is present" };
-      files = cache;
+      files = cache.filter((name) => !tracked.has(join3(path, name)));
+      files.sort((a, b) => Number(a === "codegraph.db") - Number(b === "codegraph.db"));
     }
   }
   return { files };
 }
-function clearRetirementCache(root, files) {
-  const cache = join3(root, ".codegraph");
-  if (lstatSync(cache, { throwIfNoEntry: false }) === undefined)
-    return files.length === 0;
-  if (!lstatSync(cache).isDirectory())
-    return false;
+function releaseRetirementCache(cache, token) {
   const lock = join3(cache, "init.lock");
-  mkdirSync2(lock);
+  if (lstatSync(lock, { throwIfNoEntry: false })?.isSymbolicLink() === true && readlinkSync(lock) === `mpd-retire-${token}`)
+    unlinkSync(lock);
+  if (readdirSync(cache).length === 0)
+    rmdirSync(cache);
+}
+function clearRetirementCache(cache, files, token) {
+  const lock = join3(cache, "init.lock");
+  try {
+    symlinkSync(`mpd-retire-${token}`, lock);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "EEXIST")
+      return false;
+    throw error;
+  }
   try {
     const found = readdirSync(cache).filter((name) => name !== "init.lock");
-    if (found.length !== files.length || !found.every((name) => files.includes(name) && knownCacheFile(join3(cache, name), name)) || !isCodeGraphDatabase(join3(cache, "codegraph.db")))
+    if (!found.every((name) => (files.includes(name) || name === ".gitignore") && knownCacheFile(join3(cache, name), name)) || !files.every((name) => found.includes(name)) || !isCodeGraphDatabase(join3(cache, "codegraph.db")))
       return false;
     for (const name of files)
       unlinkSync(join3(cache, name));
+    return true;
   } finally {
-    rmdirSync(lock);
+    releaseRetirementCache(cache, token);
   }
-  rmdirSync(cache);
-  return true;
+}
+
+// packages/mpd-worktree-plugin/src/retirement-identity.ts
+import { randomUUID as randomUUID2 } from "node:crypto";
+import { lstatSync as lstatSync2, readFileSync as readFileSync2, writeFileSync } from "node:fs";
+import { basename as basename2, dirname as dirname4, join as join4 } from "node:path";
+var ALLOCATION_MARKER = "mpd-allocation";
+function isLinkedAdmin(common, admin) {
+  return dirname4(admin) === join4(common, "worktrees") && canonicalPath(admin) === admin && lstatSync2(admin, { throwIfNoEntry: false })?.isDirectory() === true;
+}
+function backlink(admin) {
+  const file = join4(admin, "gitdir");
+  const stat = lstatSync2(file, { throwIfNoEntry: false });
+  return stat?.isFile() === true && stat.nlink === 1 && stat.size <= 65536 ? readFileSync2(file, "utf8").trimEnd() : undefined;
+}
+function createAllocation(common, admin, path) {
+  if (!isLinkedAdmin(common, admin) || backlink(admin) !== join4(path, ".git"))
+    return null;
+  const token = randomUUID2();
+  writeFileSync(join4(admin, ALLOCATION_MARKER), token, { flag: "wx", mode: 384 });
+  return { admin, token };
+}
+var LEGACY_ADMIN_PROBES = 32;
+function missingAdmin(entry, common) {
+  if (entry.allocation !== undefined)
+    return entry.allocation?.admin;
+  const name = basename2(entry.path);
+  for (let suffix = 0;suffix < LEGACY_ADMIN_PROBES; suffix += 1) {
+    const admin = join4(common, "worktrees", suffix === 0 ? name : `${name}${suffix}`);
+    if (isLinkedAdmin(common, admin) && backlink(admin) === join4(entry.path, ".git"))
+      return admin;
+  }
+  return;
+}
+function ownsAdmin(entry, common, admin, checkout) {
+  if (!isLinkedAdmin(common, admin) || entry.allocation === null)
+    return false;
+  if (entry.allocation !== undefined) {
+    const marker = join4(admin, ALLOCATION_MARKER);
+    const stat = lstatSync2(marker, { throwIfNoEntry: false });
+    return admin === entry.allocation.admin && stat?.isFile() === true && stat.nlink === 1 && stat.size === 36 && readFileSync2(marker, "utf8") === entry.allocation.token;
+  }
+  const created = Date.parse(entry.createdAt);
+  if (!Number.isFinite(created) || new Date(created).toISOString() !== entry.createdAt)
+    return false;
+  const bound = BigInt(created) * 1000000n;
+  return [admin, checkout ?? join4(admin, "gitdir")].every((path) => {
+    const stat = lstatSync2(path, { bigint: true, throwIfNoEntry: false });
+    return stat !== undefined && stat.birthtimeNs > 0n && stat.birthtimeNs < bound;
+  });
+}
+function directoryIdentity(path) {
+  const stat = lstatSync2(path, { bigint: true, throwIfNoEntry: false });
+  return stat?.isDirectory() === true ? `${stat.dev}:${stat.ino}:${stat.birthtimeNs}` : undefined;
 }
 
 // packages/mpd-worktree-plugin/src/retirement-stage.ts
-import { copyFileSync, existsSync as existsSync2, lstatSync as lstatSync2, mkdirSync as mkdirSync3, readFileSync as readFileSync2, rmdirSync as rmdirSync2, unlinkSync as unlinkSync2, writeFileSync } from "node:fs";
-import { basename as basename2, dirname as dirname4, join as join4 } from "node:path";
+import { createHash as createHash2, randomUUID as randomUUID3 } from "node:crypto";
+import { copyFileSync, lstatSync as lstatSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync3, renameSync as renameSync2, rmdirSync as rmdirSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { basename as basename3, dirname as dirname5, join as join5 } from "node:path";
 function stageDir(entry) {
-  return join4(dirname4(entry.path), `.mpd-retire-${basename2(entry.path)}`);
+  return join5(dirname5(entry.path), `.mpd-retire-${entry.retirementStage?.token ?? basename3(entry.path)}`);
 }
-function linkedTo(admin, path) {
-  return readFileSync2(join4(admin, "gitdir"), "utf8").trimEnd() === join4(path, ".git");
+function indexHash(admin) {
+  const file = join5(admin, "index");
+  const stat = lstatSync3(file, { throwIfNoEntry: false });
+  return stat?.isFile() === true && stat.nlink === 1 ? createHash2("sha256").update(readFileSync3(file)).digest("hex") : undefined;
+}
+function removeRegular(path) {
+  const stat = lstatSync3(path, { throwIfNoEntry: false });
+  if (stat?.isFile() === true && stat.nlink === 1)
+    unlinkSync2(path);
+}
+function replacePointer(file, temp, contents) {
+  removeRegular(temp);
+  writeFileSync2(temp, contents, { flag: "wx", mode: 384 });
+  renameSync2(temp, file);
+}
+function backlinkTemp(entry, admin) {
+  return join5(admin, `gitdir.mpd-retire-${entry.retirementStage?.token ?? "legacy"}`);
+}
+function setBacklink(entry, admin, path) {
+  replacePointer(join5(admin, "gitdir"), backlinkTemp(entry, admin), `${join5(path, ".git")}
+`);
+}
+function removeStageDir(dir) {
+  for (const name of ["tracked.index", "tracked.index.lock", "git-marker"])
+    removeRegular(join5(dir, name));
+  rmdirSync2(dir);
+}
+function branchStillRetirable(git, entry, admin) {
+  const head = git(entry.repo, ["--git-dir", admin, "symbolic-ref", "--quiet", "HEAD"]);
+  return head.code === 0 && head.stdout.trimEnd() === branchRef(entry.branch) && !["locked", "index.lock", "MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_START", "rebase-merge", "rebase-apply", "sequencer"].some((name) => lstatSync3(join5(admin, name), { throwIfNoEntry: false }) !== undefined) && git(entry.repo, ["--git-dir", admin, "diff-index", "--cached", "--quiet", "HEAD", "--"]).code === 0 && git(entry.repo, ["merge-base", "--is-ancestor", branchRef(entry.branch), "HEAD"]).code === 0;
+}
+function matchesMarker(path, admin) {
+  const state = lstatSync3(path, { throwIfNoEntry: false });
+  return state?.isFile() === true && state.nlink === 1 && state.size <= 65536 && readFileSync3(path, "utf8").trimEnd() === `gitdir: ${admin}`;
 }
 function restoreStage(git, entry, admin, staged) {
-  if (lstatSync2(staged, { throwIfNoEntry: false })?.isDirectory() !== true || canonicalPath(staged) !== staged || !linkedTo(admin, staged) || lstatSync2(entry.path, { throwIfNoEntry: false }) !== undefined)
+  const marker = join5(staged, ".git");
+  const state = lstatSync3(marker, { throwIfNoEntry: false });
+  if (state !== undefined && !matchesMarker(marker, admin))
     return false;
-  const marker = join4(staged, ".git");
-  const markerState = lstatSync2(marker, { throwIfNoEntry: false });
-  if (markerState === undefined)
-    writeFileSync(marker, `gitdir: ${admin}
-`, { flag: "wx" });
-  else if (!markerState.isFile() || git(staged, ["rev-parse", "--absolute-git-dir"]).stdout.trimEnd() !== admin)
+  const snapshot = entry.retirementStage?.indexHash;
+  if (entry.retirementStage === undefined && (state === undefined || lstatSync3(join5(dirname5(staged), "tracked.index"), { throwIfNoEntry: false }) !== undefined))
     return false;
-  if (git(staged, ["checkout-index", "--all", "--quiet"]).code !== 0)
+  if (snapshot !== undefined && (indexHash(admin) !== snapshot || lstatSync3(join5(admin, "index.lock"), { throwIfNoEntry: false }) !== undefined || lstatSync3(join5(dirname5(staged), "tracked.index.lock"), { throwIfNoEntry: false }) !== undefined))
+    return false;
+  if (state === undefined)
+    replacePointer(marker, join5(dirname5(staged), "git-marker"), `gitdir: ${admin}
+`);
+  if (backlink(admin) !== marker)
+    setBacklink(entry, admin, staged);
+  if (snapshot !== undefined && git(staged, ["checkout-index", "--all", "--quiet"]).code !== 0)
     return false;
   return git(entry.repo, ["worktree", "move", "--", staged, entry.path]).code === 0;
 }
-function removeStageDir(dir) {
-  for (const name of ["tracked.index", "tracked.index.lock"]) {
-    const path = join4(dir, name);
-    if (lstatSync2(path, { throwIfNoEntry: false })?.isFile() === true)
-      unlinkSync2(path);
-  }
-  rmdirSync2(dir);
-}
 function recoverStage(git, entry, common) {
   const admin = entry.retiringGitDir;
-  const dir = stageDir(entry);
   if (admin === undefined)
     return;
-  if (admin === join4(common, "worktrees") || !isUnderRoot(join4(common, "worktrees"), admin) || canonicalPath(admin) !== admin || canonicalPath(dir) !== dir)
+  const intent = entry.retirementStage;
+  const dir = stageDir(entry);
+  const staged = join5(dir, "checkout");
+  if (dirname5(admin) !== join5(common, "worktrees") || canonicalPath(admin) !== admin || canonicalPath(dir) !== dir)
     return "retirement recovery has mismatched Git metadata";
-  const staged = join4(dir, "checkout");
-  if (!existsSync2(dir))
+  if (lstatSync3(dir, { throwIfNoEntry: false }) === undefined)
     return;
-  if (existsSync2(staged)) {
+  if (directoryIdentity(dir) === undefined)
+    return "retirement reservation is not a directory";
+  const publicExists = lstatSync3(entry.path, { throwIfNoEntry: false }) !== undefined;
+  const stagedExists = lstatSync3(staged, { throwIfNoEntry: false }) !== undefined;
+  if (publicExists && stagedExists)
+    return `restore the retained checkout at ${staged}`;
+  if (lstatSync3(admin, { throwIfNoEntry: false }) === undefined && !stagedExists) {
+    removeStageDir(dir);
+    return;
+  }
+  const checkout = stagedExists ? staged : publicExists ? entry.path : undefined;
+  if (!isLinkedAdmin(common, admin) || (intent === undefined ? !ownsAdmin(entry, common, admin, checkout) : directoryIdentity(admin) !== intent.admin || entry.allocation !== undefined && !ownsAdmin(entry, common, admin)))
+    return "retirement recovery has mismatched Git metadata";
+  const link = backlink(admin);
+  if (link !== join5(entry.path, ".git") && link !== join5(staged, ".git"))
+    return "retirement recovery has mismatched Git backlink";
+  if (publicExists && !stagedExists && intent !== undefined && intent.checkout === undefined) {
+    const marker = join5(entry.path, ".git");
+    if (link === join5(staged, ".git")) {
+      if (canonicalPath(entry.path) !== entry.path || lstatSync3(marker, { throwIfNoEntry: false }) !== undefined && !matchesMarker(marker, admin))
+        return "checkout reappeared with different Git metadata";
+      setBacklink(entry, admin, entry.path);
+    }
+  } else if (checkout !== undefined && (canonicalPath(checkout) !== checkout || directoryIdentity(checkout) === undefined || intent !== undefined && directoryIdentity(checkout) !== intent.checkout))
+    return `restore the retained checkout at ${staged}`;
+  else if (stagedExists) {
+    const cache = join5(staged, ".codegraph");
+    if (intent?.cache !== undefined && directoryIdentity(cache) === intent.cache)
+      releaseRetirementCache(cache, intent.token);
     if (!restoreStage(git, entry, admin, staged))
       return `restore the retained checkout at ${staged}`;
-  } else if (existsSync2(admin) && linkedTo(admin, staged)) {
-    if (git(entry.repo, ["worktree", "remove", "--", staged]).code !== 0)
+  } else if (link === join5(staged, ".git")) {
+    if (publicExists) {
+      setBacklink(entry, admin, entry.path);
+    } else if (!branchStillRetirable(git, entry, admin)) {
+      if (intent?.checkout !== undefined || intent === undefined)
+        return `Git still registers the retirement stage at ${staged}`;
+      setBacklink(entry, admin, entry.path);
+    } else if (git(entry.repo, ["worktree", "remove", "--", staged]).code !== 0)
       return `Git still registers the retirement stage at ${staged}`;
   }
+  removeRegular(backlinkTemp(entry, admin));
   removeStageDir(dir);
   return;
 }
-function stageRetirement(git, entry, admin, persist) {
-  const dir = stageDir(entry);
-  const staged = join4(dir, "checkout");
-  mkdirSync3(dir, { mode: 448 });
-  entry.retiringGitDir = admin;
-  try {
-    persist();
-  } catch (error) {
-    rmdirSync2(dir);
-    throw error;
-  }
-  const moved = git(entry.repo, ["worktree", "move", "--", entry.path, staged]);
-  if (moved.code !== 0) {
-    if (!existsSync2(staged) && linkedTo(admin, entry.path)) {
-      removeStageDir(dir);
-      delete entry.retiringGitDir;
-      persist();
-    }
-    return "Git refused to stage this checkout";
-  }
-  try {
-    const tracks = git(staged, ["ls-files", "-v", "--stage", "-z"]);
-    if (tracks.code !== 0)
-      return "Git index is unavailable after worktree move";
-    const inventory = retirementFiles(staged, tracks.stdout);
-    if ("reason" in inventory)
-      return inventory.reason;
-    if (inventory.files.length > 0 && !clearRetirementCache(staged, inventory.files))
+function emptyCheckout(git, entry, admin, staged, intent, persist) {
+  const tracks = git(staged, ["ls-files", "-v", "--stage", "-z"]);
+  if (tracks.code !== 0)
+    return "Git index is unavailable after worktree move";
+  const status = git(staged, ["status", "--porcelain=v1", "-z", "--ignore-submodules=none", "--untracked-files=no"]);
+  if (status.code !== 0 || status.stdout !== "")
+    return "tracked files changed during retirement";
+  const inventory = retirementFiles(staged, tracks.stdout);
+  if ("reason" in inventory)
+    return inventory.reason;
+  if (inventory.files.length > 0) {
+    const cache = join5(staged, ".codegraph");
+    intent.cache = directoryIdentity(cache);
+    if (intent.cache === undefined)
       return "CodeGraph changed during inspection";
-    const alternate = join4(dir, "tracked.index");
-    copyFileSync(join4(admin, "index"), alternate);
-    if (tracks.stdout !== "" && git(staged, ["rm", "-r", "-q", "--", "."], alternate).code !== 0)
+    persist();
+    if (!clearRetirementCache(cache, inventory.files, intent.token))
+      return "CodeGraph changed during inspection";
+  }
+  if (tracks.stdout !== "") {
+    const alternate = join5(dirname5(staged), "tracked.index");
+    intent.indexHash = indexHash(admin);
+    if (intent.indexHash === undefined)
+      return "Git index changed during retirement";
+    persist();
+    copyFileSync(join5(admin, "index"), alternate);
+    if (git(staged, ["rm", "-r", "-q", "--", "."], alternate).code !== 0)
       return "tracked files changed during retirement";
-    unlinkSync2(join4(staged, ".git"));
-    try {
-      rmdirSync2(staged);
-    } catch {
-      return "additional files appeared during retirement";
+  }
+  if (!branchStillRetirable(git, entry, admin))
+    return "Git registration or branch changed";
+  unlinkSync2(join5(staged, ".git"));
+  try {
+    rmdirSync2(staged);
+  } catch {
+    return "additional files appeared during retirement";
+  }
+  return;
+}
+function stageRetirement(git, entry, admin, persist, missing = false) {
+  const checkout = directoryIdentity(entry.path);
+  const identity = directoryIdentity(admin);
+  if (identity === undefined || checkout === undefined !== missing || backlink(admin) !== join5(entry.path, ".git"))
+    return "Git registration or branch changed";
+  if (missing && !branchStillRetirable(git, entry, admin))
+    return "Git registration has a changed branch or staged data";
+  const common = dirname5(dirname5(admin));
+  const intent = { token: randomUUID3(), admin: identity, ...checkout === undefined ? {} : { checkout } };
+  entry.retiringGitDir = admin;
+  entry.retirementStage = intent;
+  persist();
+  const dir = stageDir(entry);
+  const staged = join5(dir, "checkout");
+  mkdirSync2(dir, { mode: 448 });
+  try {
+    if (missing) {
+      if (lstatSync3(entry.path, { throwIfNoEntry: false }) !== undefined)
+        return "checkout reappeared during retirement";
+      setBacklink(entry, admin, staged);
+    } else {
+      if (git(entry.repo, ["worktree", "move", "--", entry.path, staged]).code !== 0)
+        return "Git refused to stage this checkout";
+      if (directoryIdentity(staged) !== checkout || backlink(admin) !== join5(staged, ".git") || !branchStillRetirable(git, entry, admin))
+        return "Git registration or branch changed";
+      const refusal = emptyCheckout(git, entry, admin, staged, intent, persist);
+      if (refusal !== undefined)
+        return refusal;
     }
+    if (!branchStillRetirable(git, entry, admin))
+      return "Git registration or branch changed";
+    if (missing && lstatSync3(entry.path, { throwIfNoEntry: false }) !== undefined)
+      return "checkout reappeared during retirement";
     return git(entry.repo, ["worktree", "remove", "--", staged]).code === 0 ? undefined : "Git refused to remove the empty staged registration";
   } finally {
-    if (existsSync2(staged)) {
-      if (!restoreStage(git, entry, admin, staged))
-        throw new Error(`restore the retained checkout at ${staged}`);
-    }
-    if (!existsSync2(admin) || linkedTo(admin, entry.path)) {
-      removeStageDir(dir);
-      delete entry.retiringGitDir;
-      persist();
-    }
+    const recovery = recoverStage(git, entry, common);
+    if (recovery !== undefined)
+      throw new Error(recovery);
+    delete entry.retiringGitDir;
+    delete entry.retirementStage;
+    persist();
   }
 }
 
 // packages/mpd-worktree-plugin/src/store.ts
-import { existsSync as existsSync3, lstatSync as lstatSync3, mkdirSync as mkdirSync4, readFileSync as readFileSync3, renameSync as renameSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import { dirname as dirname5 } from "node:path";
+import { existsSync as existsSync2, lstatSync as lstatSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync4, renameSync as renameSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { dirname as dirname6 } from "node:path";
+function isToken(value) {
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
+}
+function isAllocation(value) {
+  return value !== null && typeof value === "object" && "admin" in value && typeof value.admin === "string" && "token" in value && isToken(value.token);
+}
+function isStage(value) {
+  return value !== null && typeof value === "object" && "token" in value && isToken(value.token) && "admin" in value && typeof value.admin === "string" && (!("checkout" in value) || typeof value.checkout === "string") && (!("cache" in value) || typeof value.cache === "string") && (!("indexHash" in value) || typeof value.indexHash === "string");
+}
 function emptyIndex() {
   return { version: 1, worktrees: [] };
 }
@@ -3148,7 +3315,7 @@ function isEntry(value) {
     return false;
   const record = value;
   const statuses = ["active", "merged", "removed"];
-  return typeof record.key === "string" && typeof record.name === "string" && typeof record.repo === "string" && typeof record.path === "string" && typeof record.branch === "string" && typeof record.base === "string" && typeof record.createdAt === "string" && typeof record.status === "string" && statuses.includes(record.status) && (record.teamId === undefined || typeof record.teamId === "string") && (record.member === undefined || typeof record.member === "string") && (record.branchPending === undefined || typeof record.branchPending === "boolean") && (record.retired === undefined || record.retired === true) && (record.retirementReason === undefined || typeof record.retirementReason === "string") && (record.retiringGitDir === undefined || typeof record.retiringGitDir === "string");
+  return typeof record.key === "string" && typeof record.name === "string" && typeof record.repo === "string" && typeof record.path === "string" && typeof record.branch === "string" && typeof record.base === "string" && typeof record.createdAt === "string" && typeof record.status === "string" && statuses.includes(record.status) && (record.teamId === undefined || typeof record.teamId === "string") && (record.member === undefined || typeof record.member === "string") && (record.branchPending === undefined || typeof record.branchPending === "boolean") && (record.retired === undefined || record.retired === true) && (record.retirementReason === undefined || typeof record.retirementReason === "string") && (record.allocation === undefined || record.allocation === null || isAllocation(record.allocation)) && (record.retiringGitDir === undefined || typeof record.retiringGitDir === "string") && (record.retirementStage === undefined || typeof record.retiringGitDir === "string" && isStage(record.retirementStage));
 }
 function readIndex(file) {
   return loadIndex(file, false) ?? emptyIndex();
@@ -3158,7 +3325,7 @@ function readRetirementIndex(file) {
 }
 function loadIndex(file, strict) {
   try {
-    const text = readFileSync3(file, "utf8");
+    const text = readFileSync4(file, "utf8");
     const parsed = JSON.parse(text);
     if (parsed === null || typeof parsed !== "object")
       return;
@@ -3174,11 +3341,11 @@ function loadIndex(file, strict) {
   }
 }
 function writeIndex(file, index) {
-  mkdirSync4(dirname5(file), { recursive: true });
+  mkdirSync3(dirname6(file), { recursive: true });
   const temp = file + "." + process.pid + "." + Date.now() + ".tmp";
-  writeFileSync2(temp, JSON.stringify(index, null, 2) + `
+  writeFileSync3(temp, JSON.stringify(index, null, 2) + `
 `, "utf8");
-  renameSync2(temp, file);
+  renameSync3(temp, file);
 }
 var heldLocks = new Set;
 function withLock(file, body, requireProcessLock = false) {
@@ -3192,9 +3359,9 @@ function withLock(file, body, requireProcessLock = false) {
         throw new Error("index lock unavailable on this host");
       return body();
     }
-    mkdirSync4(dirname5(file), { recursive: true });
+    mkdirSync3(dirname6(file), { recursive: true });
     const lock = file + ".lock.sqlite";
-    const stat = lstatSync3(lock, { throwIfNoEntry: false });
+    const stat = lstatSync4(lock, { throwIfNoEntry: false });
     if (stat !== undefined && (!stat.isFile() || stat.nlink !== 1))
       throw new Error("unsafe worktree index lock path");
     const db = new sqlite.DatabaseSync(lock);
@@ -3230,10 +3397,10 @@ function teamTree(entry) {
   return entry.status !== "removed" && entry.branchPending !== true && !!entry.teamId && !!entry.member && entry.teamId !== "manual" && entry.key === `${entry.teamId}/${entry.member}` && entry.name === `${slugify(entry.teamId)}/${slugify(entry.member)}`;
 }
 function layoutReason(root, dir, entry, config) {
-  if (entry.path !== join5(dir, entry.name) || !isUnderRoot(root, entry.path) || canonicalPath(entry.path) !== entry.path || !isUnderRoot(root, entry.repo) || realpathSync3(entry.repo) !== entry.repo || isUnderRoot(entry.path, entry.repo)) {
+  if (entry.path !== join6(dir, entry.name) || !isUnderRoot(root, entry.path) || canonicalPath(entry.path) !== entry.path || !isUnderRoot(root, entry.repo) || realpathSync3(entry.repo) !== entry.repo || isUnderRoot(entry.path, entry.repo)) {
     return "index path or repository does not match the MPD worktree layout";
   }
-  if (lstatSync4(dirname6(entry.path), { throwIfNoEntry: false })?.isSymbolicLink() === true)
+  if (lstatSync5(dirname7(entry.path), { throwIfNoEntry: false })?.isSymbolicLink() === true)
     return "worktree path has a symlinked parent";
   if (config.protectedBranches.includes(entry.branch))
     return "branch is protected";
@@ -3242,21 +3409,24 @@ function layoutReason(root, dir, entry, config) {
   return;
 }
 function retireCheckout(entry, persist) {
-  const common = git(entry.repo, "rev-parse", "--path-format=absolute", "--git-common-dir");
-  if (common.code !== 0 || common.stdout.trimEnd() === "")
+  const source = git(entry.repo, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir");
+  const [top, common] = source.stdout.trimEnd().split(`
+`);
+  if (source.code !== 0 || top !== entry.repo || !common || realpathSync3(common) !== common)
     return "Git common directory is unavailable";
   if (entry.retiringGitDir !== undefined) {
-    const recovery = recoverStage(runRetirementGit, entry, common.stdout.trimEnd());
+    const recovery = recoverStage(runRetirementGit, entry, common);
     if (recovery !== undefined)
       return recovery;
     delete entry.retiringGitDir;
+    delete entry.retirementStage;
     persist();
   }
   const listed = git(entry.repo, "worktree", "list", "--porcelain", "-z");
-  if (listed.code !== 0 || git(entry.repo, "rev-parse", "--show-toplevel").stdout.trim() !== entry.repo)
+  if (listed.code !== 0)
     return "Git repository or registration is unavailable";
   const registrations = listed.stdout.split("\x00\x00").filter(Boolean).map((row2) => row2.split("\x00"));
-  const pathState = lstatSync4(entry.path, { throwIfNoEntry: false });
+  const pathState = lstatSync5(entry.path, { throwIfNoEntry: false });
   const target = `worktree ${entry.path}`;
   const ref = branchRef(entry.branch);
   const matching = registrations.filter((row2) => row2[0] === target || row2.includes(`branch ${ref}`));
@@ -3276,12 +3446,15 @@ function retireCheckout(entry, persist) {
   if (pathState !== undefined) {
     const registered = git(entry.path, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir");
     if (registered.code !== 0 || registered.stdout.trimEnd() !== `${entry.path}
-${common.stdout.trimEnd()}` || git(entry.path, "symbolic-ref", "--quiet", "HEAD").stdout.trim() !== ref)
+${common}` || git(entry.path, "symbolic-ref", "--quiet", "HEAD").stdout.trim() !== ref)
       return "Git registration or branch changed";
-    const admin = git(entry.path, "rev-parse", "--absolute-git-dir");
-    if (admin.code !== 0 || !isUnderRoot(join5(common.stdout.trimEnd(), "worktrees"), admin.stdout.trimEnd()) || readFileSync4(join5(admin.stdout.trimEnd(), "gitdir"), "utf8").trimEnd() !== join5(entry.path, ".git"))
+    const linked = git(entry.path, "rev-parse", "--absolute-git-dir");
+    const admin2 = linked.stdout.trimEnd();
+    if (linked.code !== 0 || !ownsAdmin(entry, common, admin2, entry.path))
+      return "Git allocation ownership cannot be proved";
+    if (backlink(admin2) !== join6(entry.path, ".git"))
       return "Git registration or branch changed";
-    if (["index.lock", "MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_START", "rebase-merge", "rebase-apply", "sequencer"].some((name) => lstatSync4(join5(admin.stdout.trimEnd(), name), { throwIfNoEntry: false }) !== undefined))
+    if (["index.lock", "MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_START", "rebase-merge", "rebase-apply", "sequencer"].some((name) => lstatSync5(join6(admin2, name), { throwIfNoEntry: false }) !== undefined))
       return "Git operation is still in progress";
     const status = git(entry.path, "status", "--porcelain=v1", "-z", "--ignore-submodules=none", "--untracked-files=no");
     if (status.code !== 0 || status.stdout !== "")
@@ -3292,11 +3465,14 @@ ${common.stdout.trimEnd()}` || git(entry.path, "symbolic-ref", "--quiet", "HEAD"
     const verdict = retirementFiles(entry.path, tracked.stdout);
     if ("reason" in verdict)
       return verdict.reason;
-    return stageRetirement(runRetirementGit, entry, admin.stdout.trimEnd(), persist);
+    return stageRetirement(runRetirementGit, entry, admin2, persist);
   }
   if (row === undefined)
     return;
-  return git(entry.repo, "worktree", "remove", "--", entry.path).code === 0 ? undefined : "Git refused non-forced worktree removal";
+  const admin = missingAdmin(entry, common);
+  if (admin === undefined || !ownsAdmin(entry, common, admin) || backlink(admin) !== join6(entry.path, ".git"))
+    return "Git allocation ownership cannot be proved";
+  return stageRetirement(runRetirementGit, entry, admin, persist, true);
 }
 function createRetirement(config, log) {
   const nextPass = new Map;
@@ -3312,10 +3488,10 @@ function createRetirement(config, log) {
     try {
       const root = realpathSync3(workspace);
       const dir = resolve5(root, config.dir ?? ".mpd/worktrees");
-      const file = join5(dir, "index.json");
+      const file = join6(dir, "index.json");
       if (canonicalPath(dir) !== dir || dir === root || !isUnderRoot(root, dir))
         return;
-      const indexStat = lstatSync4(file, { throwIfNoEntry: false });
+      const indexStat = lstatSync5(file, { throwIfNoEntry: false });
       if (!indexStat?.isFile() || indexStat.nlink !== 1)
         return;
       const snapshot = readRetirementIndex(file);
@@ -3361,6 +3537,7 @@ function createRetirement(config, log) {
               entry.retired = true;
               delete entry.retirementReason;
               delete entry.retiringGitDir;
+              delete entry.retirementStage;
               writeIndex(file, index);
               retired += 1;
             } else if (entry.retirementReason !== reason) {
@@ -3400,10 +3577,10 @@ class WorktreeError extends Error {
   }
 }
 function worktreeDir(deps) {
-  return deps.config.dir === undefined ? join6(deps.root, ".mpd", "worktrees") : resolve6(deps.root, deps.config.dir);
+  return deps.config.dir === undefined ? join7(deps.root, ".mpd", "worktrees") : resolve6(deps.root, deps.config.dir);
 }
 function indexFile(deps) {
-  return join6(worktreeDir(deps), "index.json");
+  return join7(worktreeDir(deps), "index.json");
 }
 function assertRepoInWorkspace(deps, repo) {
   if (!isUnderRoot(deps.root, repo)) {
@@ -3445,7 +3622,7 @@ function createEntry(deps, plan) {
     if (clash !== undefined) {
       throw new WorktreeError("name-registered", `"${plan.name}" is already registered as ${clash.key} (status ${clash.status}, branch ${clash.branch}); ` + "remove it first or pick another name");
     }
-    if (existsSync4(plan.path)) {
+    if (existsSync3(plan.path)) {
       throw new WorktreeError("path-exists", `"${plan.path}" already exists on disk; remove it or pick another name`);
     }
     const active = index.worktrees.filter((candidate) => candidate.status === "active" && candidate.key !== plan.replaceKey);
@@ -3477,6 +3654,19 @@ function createEntry(deps, plan) {
     const failure = reattach ? attachWorktree(repo, plan.path, plan.branch) : addWorktree(repo, plan.path, plan.branch, base);
     if (failure !== undefined)
       throw new WorktreeError("git-failed", `git worktree add failed: ${failure}`);
+    let allocation;
+    if (plan.name.includes("/")) {
+      const linked = runGit(plan.path, ["rev-parse", "--path-format=absolute", "--absolute-git-dir", "--git-common-dir"]);
+      const [admin, common] = linked.stdout.trimEnd().split(`
+`);
+      allocation = null;
+      try {
+        if (linked.code === 0 && admin && common)
+          allocation = createAllocation(common, admin, plan.path);
+      } catch (error) {
+        deps.log(`[mpd-worktree] allocation cannot be proved for automatic retirement: ${error instanceof Error ? error.name : "unknown error"}`);
+      }
+    }
     const entry = {
       key,
       name: plan.name,
@@ -3487,7 +3677,8 @@ function createEntry(deps, plan) {
       branch: plan.branch,
       base,
       createdAt: new Date().toISOString(),
-      status: "active"
+      status: "active",
+      ...allocation === undefined ? {} : { allocation }
     };
     const kept = index.worktrees.filter((candidate) => !(candidate.key === key || candidate.name === plan.name || canonicalPath(candidate.path) === canonicalPath(plan.path)));
     try {
@@ -3537,7 +3728,7 @@ function revalidateRecordedBranch(deps, entry, repo, operation) {
   if (!isValidBranch(repo, entry.branch)) {
     throw new WorktreeError("invalid-branch", `record ${record} names branch "${entry.branch}", which git check-ref-format --branch refuses; fix or delete the record before a ${operation}`);
   }
-  const pathPresent = existsSync4(entry.path);
+  const pathPresent = existsSync3(entry.path);
   const managed = pathPresent && isGitManaged(entry);
   const reported = managed ? checkedOutBranch(entry.path) : undefined;
   const gitSays = reported === undefined ? pathPresent ? "git cannot report a branch for that path" : "the worktree directory is gone" : `git reports "${reported}"`;
@@ -3567,7 +3758,7 @@ function revalidateRecordedBranch(deps, entry, repo, operation) {
   }
 }
 function recordOf(entry) {
-  const exists = existsSync4(entry.path);
+  const exists = existsSync3(entry.path);
   const managed = isGitManaged(entry);
   const head = headOf(entry.repo);
   const counts = head === undefined ? undefined : revCount(entry.repo, branchRef(entry.branch), head.ref);
@@ -3663,14 +3854,14 @@ function removeRecordedWorktree(deps, args, file) {
     throw new WorktreeError("outside-workspace", `recorded path "${entry.path}" is outside the worktree root "${treeRoot}"; refusing to remove it`);
   }
   revalidateRecordedBranch(deps, entry, repo, "remove");
-  const dirty = existsSync4(entry.path) && isDirty(entry.path);
+  const dirty = existsSync3(entry.path) && isDirty(entry.path);
   const head = headOf(repo);
   const unmerged = head !== undefined && branchExists(repo, entry.branch) && !isAncestor(repo, branchRef(entry.branch), head.ref);
   const force = args.force === true;
   if ((dirty || unmerged) && !force) {
     throw new WorktreeError(dirty ? "dirty-worktree" : "unmerged", `"${entry.name}" is ${dirty ? "dirty (uncommitted changes)" : "unmerged (commits the main checkout does not have)"}; pass force:true to discard it`);
   }
-  if (existsSync4(entry.path)) {
+  if (existsSync3(entry.path)) {
     const registered = worktreePaths(repo).some((path) => canonicalPath(path) === canonicalPath(entry.path));
     if (!registered) {
       throw new WorktreeError("unregistered-worktree", `recorded path "${entry.path}" exists but git does not list it as a worktree of ${repo}; refusing to remove it`);
@@ -3713,7 +3904,7 @@ function createForMember(deps, ref) {
   const existing = readIndex(file).worktrees.find((candidate) => candidate.key === key && candidate.status === "active");
   if (existing?.retiringGitDir !== undefined)
     return;
-  if (existing !== undefined && existsSync4(existing.path) && isGitManaged(existing)) {
+  if (existing !== undefined && existsSync3(existing.path) && isGitManaged(existing)) {
     return { path: existing.path, branch: existing.branch };
   }
   let recoveredBase;
@@ -3728,7 +3919,7 @@ function createForMember(deps, ref) {
   }
   const result = createEntry(deps, {
     name: teamSlug + "/" + memberSlug,
-    path: join6(worktreeDir(deps), teamSlug, memberSlug),
+    path: join7(worktreeDir(deps), teamSlug, memberSlug),
     branch: deps.config.branchPrefix + teamSlug + "/" + memberSlug,
     teamId: ref.teamId,
     member: ref.member,
@@ -3741,7 +3932,7 @@ function createForMember(deps, ref) {
 function cwdForMember(deps, ref) {
   try {
     const entry = readIndex(indexFile(deps)).worktrees.find((candidate) => candidate.key === ref.teamId + "/" + ref.member && candidate.status === "active");
-    return entry !== undefined && existsSync4(entry.path) && isGitManaged(entry) ? entry.path : undefined;
+    return entry !== undefined && existsSync3(entry.path) && isGitManaged(entry) ? entry.path : undefined;
   } catch {
     return;
   }
@@ -3771,7 +3962,7 @@ function createWorktreeService(options) {
 // packages/mpd-worktree-plugin/src/copy-git.ts
 var OBJECT_ID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 function directoryId(path) {
-  const stat = lstatSync5(path, { bigint: true });
+  const stat = lstatSync6(path, { bigint: true });
   if (!stat.isDirectory() || realpathSync4(path) !== path) {
     throw new WorktreeError("copy-path-changed", `expected a canonical directory at ${path}`);
   }
@@ -3779,7 +3970,7 @@ function directoryId(path) {
 }
 function pathExists(path) {
   try {
-    lstatSync5(path);
+    lstatSync6(path);
     return true;
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT")
@@ -3845,10 +4036,10 @@ function fetchCopyCommit(target, source, sha) {
   exactCommit(target, sha);
 }
 function independentGitId(repo, copy) {
-  const gitDir = join7(copy, ".git");
+  const gitDir = join8(copy, ".git");
   const id = directoryId(gitDir);
-  directoryId(join7(gitDir, "objects"));
-  if (git2(copy, ["rev-parse", "--show-toplevel"]).trim() !== copy || canonicalPath(git2(copy, ["rev-parse", "--path-format=absolute", "--git-common-dir"]).trim()) !== gitDir || canonicalPath(git2(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"]).trim()) === gitDir || ["objects/info/alternates", "objects/info/http-alternates", "commondir", "shallow", "worktrees", "modules"].some((entry) => pathExists(join7(gitDir, entry)))) {
+  directoryId(join8(gitDir, "objects"));
+  if (git2(copy, ["rev-parse", "--show-toplevel"]).trim() !== copy || canonicalPath(git2(copy, ["rev-parse", "--path-format=absolute", "--git-common-dir"]).trim()) !== gitDir || canonicalPath(git2(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"]).trim()) === gitDir || ["objects/info/alternates", "objects/info/http-alternates", "commondir", "shallow", "worktrees", "modules"].some((entry) => pathExists(join8(gitDir, entry)))) {
     throw new WorktreeError("copy-not-independent", "the copy must use its own complete Git directory without alternates or attached worktrees/submodules");
   }
   return id;
@@ -3873,7 +4064,7 @@ function pinCandidate(copy, base, sha, scopes) {
 }
 function checkGitIdle(repo) {
   const gitDir = git2(repo, ["rev-parse", "--absolute-git-dir"]).trim();
-  if (["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD", "rebase-apply", "rebase-merge", "sequencer", "index.lock"].some((entry) => pathExists(join7(gitDir, entry)))) {
+  if (["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD", "rebase-apply", "rebase-merge", "sequencer", "index.lock"].some((entry) => pathExists(join8(gitDir, entry)))) {
     throw new WorktreeError("copy-git-in-progress", "finish the checkout's current Git operation before proceeding");
   }
 }
@@ -3942,12 +4133,12 @@ function checkDisposable(repo, copy, integrated, branch) {
   }
 }
 function allocatedCopyBytes(path, device) {
-  const stat = lstatSync5(path, { bigint: true });
+  const stat = lstatSync6(path, { bigint: true });
   if (device !== undefined && stat.dev !== device) {
     throw new WorktreeError("copy-filesystem", "unmount the nested filesystem before measuring or disposing of the copy");
   }
   const own = stat.blocks * 512n;
-  return stat.isDirectory() ? readdirSync2(path).reduce((size, entry) => size + allocatedCopyBytes(join7(path, entry), stat.dev), own) : own;
+  return stat.isDirectory() ? readdirSync2(path).reduce((size, entry) => size + allocatedCopyBytes(join8(path, entry), stat.dev), own) : own;
 }
 
 // packages/mpd-worktree-plugin/src/copy-authority.ts
@@ -4012,23 +4203,23 @@ function checkCopyAssignment(authority, record) {
 }
 
 // packages/mpd-worktree-plugin/src/copy-integration.ts
-import { renameSync as renameSync5, rmSync as rmSync2 } from "node:fs";
+import { renameSync as renameSync6, rmSync as rmSync2 } from "node:fs";
 
 // packages/mpd-worktree-plugin/src/copy-lifecycle.ts
-import { randomUUID as randomUUID3 } from "node:crypto";
-import { mkdirSync as mkdirSync6, renameSync as renameSync4 } from "node:fs";
+import { randomUUID as randomUUID5 } from "node:crypto";
+import { mkdirSync as mkdirSync5, renameSync as renameSync5 } from "node:fs";
 import { resolve as resolve7 } from "node:path";
 
 // packages/mpd-worktree-plugin/src/copy-store.ts
-import { randomUUID as randomUUID2 } from "node:crypto";
-import { mkdirSync as mkdirSync5, readdirSync as readdirSync3, readFileSync as readFileSync5, renameSync as renameSync3, rmdirSync as rmdirSync3, statfsSync, lstatSync as lstatSync6, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join8 } from "node:path";
+import { randomUUID as randomUUID4 } from "node:crypto";
+import { mkdirSync as mkdirSync4, readdirSync as readdirSync3, readFileSync as readFileSync5, renameSync as renameSync4, rmdirSync as rmdirSync3, statfsSync, lstatSync as lstatSync7, writeFileSync as writeFileSync4 } from "node:fs";
+import { join as join9 } from "node:path";
 var COPY_APPROVAL_MS = 24 * 60 * 60 * 1000;
 var COPY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 var FILE_ID = /^\d+:\d+$/;
 var PHASES = ["requested", "approved", "declined", "creating", "ready", "integrated", "disposing", "disposed"];
 function copyDirectory(root) {
-  const path = join8(root, ".mpd", "copies");
+  const path = join9(root, ".mpd", "copies");
   if (canonicalPath(path) !== path)
     throw new WorktreeError("copy-path-changed", "the copy state path contains a symlink");
   return path;
@@ -4036,7 +4227,7 @@ function copyDirectory(root) {
 function copyPath(dir, destination) {
   if (!isValidName(destination))
     throw new WorktreeError("copy-destination", "destination must be a lowercase name inside .mpd/copies/checkouts");
-  const path = join8(dir, "checkouts", destination);
+  const path = join9(dir, "checkouts", destination);
   if (canonicalPath(path) !== path)
     throw new WorktreeError("copy-path-changed", "the destination contains a symlink");
   return path;
@@ -4044,7 +4235,7 @@ function copyPath(dir, destination) {
 function stagePath(dir, id) {
   if (!COPY_ID.test(id))
     throw new WorktreeError("copy-id", "invalid copy request id");
-  const path = join8(dir, "staging", id);
+  const path = join9(dir, "staging", id);
   if (canonicalPath(path) !== path)
     throw new WorktreeError("copy-path-changed", "the staging path contains a symlink");
   return path;
@@ -4054,12 +4245,12 @@ function availableBytes(path) {
   return stat.bavail * stat.bsize;
 }
 function prepareCopyDirectories(dir, destination, stage) {
-  for (const path of [join8(dir, "requests"), join8(dir, "checkouts"), join8(dir, "staging")]) {
-    mkdirSync5(path, { recursive: true, mode: 448 });
+  for (const path of [join9(dir, "requests"), join9(dir, "checkouts"), join9(dir, "staging")]) {
+    mkdirSync4(path, { recursive: true, mode: 448 });
     directoryId(path);
   }
-  const device = lstatSync6(dir, { bigint: true }).dev;
-  if ([destination, stage].some((path) => lstatSync6(join8(path, ".."), { bigint: true }).dev !== device)) {
+  const device = lstatSync7(dir, { bigint: true }).dev;
+  if ([destination, stage].some((path) => lstatSync7(join9(path, ".."), { bigint: true }).dev !== device)) {
     throw new WorktreeError("copy-filesystem", "staging and checkouts must use the reservation ledger's filesystem");
   }
 }
@@ -4089,13 +4280,13 @@ function isRecord2(record) {
   return requiredText.every((key) => typeof record[key] === "string" && record[key] !== "") && optionalText.every((key) => record[key] === undefined || typeof record[key] === "string") && bytes.every((key) => record[key] === undefined || /^\d+$/.test(String(record[key]))) && ["rootId", "gitId"].every((key) => record[key] === undefined || FILE_ID.test(String(record[key]))) && COPY_ID.test(String(record.id)) && isValidName(String(record.destination)) && OBJECT_ID.test(String(record.base)) && (record.candidate === undefined || OBJECT_ID.test(String(record.candidate))) && PHASES.some((phase) => phase === record.status) && Number.isSafeInteger(record.attempt) && Number(record.attempt) >= 0 && Number.isSafeInteger(record.estimatedBytes) && Number(record.estimatedBytes) > 0 && Array.isArray(record.scope) && record.scope.length > 0 && record.scope.every((scope) => typeof scope === "string");
 }
 function readCopies(dir) {
-  const requests = join8(dir, "requests");
+  const requests = join9(dir, "requests");
   if (!pathExists(requests))
     return [];
   directoryId(requests);
   return readdirSync3(requests).filter((file) => COPY_ID.test(file.slice(0, -5)) && file.endsWith(".json")).map((file) => {
-    const path = join8(requests, file);
-    if (!lstatSync6(path).isFile())
+    const path = join9(requests, file);
+    if (!lstatSync7(path).isFile())
       throw new WorktreeError("copy-ledger", `expected a regular request file at ${file}`);
     const record = objectOf(JSON.parse(readFileSync5(path, "utf8")));
     if (isRecord2(record) && `${record.id}.json` === file)
@@ -4104,18 +4295,18 @@ function readCopies(dir) {
   });
 }
 function writeCopy(dir, record) {
-  const temp = join8(dir, "requests", `${randomUUID2()}.tmp`);
-  writeFileSync3(temp, `${JSON.stringify(record, null, 2)}
+  const temp = join9(dir, "requests", `${randomUUID4()}.tmp`);
+  writeFileSync4(temp, `${JSON.stringify(record, null, 2)}
 `, { flag: "wx", mode: 384, flush: true });
-  renameSync3(temp, join8(dir, "requests", `${record.id}.json`));
+  renameSync4(temp, join9(dir, "requests", `${record.id}.json`));
   return record;
 }
 function withCopyLock(dir, operation) {
-  mkdirSync5(dir, { recursive: true, mode: 448 });
+  mkdirSync4(dir, { recursive: true, mode: 448 });
   directoryId(dir);
-  const lock = join8(dir, "lock");
+  const lock = join9(dir, "lock");
   try {
-    mkdirSync5(lock, { mode: 448 });
+    mkdirSync4(lock, { mode: 448 });
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "EEXIST") {
       throw new WorktreeError("copy-busy", "another process holds the project copy lock; retry after it finishes");
@@ -4170,7 +4361,7 @@ function requestCopy(authority, request) {
     }
     if (pathExists(destination))
       throw new WorktreeError("copy-destination-exists", "choose an unused copy destination");
-    const id = randomUUID3();
+    const id = randomUUID5();
     prepareCopyDirectories(dir, destination, stagePath(dir, id));
     return writeCopy(dir, {
       ...request,
@@ -4275,7 +4466,7 @@ function allocateCopy(copy) {
     checkSource(record.source, record.base);
     if (pathExists(path) || pathExists(stage))
       throw new WorktreeError("copy-destination-exists", "the checkout or staging path is already occupied");
-    mkdirSync6(stage, { mode: 448 });
+    mkdirSync5(stage, { mode: 448 });
     preparing = writeCopy(dir, { ...record, status: "creating", rootId: directoryId(stage) });
     createCopy(record.source, stage, record.base);
     preparing = writeCopy(dir, { ...preparing, gitId: independentGitId(record.source, stage), allocatedBytes: String(allocatedCopyBytes(stage)) });
@@ -4286,7 +4477,7 @@ function allocateCopy(copy) {
   checkCopyAssignment(authority, preparing);
   if (!pathExists(path)) {
     checkCheckout(preparing, stage);
-    renameSync4(stage, path);
+    renameSync5(stage, path);
   }
   checkCheckout(preparing, path);
   authority.identity.bindCheckout({ projectRoot: record.source, checkoutRoot: path, memberId: record.memberId });
@@ -4294,12 +4485,12 @@ function allocateCopy(copy) {
 }
 
 // packages/mpd-worktree-plugin/src/copy-verification.ts
-import { lstatSync as lstatSync7, readdirSync as readdirSync4, readFileSync as readFileSync6 } from "node:fs";
-import { join as join9 } from "node:path";
+import { lstatSync as lstatSync8, readdirSync as readdirSync4, readFileSync as readFileSync6 } from "node:fs";
+import { join as join10 } from "node:path";
 var RECORD_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/;
 function readProof(dir, id) {
-  const path = join9(dir, `${id}.json`);
-  if (!pathExists(path) || !lstatSync7(path).isFile()) {
+  const path = join10(dir, `${id}.json`);
+  if (!pathExists(path) || !lstatSync8(path).isFile()) {
     throw new WorktreeError("copy-verification", "the verification record must exist as a regular file");
   }
   return objectOf(JSON.parse(readFileSync6(path, "utf8")));
@@ -4308,7 +4499,7 @@ function verifyCopyCandidate(root, copy, id) {
   if (!RECORD_ID.test(id) || copy.candidate === undefined || copy.submittedAt === undefined) {
     throw new WorktreeError("copy-verification", "submit a candidate and provide its verification record id");
   }
-  const dir = join9(root, ".mpd", "verify", "records");
+  const dir = join10(root, ".mpd", "verify", "records");
   if (!pathExists(dir))
     throw new WorktreeError("copy-verification", "the project has no recorded verification");
   directoryId(dir);
@@ -4321,7 +4512,7 @@ function verifyCopyCandidate(root, copy, id) {
   const loopId = record.loopId;
   if (!RECORD_ID.test(loopId))
     throw new WorktreeError("copy-verification", "invalid verification loop ID");
-  const loops = join9(root, ".mpd", "verify", "loops");
+  const loops = join10(root, ".mpd", "verify", "loops");
   directoryId(loops);
   const loop = readProof(loops, loopId);
   if (loop.version !== 1 || loop.loopId !== loopId || loop.workspace !== root || loop.taskId !== copy.taskId || objectOf(loop.writer).id !== copy.writerSession || objectOf(loop.verifier).id !== record.verifierId || objectOf(loop.writer).kind !== "delegate") {
@@ -4407,7 +4598,7 @@ function disposeCopy(copy) {
     if (pathExists(stage))
       throw new WorktreeError("copy-path-changed", "the cleanup quarantine is occupied");
     authority.identity.unbindCheckout({ projectRoot: record.source, checkoutRoot: path, memberId: record.memberId });
-    renameSync5(path, stage);
+    renameSync6(path, stage);
   }
   if (pathExists(stage)) {
     checkCheckout(disposing, stage);

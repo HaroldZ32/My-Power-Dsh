@@ -45,6 +45,11 @@ function completedMember(record: TeamRecord, member: TeamMemberRecord): boolean 
       (task.status === "pending" || task.status === "claimed" || task.status === "in_progress") && task.owner !== undefined && names.includes(task.owner))
 }
 
+/** A Cellwork board can replace a seat handle without a complete durable predecessor history. */
+function mayHaveCellworkPredecessor(record: TeamRecord): boolean {
+  return record.parentTeamId !== undefined || /^cell cell-\d{8}T\d{9}Z(?:-[a-z0-9]{1,6})?(?: execution)?$/.test(record.name)
+}
+
 /** Reconcile from indexed candidates only, reading each named team once and probing liveness lazily. */
 export async function reconcileTeamWorktrees(deps: TeamActionDeps, caller: TeamActionCaller, teamId?: string, failed?: ReadonlySet<string>, periodic: boolean = true): Promise<void> {
   try {
@@ -74,6 +79,7 @@ export async function reconcileTeamWorktrees(deps: TeamActionDeps, caller: TeamA
         /** Resolve only an unambiguous roster owner. */
         const seat = seats.length === 1 ? seats[0] : undefined
         if (seat === undefined || !completedMember(record, seat)) return "member ownership or completion is unconfirmed"
+        if (mayHaveCellworkPredecessor(record)) return "Cellwork predecessor write ownership cannot be verified"
         /** A completedMember necessarily has a handle, but this guard also protects the registry lookup. */
         const handle = seat.executorRef
         if (typeof handle !== "string" || handle === "" || failed?.has(handle) === true || releasing.has(handle) || waking.has(handle)

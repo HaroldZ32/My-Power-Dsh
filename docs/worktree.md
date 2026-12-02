@@ -130,6 +130,9 @@ read-only members, which are skipped by design.
   MPD must be able to verify that the member's executor and checkout are no longer in use. A subsequent
   top-level turn or team approval retries eligible entries from older runs and interrupted cleanup.
   Historical passes inspect up to eight indexed checkouts and rotate through the index across restarts.
+  Cellwork planning, execution and nested boards are retained because the current session's lease
+  cannot establish that prior seat holders have closed. The [plugin contract](../packages/mpd-worktree-plugin/README.md#automatic-retirement-of-team-worktrees)
+  describes how MPD verifies legacy Git allocations and recovers interrupted staging.
 - Retirement preserves branch tips, manual worktrees and project-owned checkouts. It retains worktrees
   with tracked edits, unmerged commits, user files (including ignored files), unknown CodeGraph
   entries, locks or mismatched Git state. It can discard a verified, completed CodeGraph database,

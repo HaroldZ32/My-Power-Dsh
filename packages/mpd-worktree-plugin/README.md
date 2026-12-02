@@ -119,6 +119,28 @@ file reads as an EMPTY index instead of wedging every operation, and a malformed
 
 There is NO automatic merge queue and NO automatic gate run after a merge.
 
+## Automatic retirement of team worktrees
+
+A normal team end and later top-level use can reclaim an inactive MPD member's clean worktree after
+teardown and an exact session write-lease check. Git keeps the branch. MPD retains worktrees with
+unmerged commits, local changes, unknown or ordinary ignored data, Git locks, or uncertain ownership.
+Cellwork planning, execution and nested boards remain available for manual cleanup because an earlier
+seat holder may still own its session after a handle change. A current handle's lease cannot settle
+that earlier session's ownership.
+
+New allocations record the exact Git admin path and a random marker. Version-1 rows without that
+marker require the Git backlink, checkout branch and creation-time evidence. The filesystem birth
+time of the admin and the checkout directory must both precede the recorded creation millisecond.
+For a missing checkout, MPD uses the Git backlink file's birth time instead of the checkout's and
+probes at most 32 Git admin names derived from the checkout's basename. An unavailable, same-millisecond
+or later birth time leaves the registration for inspection.
+
+MPD journals the private staging path before moving anything. A later pass can restore the same
+checkout or finish an empty stage. The CodeGraph cleanup accepts the recognized database and producer
+files, including a clean tracked producer `.gitignore`. It can release its own interrupted lock by
+matching the journal token and cache directory identity. An initializer's lock and ambiguous older
+stages remain for inspection. Manual `mpd_worktree_remove` remains available for retained checkouts.
+
 ## Independent development copies
 
 Use `mpd_worktree_copy` when the assigned work requires independent Git storage or refs. Linked
@@ -176,7 +198,6 @@ same files depends on the workspace's filesystem permissions.
   git top level and refuses a repo outside the workspace root with `repo-outside-workspace`. A
   workspace that is itself a subdirectory of a larger git repository is therefore refused; a repo at
   the workspace root or nested under it is supported.
-- Worktrees are NOT destroyed when a team ends; `mpd_worktree_remove` is explicit.
 - External/SDK subagent providers were not traced; only the native in-process backend is claimed.
 - The `.mpd/mpd.jsonc` `worktree.*` overlay requires the composed `mpdConfig` service; on its own the
   row reads its row config only.

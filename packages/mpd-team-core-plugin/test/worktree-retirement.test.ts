@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -73,7 +73,7 @@ function fixtureTeam(workspace: string, worktrees: ReturnType<typeof createWorkt
   /** Keep separate boards so each can independently be live or archived. */
   const reserved = addTeamMember(createTeam(workspace, { name, description: "fixture", leadSessionId: "lead" }, NOW), { name: "Writer", description: "fixture" }, NOW)
   writeTeam(workspace, updateTeamMember(reserved, "Writer", { status: "inactive", executorRef: `writer-${reserved.teamId}` }))
-  /** The historical index shape contains only its original ownership fields. */
+  /** The worktree is associated with the stored member's exact identity. */
   const ref = { teamId: reserved.teamId, member: "Writer" }
   /** Run real Git worktree allocation through the member service. */
   const tree = worktrees.createForMember(undefined, ref)
@@ -120,6 +120,17 @@ function writeCodeGraphCache(path: string): void {
   }
 }
 
+/** Keep only the fields written by the pre-retirement version-1 allocator. */
+function makeLegacyIndex(file: string): void {
+  /** The original index has authentic timestamps from the running allocator. */
+  const original = readIndex(file)
+  for (const row of original.worktrees) delete row.allocation
+  writeFileSync(file, JSON.stringify(original))
+}
+
+/** The byte-exact ignore marker shipped by the measured CodeGraph producer. */
+const CACHE_IGNORE = "# CodeGraph data files — local to each machine, not for committing.\n# Ignore everything in .codegraph/ except this file itself, so transient\n# files (the database, daemon.pid, sockets, logs) never show up in git.\n*\n!.gitignore\n"
+
 test("version-1 indexes reconcile cache-only and absent checkouts after restart", async () => {
   /** Neither this fixture nor its Git common directory belongs to the actual project. */
   const workspace = workspaceFixture()
@@ -129,7 +140,7 @@ test("version-1 indexes reconcile cache-only and absent checkouts after restart"
   const cached = fixtureTeam(workspace, worktrees, "cached")
   mkdirSync(join(cached.path, ".codegraph"))
   writeCodeGraphCache(join(cached.path, ".codegraph", "codegraph.db"))
-  writeFileSync(join(cached.path, ".codegraph", ".gitignore"), "# CodeGraph data files — local to each machine, not for committing.\n# Ignore everything in .codegraph/ except this file itself, so transient\n# files (the database, daemon.pid, sockets, logs) never show up in git.\n*\n!.gitignore\n")
+  writeFileSync(join(cached.path, ".codegraph", ".gitignore"), CACHE_IGNORE)
   writeFileSync(join(cached.path, ".codegraph", "init.cooldown"), "1796004000000")
   /** One checkout disappeared before Git unregistered it. */
   const missing = fixtureTeam(workspace, worktrees, "missing")
@@ -142,6 +153,7 @@ test("version-1 indexes reconcile cache-only and absent checkouts after restart"
   git(workspace, "worktree", "add", "-qb", "unrelated", unrelated)
   rmSync(unrelated, { recursive: true })
   for (const tree of [cached, missing, unregistered]) endTeamRecord(workspace, tree.ref.teamId, "legacy archive", NOW)
+  makeLegacyIndex(join(workspace, ".mpd", "worktrees", "index.json"))
   /** The second service instance has no remembered worktree leases. */
   const restarted = fixtureRuntime(workspace)
   await reconcileTeamWorktrees(restarted.deps, { workspace, sessionId: "lead", lineage: [] })
@@ -301,6 +313,175 @@ test("a second host retaining the durable child lease blocks a cold-looking obse
   await reconcileTeamWorktrees(observer.deps, caller, undefined, undefined, false)
   expect(existsSync(tree.path)).toBe(false)
   expect(lease.size).toBe(0)
+})
+
+test.each(["reservation", "cache", "move", "marker", "changed-head"])("restart recovers a process killed during %s", async (point) => {
+  /** Each killed process works in a disposable repository with a real linked checkout. */
+  const workspace = workspaceFixture()
+  /** Archive the actual allocated row so both processes use the normal ownership gate. */
+  const { worktrees } = fixtureRuntime(workspace)
+  /** Keep a valid DB and a producer cooldown file to exercise partial cache cleanup. */
+  const tree = fixtureTeam(workspace, worktrees, `interrupted-${point}`)
+  mkdirSync(join(tree.path, ".codegraph"))
+  writeCodeGraphCache(join(tree.path, ".codegraph", "codegraph.db"))
+  writeFileSync(join(tree.path, ".codegraph", "init.cooldown"), "1796004000000")
+  endTeamRecord(workspace, tree.ref.teamId, "interrupted fixture", NOW)
+  /** Patch Node's filesystem exports before loading source, then SIGKILL after the chosen syscall. */
+  const worker = spawnSync("node", ["--input-type=module", "-e", `
+    import fs from 'node:fs';
+    import { syncBuiltinESMExports } from 'node:module';
+    import { join } from 'node:path';
+    const [point, workspace, path, source] = process.argv.slice(1);
+    const stop = () => process.kill(process.pid, 'SIGKILL');
+    const mkdir = fs.mkdirSync;
+    fs.mkdirSync = (p, ...args) => {
+      const result = mkdir(p, ...args);
+      if (point === 'reservation' && String(p).includes('/.mpd-retire-')) stop();
+      return result;
+    };
+    const unlink = fs.unlinkSync;
+    fs.unlinkSync = (p, ...args) => {
+      const result = unlink(p, ...args);
+      if (point === 'cache' && String(p).endsWith('/.codegraph/init.cooldown')) stop();
+      if ((point === 'marker' || point === 'changed-head') && String(p).endsWith('/checkout/.git')) stop();
+      return result;
+    };
+    syncBuiltinESMExports();
+    const { stageRetirement } = await import(source + 'retirement-stage.ts');
+    const { runGit } = await import(source + 'git.ts');
+    const { readIndex, withLock, writeIndex } = await import(source + 'store.ts');
+    const file = join(workspace, '.mpd', 'worktrees', 'index.json');
+    const run = (cwd, args, index) => {
+      if (point === 'move' && args[0] === 'worktree' && args[1] === 'move') {
+        fs.renameSync(args[3], args[4]);
+        stop();
+      }
+      return runGit(cwd, args, 5000, { ...process.env, ...(index ? { GIT_INDEX_FILE: index } : {}) });
+    };
+    withLock(file, () => {
+      const data = readIndex(file);
+      const entry = data.worktrees[0];
+      const admin = run(path, ['rev-parse', '--absolute-git-dir']).stdout.trimEnd();
+      stageRetirement(run, entry, admin, () => writeIndex(file, data));
+    }, true);
+  `, point, workspace, tree.path, new URL("../../mpd-worktree-plugin/src/", import.meta.url).href], { encoding: "utf8" })
+  expect(worker.signal ?? worker.stderr).toBe("SIGKILL")
+  /** Between processes, a human can change the saved Git HEAD without touching the tracked index. */
+  const file = join(workspace, ".mpd", "worktrees", "index.json")
+  if (point === "changed-head") {
+    /** The exact staged admin is recorded before the original .git file disappears. */
+    const admin = readIndex(file).worktrees[0]?.retiringGitDir
+    if (admin === undefined) throw new Error("fixture retirement journal disappeared")
+    git(workspace, "branch", "retained-branch")
+    git(workspace, "--git-dir", admin, "symbolic-ref", "HEAD", "refs/heads/retained-branch")
+  }
+  await reconcileTeamWorktrees(fixtureRuntime(workspace).deps, { workspace, sessionId: "lead", lineage: [] })
+  if (point === "changed-head") {
+    expect(readIndex(file).worktrees[0]?.status).toBe("active")
+    expect(git(tree.path, "branch", "--show-current")).toBe("retained-branch")
+    expect(readFileSync(join(tree.path, "tracked.txt"), "utf8")).toBe("initial\n")
+    return
+  }
+  expect(readIndex(file).worktrees[0]?.status).toBe("removed")
+  expect(existsSync(tree.path)).toBe(false)
+  expect(git(workspace, "worktree", "list", "--porcelain")).not.toContain(tree.path)
+  expect(git(workspace, "rev-parse", "refs/heads/" + tree.branch)).toBe(git(workspace, "rev-parse", "HEAD"))
+})
+
+test.each(["version-1", "marked"])("a %s row cannot authorize a manually recreated checkout on the same path and branch", async (format) => {
+  /** Capture the actual pre-upgrade allocation, then replace its Git admin at the exact same name. */
+  const workspace = workspaceFixture()
+  /** The member's original branch survives Git's worktree removal. */
+  const { worktrees } = fixtureRuntime(workspace)
+  /** Both the public path and branch strings match after the replacement. */
+  const tree = fixtureTeam(workspace, worktrees, "recreated")
+  /** Persist the historical fields without any new allocation metadata. */
+  const file = join(workspace, ".mpd", "worktrees", "index.json")
+  if (format === "version-1") makeLegacyIndex(file)
+  else expect(readIndex(file).worktrees[0]?.allocation?.token).toMatch(/^[0-9a-f-]{36}$/)
+  git(workspace, "worktree", "remove", tree.path)
+  git(workspace, "worktree", "add", "-q", tree.path, tree.branch)
+  endTeamRecord(workspace, tree.ref.teamId, "legacy archive", NOW)
+  await reconcileTeamWorktrees(fixtureRuntime(workspace).deps, { workspace, sessionId: "lead", lineage: [] })
+  expect(existsSync(tree.path)).toBe(true)
+  expect(readIndex(file).worktrees[0]?.status).toBe("active")
+  expect(git(tree.path, "branch", "--show-current")).toBe(tree.branch)
+})
+
+test("an ignored CodeGraph database can retire beside its clean tracked producer marker", async () => {
+  /** Both seats inherit the same tracked producer marker from the disposable source repository. */
+  const workspace = workspaceFixture()
+  mkdirSync(join(workspace, ".codegraph"))
+  writeFileSync(join(workspace, ".codegraph", ".gitignore"), CACHE_IGNORE)
+  git(workspace, "add", "-f", "--", ".codegraph/.gitignore")
+  git(workspace, "commit", "-qm", "track producer marker")
+  /** Real worktrees let Git distinguish the unchanged marker from a user edit. */
+  const { worktrees, deps } = fixtureRuntime(workspace)
+  /** The untracked cache in the edited case must remain together with the tracked edit. */
+  const clean = fixtureTeam(workspace, worktrees, "tracked-marker-clean")
+  /** The comparison checkout contains a user-modified tracked file. */
+  const edited = fixtureTeam(workspace, worktrees, "tracked-marker-edited")
+  for (const tree of [clean, edited]) {
+    writeCodeGraphCache(join(tree.path, ".codegraph", "codegraph.db"))
+    endTeamRecord(workspace, tree.ref.teamId, "legacy archive", NOW)
+  }
+  writeFileSync(join(edited.path, ".codegraph", ".gitignore"), `${CACHE_IGNORE}# user edit\n`)
+  await reconcileTeamWorktrees(deps, { workspace, sessionId: "lead", lineage: [] })
+  expect(existsSync(clean.path)).toBe(false)
+  expect(existsSync(join(edited.path, ".codegraph", "codegraph.db"))).toBe(true)
+  expect(readFileSync(join(edited.path, ".codegraph", ".gitignore"), "utf8")).toContain("# user edit")
+})
+
+test("a cold current Cellwork handle cannot authorize a checkout still held by a prior session", async () => {
+  /** The second host can see only its latest, now-cold handle and the ended board. */
+  const workspace = workspaceFixture()
+  /** Allocate using Cellwork's actual execution-board naming convention. */
+  const { worktrees } = fixtureRuntime(workspace)
+  /** The first handle no longer appears on the archived roster. */
+  const tree = fixtureTeam(workspace, worktrees, "cell cell-20261130T020000000Z execution")
+  /** The predecessor still owns the cross-process storage lease while the successor has released it. */
+  const prior = `writer-${tree.ref.teamId}`
+  /** Simulate a handle replacement over the same worktree. */
+  const record = readTeam(workspace, tree.ref.teamId)
+  if (record === undefined) throw new Error("fixture team disappeared")
+  writeTeam(workspace, updateTeamMember(record, "Writer", { executorRef: "cold-successor" }))
+  endTeamRecord(workspace, tree.ref.teamId, "reseeded archive", NOW)
+  /** The host can lease the current session but cannot reconstruct the predecessor from the board. */
+  const observer = fixtureRuntime(workspace)
+  observer.deps.holdColdWorktreeSession = async (handle) => handle === prior ? undefined : async () => {}
+  await reconcileTeamWorktrees(observer.deps, { workspace, sessionId: "lead", lineage: [] })
+  expect(observer.logs[0]).toContain("Cellwork predecessor write ownership cannot be verified")
+  expect(existsSync(tree.path)).toBe(true)
+})
+
+test("a path that reappears during missing-registration cleanup retains its ignored files and registration", () => {
+  /** Simulate an independent user restoring the checkout's exact marker into a once-missing path. */
+  const workspace = workspaceFixture()
+  /** The missing-path stage uses the same real Git allocator and registration as normal end. */
+  const { worktrees } = fixtureRuntime(workspace)
+  /** The original checkout is removed outside of Git to leave its registration behind. */
+  const tree = fixtureTeam(workspace, worktrees, "missing-race")
+  /** Both the on-disk index and the old Gitfile identify the original registration. */
+  const entry = readIndex(join(workspace, ".mpd", "worktrees", "index.json")).worktrees[0]
+  if (entry?.allocation === undefined || entry.allocation === null) throw new Error("fixture allocation missing")
+  /** Keep the marker that belongs to this exact Git admin. */
+  const marker = readFileSync(join(tree.path, ".git"), "utf8")
+  /** The admin backlink records when Git would start targeting the private reservation. */
+  const admin = entry.allocation.admin
+  rmSync(tree.path, { recursive: true })
+  /** The final ancestry check lands after staging the old backlink and before removal. */
+  const race: RetirementGit = (dir: string, args: string[]): GitResult => {
+    if (args[0] === "merge-base" && readFileSync(join(admin, "gitdir"), "utf8").includes("/.mpd-retire-") && !existsSync(tree.path)) {
+      mkdirSync(tree.path)
+      writeFileSync(join(tree.path, ".git"), marker)
+      writeFileSync(join(tree.path, "precious.log"), "ignored user data")
+    }
+    return runGit(dir, args)
+  }
+  expect(stageRetirement(race, entry, entry.allocation.admin, () => {}, true)).toBe("checkout reappeared during retirement")
+  expect(readFileSync(join(tree.path, "precious.log"), "utf8")).toBe("ignored user data")
+  expect(git(workspace, "worktree", "list", "--porcelain")).toContain(tree.path)
+  expect(entry.retiringGitDir).toBeUndefined()
 })
 
 test("a late ordinary ignored file survives the final empty-directory check", () => {

@@ -7042,6 +7042,9 @@ function completedMember(record, member) {
   const names = [member.id, member.name, member.projectMemberId, member.executorRef];
   return (member.status === "inactive" || member.status === "running") && !!member.executorRef && member.mode !== "checkpoint" && member.fenced !== true && member.handoff === undefined && !record.tasks.some((task) => (task.status === "pending" || task.status === "claimed" || task.status === "in_progress") && task.owner !== undefined && names.includes(task.owner));
 }
+function mayHaveCellworkPredecessor(record) {
+  return record.parentTeamId !== undefined || /^cell cell-\d{8}T\d{9}Z(?:-[a-z0-9]{1,6})?(?: execution)?$/.test(record.name);
+}
 async function reconcileTeamWorktrees(deps, caller, teamId, failed, periodic = true) {
   try {
     const service = deps.service(WORKTREE_SERVICE);
@@ -7068,6 +7071,8 @@ async function reconcileTeamWorktrees(deps, caller, teamId, failed, periodic = t
         const seat = seats.length === 1 ? seats[0] : undefined;
         if (seat === undefined || !completedMember(record, seat))
           return "member ownership or completion is unconfirmed";
+        if (mayHaveCellworkPredecessor(record))
+          return "Cellwork predecessor write ownership cannot be verified";
         const handle = seat.executorRef;
         if (typeof handle !== "string" || handle === "" || failed?.has(handle) === true || releasing.has(handle) || waking.has(handle) || deps.worktreeDispatchInFlight?.(handle) === true)
           return "executor shutdown is pending or unconfirmed";
