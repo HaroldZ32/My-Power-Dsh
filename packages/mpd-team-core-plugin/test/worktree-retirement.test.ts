@@ -10,7 +10,7 @@ import { runGit, type GitResult } from "../../mpd-worktree-plugin/src/git.ts"
 import { stageRetirement, type RetirementGit } from "../../mpd-worktree-plugin/src/retirement-stage.ts"
 import { adoptWorktree, createWorktree, createWorktreeService, type MemberRef } from "../../mpd-worktree-plugin/src/ops.ts"
 import { readIndex, writeIndex } from "../../mpd-worktree-plugin/src/store.ts"
-import { endTeam, type TeamActionDeps } from "../src/team-actions.ts"
+import { endTeam, runDispatch, type TeamActionDeps } from "../src/team-actions.ts"
 import { addTeamMember, addTeamTask, createTeam, endTeamRecord, readTeam, updateTeamMember, updateTeamTask, writeTeam } from "../src/team-store.ts"
 import { reconcileTeamWorktrees, type WorktreeResident } from "../src/worktree-retirement.ts"
 
@@ -257,6 +257,61 @@ test.each(["pending", "claimed", "in_progress"] as const)("a %s board task assig
   expect(existsSync(tree.path)).toBe(true)
   expect(releases).toBe(0)
   expect(logs[0]).toContain("member ownership or completion is unconfirmed")
+})
+
+test.each([
+  ["seat ID", "M1", "M1", undefined, "cold-alice", true],
+  ["normalized display name", "M1", " m1 ", undefined, "cold-alice", true],
+  ["durable project ID", "legacy-writer", "legacy-writer", "legacy-writer", "cold-alice", true],
+  ["executor handle", "Legacy Writer", "Legacy Writer", undefined, "legacy-writer", true],
+  ["distinct owners", "Writer", "Writer", undefined, "cold-alice", false],
+] as const)("ending a team preserves plausible pending owners: %s", async (_kind, owner, displayName, projectMemberId, aliceHandle, keepAlice) => {
+  /** Real Git can retire any of the three clean, merged member checkouts. */
+  const workspace = workspaceFixture()
+  /** Use the actual checkout service with a synthetic native runtime. */
+  const { worktrees, deps } = fixtureRuntime(workspace)
+  /** A fresh board gives each member a deterministic internal ID. */
+  const team = createTeam(workspace, { name: "retirement owners", description: "fixture", leadSessionId: "lead" }, NOW)
+  /** Alice supplies a possible alias collision, and Bob is unrelated in every arm. */
+  const roster = addTeamMember(addTeamMember(addTeamMember(team, {
+    name: "Alice", description: "fixture", ...(projectMemberId === undefined ? {} : { projectMemberId }),
+  }, NOW), { name: displayName, description: "fixture" }, NOW), { name: "Bob", description: "fixture" }, NOW)
+  expect(roster.members.map(({ id, name }) => [id, name])).toEqual([["M1", "Alice"], ["M2", displayName.trim()], ["M3", "Bob"]])
+  /** Update by unambiguous keys to give the three seats separate native leases. */
+  const alice = updateTeamMember(roster, "Alice", { status: "inactive", executorRef: aliceHandle })
+  /** Dispatch by display name should select this second seat. */
+  const writer = updateTeamMember(alice, "M2", { status: "inactive", executorRef: "cold-writer" })
+  /** Bob's cold handle makes him eligible for retirement. */
+  const idle = updateTeamMember(writer, "Bob", { status: "inactive", executorRef: "cold-bob" })
+  /** The only unfinished work still carries its declared owner spelling. */
+  const board = addTeamTask(idle, { subject: "assigned work", description: "fixture", owner }, NOW)
+  writeTeam(workspace, board)
+  /** Keep paths in roster order to check each checkout after end. */
+  const trees = roster.members.map(({ name }) => {
+    /** Allocate as a team member so the service can consider it for retirement. */
+    const tree = worktrees.createForMember(undefined, { teamId: board.teamId, member: name })
+    if (tree === undefined) throw new Error(`fixture worktree did not create for ${name}`)
+    expect(existsSync(tree.path)).toBe(true)
+    return tree.path
+  })
+  /** Record exact activation release requests before the service checks Git eligibility. */
+  const released: string[] = []
+  deps.executor = () => ({
+    kind: "native", reason: "fixture", providers: () => [],
+    spawn: async () => { throw new Error("no fixture spawn") }, send: async () => {}, interrupt: async () => {},
+    membership: () => undefined, members: () => [],
+    releaseWorktreeActivation: async (_teamId, memberId) => { released.push(memberId) },
+  })
+  deps.resolveTeam = () => ({ record: readTeam(workspace, board.teamId) })
+  /** A live Lead can preview the pending dispatch and request team end. */
+  const caller = { workspace, sessionId: "lead", lineage: [], agent: {} }
+  expect(await runDispatch(deps, caller, { dryRun: true })).toMatchObject({ ok: true, pairs: [{ taskId: "T1", memberId: "cold-writer" }] })
+  expect(readTeam(workspace, board.teamId)?.tasks[0]).toMatchObject({ owner, status: "pending" })
+  expect(await endTeam(deps, caller, { teamId: board.teamId })).toMatchObject({ ok: true, changed: true })
+  expect({ released, checkoutsPresent: trees.map((path) => existsSync(path)) }).toEqual({
+    released: keepAlice ? ["M3"] : ["M1", "M3"],
+    checkoutsPresent: [keepAlice, true, false],
+  })
 })
 
 test("retains dirty, ignored, untracked, unknown cache, unmerged, changed, locked and live checkouts", async () => {

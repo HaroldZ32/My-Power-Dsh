@@ -1,4 +1,5 @@
 import { isAbsolute, relative, sep } from "node:path"
+import { dispatchNameKey } from "./dispatch.ts"
 import type { TeamActionCaller, TeamActionDeps } from "./team-actions.ts"
 import { locateProject } from "./project-store.ts"
 import { readTeam, taskOwnerMatches, type TeamMemberRecord, type TeamRecord } from "./team-store.ts"
@@ -36,11 +37,21 @@ function contains(parent: string, child: string): boolean {
   return path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path)
 }
 
+/** Retirement retains every plausible owner, even when the board's lookup resolves to another seat. */
+function couldOwnTask(record: TeamRecord, owner: string | undefined, member: TeamMemberRecord): boolean {
+  if (owner === undefined || owner === "") return false
+  /** Owner-only dispatch resolves the display name with this same key. */
+  const key = dispatchNameKey(owner)
+  return [member.id, member.projectMemberId, member.name, member.executorRef].some((alias) =>
+    alias !== undefined && (alias === owner || (key !== "" && dispatchNameKey(alias) === key)))
+    || taskOwnerMatches(record, owner, [member.id])
+}
+
 /** An ended archive is authority only for the exact, successfully opened seat. */
 function completedMember(record: TeamRecord, member: TeamMemberRecord): boolean {
   return (member.status === "inactive" || member.status === "running") && !!member.executorRef
     && member.mode !== "checkpoint" && member.fenced !== true && member.handoff === undefined && !record.tasks.some((task) =>
-      (task.status === "pending" || task.status === "claimed" || task.status === "in_progress") && taskOwnerMatches(record, task.owner, [member.id]))
+      (task.status === "pending" || task.status === "claimed" || task.status === "in_progress") && couldOwnTask(record, task.owner, member))
 }
 
 /** A Cellwork board can replace a seat handle without a complete durable predecessor history. */

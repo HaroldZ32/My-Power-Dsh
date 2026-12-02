@@ -7038,8 +7038,14 @@ function contains(parent, child) {
   const path = relative4(parent, child);
   return path !== ".." && !path.startsWith(`..${sep5}`) && !isAbsolute4(path);
 }
+function couldOwnTask(record, owner, member) {
+  if (owner === undefined || owner === "")
+    return false;
+  const key = dispatchNameKey(owner);
+  return [member.id, member.projectMemberId, member.name, member.executorRef].some((alias) => alias !== undefined && (alias === owner || key !== "" && dispatchNameKey(alias) === key)) || taskOwnerMatches(record, owner, [member.id]);
+}
 function completedMember(record, member) {
-  return (member.status === "inactive" || member.status === "running") && !!member.executorRef && member.mode !== "checkpoint" && member.fenced !== true && member.handoff === undefined && !record.tasks.some((task) => (task.status === "pending" || task.status === "claimed" || task.status === "in_progress") && taskOwnerMatches(record, task.owner, [member.id]));
+  return (member.status === "inactive" || member.status === "running") && !!member.executorRef && member.mode !== "checkpoint" && member.fenced !== true && member.handoff === undefined && !record.tasks.some((task) => (task.status === "pending" || task.status === "claimed" || task.status === "in_progress") && couldOwnTask(record, task.owner, member));
 }
 function mayHaveCellworkPredecessor(record) {
   return record.parentTeamId !== undefined || /^cell cell-\d{8}T\d{9}Z(?:-[a-z0-9]{1,6})?(?: execution)?$/.test(record.name);
