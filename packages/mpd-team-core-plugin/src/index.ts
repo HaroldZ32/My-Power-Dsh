@@ -2950,6 +2950,8 @@ export function apply(ctx: any): void {
           if (ownerHandle !== undefined && ownerHandle !== "") next = settleMember(outcome.record, ownerHandle, now())
         }
         writeTeam(workspace, withDerivedPhase(next))
+        // The board commit authorizes dispatch even if the optional ledger cleanup throws.
+        dependentDispatch.enqueue(workspace, next, new Set(outcome.dependents.map((dependent) => dependent.id)))
         // A FAILED ROW IS RELEASED FROM THE DISPATCH LEDGER, so the repair can be dispatched again on the
         // next pass: the pairing is what makes a member look busy, and a closed row must not hold one.
         // TEAM-SCOPED: only this team's row is freed, never a same-named task of another team.
@@ -2960,7 +2962,6 @@ export function apply(ctx: any): void {
           const freed = release(readLedger(workspace), record.teamId, taskId)
           if (freed.released) { writeLedger(workspace, freed.ledger); releasedFromDispatch = true }
         }
-        dependentDispatch.enqueue(workspace, next, new Set(outcome.dependents.map((dependent) => dependent.id)))
         rowLogLine("mpd-team-core", `[mpd-team-core] task ${taskId} ${outcome.status} by ${outcome.closedBy}`)
         return {
           taskId,

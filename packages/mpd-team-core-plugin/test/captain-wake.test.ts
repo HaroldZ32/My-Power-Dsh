@@ -6,7 +6,7 @@ import { basename, join } from "node:path"
 import { apply } from "../src/index"
 import { addTeamMember, addTeamTask, bindActiveTeam, createTeam, endTeamRecord, readTeam, updateTeamMember, updateTeamTask, writeTeam, teamRecordPath, type TaskStatus } from "../src/team-store"
 import { readMailbox, send } from "../src/mailbox-store"
-import { decideWake, readWakeHistory, readWakeMatch } from "../src/captain-wake-store"
+import { decideWake, readWakeDecision, readWakeHistory, readWakeMatch } from "../src/captain-wake-store"
 
 /** The tool executor as registered by the production row. */
 interface Tool {
@@ -31,7 +31,7 @@ async function settle(): Promise<void> {
 }
 
 /** Mount a real Team row on an isolated durable board with a controlled host turn seam. */
-function fixture(): {
+function fixture(eventless: boolean = false): {
   workspace: string
   captain: { id: string; status: string; session: { id: string; header: { cwd: string } } }
   submitted: unknown[]
@@ -45,6 +45,8 @@ function fixture(): {
   closeTeam: (at: Date, reason: string) => void
   injectMail: (at: Date, otherTeam?: boolean) => void
   idle: () => void
+  present: (present: boolean) => void
+  scans: () => number
   detach: () => void
   mount: () => void
   configure: (state: { accepted?: boolean; supported?: boolean; captainSupported?: boolean }) => void
@@ -74,6 +76,10 @@ function fixture(): {
   const emit = (event: string, payload: unknown): void => { for (const listener of listeners.get(event) ?? []) listener(payload) }
   /** Accepted attempts observed at the host boundary. */
   const submitted: unknown[] = []
+  /** Whether the original captain is resident in the host registry. */
+  let captainPresent = true
+  /** Count registry scans so absence and cleanup probes can observe the controller. */
+  let scans = 0
   /** The current row's disposer. */
   let dispose = (): void => {}
   /** The real row exercises only these adapter members in the wake case. */
@@ -81,10 +87,12 @@ function fixture(): {
     registerTool: (tool: Tool): (() => void) => { tools.set(tool.name, tool); return () => {} },
     registerCommand: (): (() => void) => () => {},
     workspaceRoot: (): string => workspace,
-    liveAgents: (): unknown[] => [captain, member],
-    liveAgentExact: (id: string): unknown => id === captain.id ? captain : id === member.id ? member : undefined,
+    workspaceRootsAll: (): string[] => [workspace],
+    liveAgents: (): unknown[] => { scans += 1; return captainPresent ? [captain, member] : [] },
+    liveAgentExact: (id: string): unknown => captainPresent ? id === captain.id ? captain : id === member.id ? member : undefined : undefined,
     capabilities: (): { turnSubmit: boolean } => ({ turnSubmit: host.supported }),
-    onEvent: (event: string, handler: (payload: unknown) => unknown): (() => void) => {
+    onEvent: (event: string, handler: (payload: unknown) => unknown): (() => void) | undefined => {
+      if (eventless) return undefined
       /** A single event can have multiple independent consumers. */
       const eventListeners = listeners.get(event) ?? new Set<(payload: unknown) => unknown>()
       eventListeners.add(handler)
@@ -162,6 +170,8 @@ function fixture(): {
       captain.status = "idle"
       for (const _event of [1, 2]) emit("agent/status", { agent: captain })
     },
+    present: (present): void => { captainPresent = present },
+    scans: (): number => scans,
     configure: (state): void => { Object.assign(host, state) },
     detach: (): void => { dispose() },
     cleanup: (): void => { dispose(); rmSync(workspace, { recursive: true, force: true }) },
@@ -453,6 +463,94 @@ test("ready captain wake follows the live idle state without a status event", as
     await Bun.sleep(1400)
     expect(f.submitted).toHaveLength(1)
     expect(registration(await f.tool({ action: "status", id: armed.id })).state).toBe("submitted")
+  } finally { f.cleanup() }
+})
+
+/** Wait for a registry observation or durable delivery without stimulating the controller. */
+async function observeUntil(observed: () => boolean, description: string): Promise<void> {
+  /** Monotonic deadline covering the one-second backstop. */
+  const deadline = performance.now() + 1_800
+  while (!observed()) {
+    if (performance.now() >= deadline) throw new Error(`Timed out waiting for ${description}`)
+    await Bun.sleep(10)
+  }
+}
+
+/** No event announces the captain's disappearance, durable match or eventual reopen. */
+test.each(["before match", "after match", "restart before reopen"] as const)("eventless captain wake survives disappearance %s", async (scenario) => {
+  /** A host with durable state and no event subscriptions. */
+  const f = fixture(true)
+  try {
+    /** The immutable workspace and session that own the arm. */
+    const scope = { workspace: f.workspace, sessionId: f.captain.session.id }
+    /** A writer outside both watched directories. */
+    const close = f.silentClose()
+    /** Retain the ID for the final receipt or explicit cancellation. */
+    const armed = registration(await f.tool({ action: "arm", task_ids: ["T1"] }))
+    /** Read the durable arm without triggering reconciliation. */
+    const [record] = readWakeHistory(scope, 1)
+    if (record === undefined) throw new Error("expected a durable registration")
+    if (scenario === "after match") {
+      close()
+      await observeUntil(() => readWakeMatch(scope, record) !== undefined, "the persisted match while the captain is busy")
+    }
+    /** Require a scan beyond the observations already made. */
+    const scanned = f.scans()
+    f.present(false)
+    if (scenario === "restart before reopen") { f.detach(); f.mount() }
+    await observeUntil(() => f.scans() > scanned, "a registry scan without the captain")
+    if (scenario !== "after match") close()
+    expect(f.submitted).toEqual([])
+    // A live agent with the same handle and a different session cannot receive the wake.
+    f.captain.session.id = "other-session"
+    f.captain.status = "idle"
+    f.present(true)
+    /** Ensure that the foreign session was actually visible. */
+    const impostorScanned = f.scans()
+    await observeUntil(() => f.scans() > impostorScanned, "an eventless rescan after the wrong session appears")
+    expect(f.submitted).toEqual([])
+    f.captain.session.id = scope.sessionId
+    await observeUntil(() => f.submitted.length > 0, "one wake for the reopened original session")
+    expect(await f.tool({ action: "status", id: armed.id })).toMatchObject({ registration: { state: "submitted", match: { tasks: { T1: "completed" } } } })
+    await settle()
+    /** A settled arm must schedule no further registry scans. */
+    const submittedScan = f.scans()
+    await Bun.sleep(1_100)
+    expect(f.submitted).toHaveLength(1)
+    expect(f.scans()).toBe(submittedScan)
+  } finally { f.cleanup() }
+}, 8_000)
+
+/** Cancel and unload both remove the missed-event scan even after a durable match. */
+test.each(["cancel", "dispose", "unmet team closed"] as const)("eventless wake stops observation after %s", async (scenario) => {
+  /** A host with durable state and no event subscriptions. */
+  const f = fixture(true)
+  try {
+    /** Retain the ID for the final receipt or explicit cancellation. */
+    const armed = registration(await f.tool({ action: "arm", task_ids: ["T1"] }))
+    /** Require a scan beyond the observations already made. */
+    const scanned = f.scans()
+    await observeUntil(() => f.scans() > scanned, "observation of the pending registration")
+    if (scenario === "cancel") await f.tool({ action: "cancel", id: armed.id })
+    else if (scenario === "dispose") f.detach()
+    else {
+      /** The immutable workspace and session that own the arm. */
+      const scope = { workspace: f.workspace, sessionId: f.captain.session.id }
+      /** Read the durable arm without triggering reconciliation. */
+      const [record] = readWakeHistory(scope, 1)
+      if (record === undefined) throw new Error("expected a durable registration")
+      f.present(false)
+      f.closeTeam(new Date(), "closed with an unmet condition")
+      await observeUntil(() => typeof readWakeDecision(scope, record) === "object", "the durable failure decision with the captain absent")
+      f.present(true)
+      expect(registration(await f.tool({ action: "status", id: armed.id })).state).toBe("failed")
+    }
+    await settle()
+    /** Check for another scan after a full backstop interval. */
+    const stopped = f.scans()
+    await Bun.sleep(1_100)
+    expect(f.scans()).toBe(stopped)
+    expect(f.submitted).toEqual([])
   } finally { f.cleanup() }
 })
 

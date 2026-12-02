@@ -20,11 +20,11 @@
 // call), and the two store arms call `casCloseTask` straight, which is the pure decision the tool
 // delegates to. No arm restates the resolution rule — each one reads the board back from disk.
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { apply, TEAMS_SERVICE, type MpdTeamsService } from "../src/index.ts"
-import { activeTeamId, addTeamMember, addTeamTask, casCloseTask, createTeam, readTeam, settleMember, updateTeamMember, writeTeam } from "../src/team-store.ts"
+import { activeTeamId, addTeamMember, addTeamTask, casCloseTask, createTeam, readTeam, settleMember, teamRecordPath, updateTeamMember, writeTeam } from "../src/team-store.ts"
 import { ledgerKey, type DispatchLedger } from "../src/dispatch.ts"
 
 /** One captured tool registration, with `execute` kept so an arm can actually drive it. */
@@ -181,15 +181,18 @@ function harness(host?: {
  * @param h - the harness to approve in.
  * @returns the approved team's id.
  */
-async function approveTeam(h: Harness, withJoin: boolean = false): Promise<string> {
+async function approveTeam(h: Harness, withJoin: boolean = false, withOccupancy: boolean = false): Promise<string> {
   await h.call("agent_teams_plan", { action: "create", name: "the wave", description: "one wave" }, LEAD)
   await h.call("agent_teams_plan", { action: "add_member", member: { name: "Senior Engineer", description: "implements", prompt: "You implement." } }, LEAD)
   await h.call("agent_teams_plan", { action: "add_member", member: { name: "Reviewer", description: "judges", prompt: "You review." } }, LEAD)
   await h.call("agent_teams_plan", { action: "create_task", task: { subject: "the lane work", description: "own the record", owner: "Senior Engineer", blocked_by: [] } }, LEAD)
   await h.call("agent_teams_plan", { action: "create_task", task: { subject: "the review", description: "judge it", owner: "Reviewer", blocked_by: [] } }, LEAD)
   if (withJoin) {
+    if (withOccupancy) {
+      await h.call("agent_teams_plan", { action: "create_task", task: { subject: "the free owner's join", description: "verify both predecessors", owner: "Senior Engineer", blocked_by: ["T1", "T2"] } }, LEAD)
+    }
     await h.call("agent_teams_plan", { action: "create_task", task: { subject: "the downstream join", description: "verify both predecessors", owner: "Reviewer", blocked_by: ["T1", "T2"] } }, LEAD)
-    await h.call("agent_teams_plan", { action: "create_task", task: { subject: "an unrelated root", description: "stays pending", owner: "Senior Engineer", blocked_by: [] } }, LEAD)
+    await h.call("agent_teams_plan", { action: "create_task", task: { subject: "an unrelated root", description: "stays pending unless explicitly claimed", owner: withOccupancy ? "Reviewer" : "Senior Engineer", blocked_by: [] } }, LEAD)
   }
   await h.call("agent_teams_plan", { action: "approve" }, LEAD)
   /** The team the approval bound to the Lead session. */
@@ -251,14 +254,125 @@ test.each(["yield", "halt", "fence", "end", "manual", "concurrent"] as const)("d
     else await h.call("agent_teams_control", { action: "unfence", member: "Reviewer" }, LEAD)
     idle()
   }
-  await Bun.sleep(100)
-  if (scenario === "end") { expect(host.deliveries).toEqual([]); return }
+  if (scenario === "end") {
+    await Bun.sleep(100)
+    expect(host.deliveries).toEqual([])
+    return
+  }
+  await until(() => host.deliveries.length > 0 && statusOnDisk(h.workspace, teamId, "T3") === "in_progress", "automatic T3 delivery and claim")
   expect(host.deliveries).toEqual([{ caller: captain, handle: reviewer.id, content: expect.stringContaining("T3") }])
   expect(host.deliveries[0]?.caller).toBe(captain)
   expect(readTeam(h.workspace, teamId)?.tasks).toEqual(expect.arrayContaining([
     expect.objectContaining({ id: "T3", status: "in_progress", owner: "Reviewer" }),
     expect.objectContaining({ id: "T4", status: "pending" }),
   ]))
+})
+
+/** Wait for observable delivery and its board write, with a deadline on regression. */
+async function until(condition: () => boolean, description: string): Promise<void> {
+  /** Monotonic deadline covering a deferred queue pass. */
+  const deadline = performance.now() + 1_800
+  while (!condition()) {
+    if (performance.now() >= deadline) throw new Error(`Timed out waiting for ${description}`)
+    await Bun.sleep(10)
+  }
+}
+
+/** The programmable executor and registry used by the public-handler dispatch fixtures. */
+type DispatchHost = NonNullable<Parameters<typeof harness>[0]>
+
+/** A native executor with a live captain and cold members isolates durable seat occupancy. */
+function coldDispatchFixture(transport?: DispatchHost["transport"]): { h: Harness; host: DispatchHost; nudge: () => void } {
+  /** Registry and delivery log available to the executor. */
+  const host: DispatchHost = { agents: new Map(), statuses: new Set(), deliveries: [], ...(transport === undefined ? {} : { transport }) }
+  /** The registered production handlers and fresh workspace. */
+  const h = harness(host)
+  /** The sole resident who can authorize an automatic pass. */
+  const captain = { id: LEAD, status: "idle", session: { id: LEAD, header: { cwd: h.workspace } } }
+  host.agents.set(LEAD, captain)
+  return { h, host, nudge: (): void => { for (const listener of host.statuses) listener({ agent: captain, status: "idle" }) } }
+}
+
+/** A public captain claim occupies the same seat regardless of the stored owner spelling. */
+test.each(["M2", "project", "reviewer", "child-Reviewer", "pre-send"] as const)("dependency dispatch honors %s board occupancy", async (spelling) => {
+  /** Signal that the first transport entered the race window. */
+  const started = Promise.withResolvers<void>()
+  /** Release the first send after the competing claim commits. */
+  const finish = Promise.withResolvers<void>()
+  /** Observe deliveries and trigger a normal status edge when needed. */
+  const { h, host, nudge } = coldDispatchFixture(spelling === "pre-send" ? { started: started.resolve, release: finish.promise } : undefined)
+  /** Pin the approved board so each assertion reads the same row. */
+  const teamId = await approveTeam(h, true, true)
+  /** Select the persisted claimant spelling for this arm. */
+  const claimant = spelling === "project" ? readTeam(h.workspace, teamId)?.members.find((member) => member.id === "M2")?.projectMemberId : spelling === "pre-send" ? "M2" : spelling
+  if (claimant === undefined) throw new Error("the approved Reviewer has no project identity")
+  /** Occupy the Reviewer using the public captain claim. */
+  const claim = async (): Promise<void> => {
+    expect(await h.call("agent_teams_task", { action: "claim", task_id: "T5", claimant }, LEAD)).toMatchObject({ task: { owner: claimant, status: "in_progress" } })
+  }
+  await h.call("agent_teams_task", { action: "claim", task_id: "T1" }, "child-Senior-Engineer")
+  await h.call("agent_teams_task", { action: "claim", task_id: "T2" }, "child-Reviewer")
+  await h.call("agent_teams_task", { action: "complete", task_id: "T1" }, "child-Senior-Engineer")
+  await Bun.sleep(75)
+  expect(host.deliveries).toEqual([])
+  if (spelling !== "pre-send") await claim()
+  await h.call("agent_teams_task", { action: "complete", task_id: "T2" }, "child-Reviewer")
+  if (spelling === "pre-send") {
+    try {
+      // T3 must already be in transport, so T4 was planned before the new public claim.
+      await until(() => host.deliveries.length > 0, "first planned dispatch entering transport")
+      await started.promise
+      await claim()
+    } finally { finish.resolve() }
+  }
+  await until(() => statusOnDisk(h.workspace, teamId, "T3") === "in_progress", "the unoccupied member's claim")
+  await Bun.sleep(75)
+  expect(host.deliveries.map(({ handle }) => handle)).toEqual(["child-Senior-Engineer"])
+  expect(statusOnDisk(h.workspace, teamId, "T4")).toBe("pending")
+  await h.call("agent_teams_task", { action: "release", task_id: "T5" }, LEAD)
+  expect(statusOnDisk(h.workspace, teamId, "T5")).toBe("pending")
+  nudge()
+  await until(() => host.deliveries.length > 1 && statusOnDisk(h.workspace, teamId, "T4") === "in_progress", "the Reviewer's dispatch after release")
+  nudge()
+  await Bun.sleep(75)
+  expect(host.deliveries.map(({ handle }) => handle)).toEqual(["child-Senior-Engineer", "child-Reviewer"])
+  expect(host.deliveries[1]?.content).toContain("T4")
+  expect(statusOnDisk(h.workspace, teamId, "T5")).toBe("pending")
+})
+
+/** The public closure reports the synchronous storage error at either write boundary. */
+test.each(["ledger", "board"] as const)("dependency dispatch on public fail with a %s write error", async (stage) => {
+  /** Observe deliveries and trigger a normal status edge when needed. */
+  const { h, host, nudge } = coldDispatchFixture()
+  /** Pin the approved board so each assertion reads the same row. */
+  const teamId = await approveTeam(h, true)
+  await h.call("agent_teams_task", { action: "claim", task_id: "T1" }, "child-Senior-Engineer")
+  await h.call("agent_teams_dispatch", { action: "run", limit: 1 }, LEAD)
+  expect(ledgerOnDisk(h.workspace)[ledgerKey(teamId, "T2")]).toBeDefined()
+  await h.call("agent_teams_task", { action: "complete", task_id: "T1" }, "child-Senior-Engineer")
+  host.deliveries.length = 0
+  // A directory at this store's temp path rejects the write even under an elevated account.
+  const destination = stage === "ledger" ? join(h.workspace, ".mpd", "team", "dispatch.json") : teamRecordPath(h.workspace, teamId)
+  /** Obstruct only the selected atomic write. */
+  const failure = `${destination}.tmp-${process.pid}`
+  mkdirSync(failure)
+  try {
+    await expect(h.call("agent_teams_task", { action: "fail", task_id: "T2" }, "child-Reviewer")).rejects.toThrow("EISDIR")
+    expect(statusOnDisk(h.workspace, teamId, "T2")).toBe(stage === "ledger" ? "failed" : "in_progress")
+  } finally { rmdirSync(failure) }
+  if (stage === "board") {
+    nudge()
+    await Bun.sleep(75)
+    expect(host.deliveries).toEqual([])
+    expect(statusOnDisk(h.workspace, teamId, "T3")).toBe("pending")
+    return
+  }
+  await until(() => host.deliveries.length > 0 && statusOnDisk(h.workspace, teamId, "T3") === "in_progress", "the dependent after a committed failure")
+  nudge()
+  await Bun.sleep(75)
+  expect(host.deliveries.map(({ handle }) => handle)).toEqual(["child-Reviewer"])
+  expect(host.deliveries[0]?.content).toContain("T3")
+  expect(statusOnDisk(h.workspace, teamId, "T4")).toBe("pending")
 })
 
 /** The native host's structured capacity refusal observed through send_message. */
@@ -318,6 +432,7 @@ test.each(["capacity", "uncertain", "fallback"] as const)("dependent transport o
   if (scenario === "capacity") {
     expect(host.deliveries).toEqual([])
     await Promise.race([accepted.promise, Bun.sleep(2800).then(() => { throw new Error("automatic dispatch did not retry after capacity returned") })])
+    await until(() => statusOnDisk(h.workspace, teamId, "T3") === "in_progress", "the T3 claim after capacity returned")
     expect(attempts).toBe(2)
     expect(host.deliveries).toEqual([{ caller: captain, handle: "child-Reviewer", content: expect.stringContaining("T3") }])
     expect(statusOnDisk(h.workspace, teamId, "T3")).toBe("in_progress")

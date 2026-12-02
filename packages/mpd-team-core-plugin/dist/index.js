@@ -5027,8 +5027,8 @@ function readyTasks(record) {
   return record.tasks.filter((task) => task.status === "pending" && blockingDependencies(record.tasks, task.blockedBy).blocking.length === 0);
 }
 function idleMembers(record) {
-  const busy = new Set(record.tasks.filter((task) => task.status === "in_progress" || task.status === "claimed").map((task) => task.owner).filter((owner) => owner !== undefined));
-  return record.members.filter((member) => (member.status === "running" || member.status === "inactive") && member.fenced !== true && !busy.has(member.name) && (member.executorRef === undefined || member.executorRef === "" || !busy.has(member.executorRef)));
+  const owners = [...new Set(record.tasks.filter((task) => task.status === "in_progress" || task.status === "claimed").map((task) => task.owner))];
+  return record.members.filter((member) => (member.status === "running" || member.status === "inactive") && member.fenced !== true && !owners.some((owner) => taskOwnerMatches(record, owner, [member.id])));
 }
 
 // packages/mpd-team-core-plugin/src/plan-store.ts
@@ -11050,12 +11050,18 @@ function sameSession(agent, scope) {
   const current = captainWakeSession(agent);
   return current?.sessionId === scope.sessionId && current.checkout === scope.checkout;
 }
+function scopeKey(scope) {
+  return JSON.stringify([scope.workspace, scope.sessionId]);
+}
 function installCaptainWake(deps) {
   return new CaptainWakeController(deps);
 }
 
 class CaptainWakeController {
   subscriptions = new Map;
+  pendingScopes = new Map;
+  discovered = new Set;
+  knownCheckouts = new Set;
   waits = new Map;
   listeners = [];
   scheduled;
@@ -11064,7 +11070,7 @@ class CaptainWakeController {
   deps;
   constructor(deps) {
     this.deps = deps;
-    for (const event of ["agent/status", "agent/created"]) {
+    for (const event of ["agent/status", "agent/created", "agent/disposed"]) {
       const off = deps.dsh.onEvent?.(event, () => {
         this.queue();
       });
@@ -11099,42 +11105,80 @@ class CaptainWakeController {
         this.queue();
       }));
   }
+  discover(workspace, scopes) {
+    if (this.discovered.has(workspace))
+      return;
+    this.discovered.add(workspace);
+    for (const team of listTeams(workspace)) {
+      for (const sessionId of [team.leadSessionId, ...team.leadHistory ?? []]) {
+        const scope = { workspace, sessionId };
+        scopes.set(scopeKey(scope), scope);
+      }
+    }
+  }
   scan() {
     try {
-      const agents = this.deps.dsh.liveAgents?.() ?? [];
-      const required = new Set;
-      for (const agent of agents) {
-        const session = captainWakeSession(agent);
-        if (session === undefined || this.deps.dsh.liveAgentExact?.(agent.id) !== agent || agents.filter((other) => captainWakeSession(other)?.sessionId === session.sessionId).length !== 1)
+      const scopes = new Map(this.pendingScopes);
+      for (const root of this.deps.dsh.workspaceRootsAll?.() ?? []) {
+        if (this.knownCheckouts.has(root))
+          continue;
+        this.knownCheckouts.add(root);
+        try {
+          this.discover(projectStateWorkspace(resolve7(root)), scopes);
+        } catch (error) {
+          this.deps.warn(`captain wake discovery: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      const agents = (this.deps.dsh.liveAgents?.() ?? []).map((agent) => ({ agent, session: captainWakeSession(agent) }));
+      const live = new Map;
+      for (const { agent, session } of agents) {
+        if (session === undefined || this.deps.dsh.liveAgentExact?.(agent.id) !== agent || agents.filter((other) => other.session?.sessionId === session.sessionId).length !== 1)
           continue;
         try {
           const scope = resolveWakeScope(session);
-          const [record] = readWakeHistory(scope, 1);
-          if (record === undefined || record.immediate !== undefined || readWakeDecision(scope, record) !== undefined)
-            continue;
-          this.observe(scope.workspace);
-          try {
-            this.deliver(scope, record, agent);
-          } finally {
-            if (readWakeDecision(scope, record) === undefined)
-              required.add(scope.workspace);
-          }
+          const key = scopeKey(scope);
+          this.discover(scope.workspace, scopes);
+          scopes.set(key, scope);
+          live.set(key, { scope, agent });
         } catch (error) {
           this.deps.warn(`captain wake for ${session.sessionId}: ${error instanceof Error ? error.message : String(error)}`);
         }
       }
+      for (const [key, scope] of scopes) {
+        if (this.disposed)
+          return;
+        try {
+          const [record] = readWakeHistory(scope, 1);
+          if (record === undefined || record.immediate !== undefined || readWakeDecision(scope, record) !== undefined) {
+            this.pendingScopes.delete(key);
+            continue;
+          }
+          this.pendingScopes.set(key, scope);
+          this.observe(scope.workspace);
+          try {
+            this.deliver(scope, record, live.get(key));
+          } finally {
+            if (readWakeDecision(scope, record) !== undefined)
+              this.pendingScopes.delete(key);
+          }
+        } catch (error) {
+          this.deps.warn(`captain wake for ${scope.sessionId}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      const required = new Set([...this.pendingScopes.values()].map((scope) => scope.workspace));
       for (const [workspace, off] of this.subscriptions) {
         if (required.has(workspace))
           continue;
         off();
         this.subscriptions.delete(workspace);
       }
-      this.reconcilePending(required.size > 0);
     } catch (error) {
       this.deps.warn(`captain wake scan: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      this.reconcilePending(!this.disposed && this.pendingScopes.size > 0);
     }
   }
-  deliver(scope, record, agent) {
+  deliver(scope, record, target) {
     const outcome = evaluateRecord(scope, record);
     if (outcome.reason !== undefined) {
       decideWake(scope, record, { kind: "failed", reason: outcome.reason });
@@ -11143,13 +11187,16 @@ class CaptainWakeController {
     if (outcome.match === undefined)
       return;
     const match = readWakeMatch(scope, record) ?? rememberWakeMatch(scope, record, outcome.match);
-    if (this.deps.dsh.liveAgentExact(agent.id) !== agent || !sameSession(agent, scope))
+    if (target === undefined)
+      return;
+    const { agent } = target;
+    if (this.deps.dsh.liveAgentExact(agent.id) !== agent || !sameSession(agent, target.scope))
       return;
     if (!canSubmitUserTurn(agent) || agent.status !== "idle" && agent.status !== "running" || typeof this.deps.dsh.submitUserTurn !== "function") {
       decideWake(scope, record, { kind: "failed", reason: "the original captain no longer exposes host idle status and next-turn submission" });
       return;
     }
-    if (agent.status !== "idle" || !decideWake(scope, record, { kind: "submit", match }))
+    if (agent.status !== "idle" || projectStateWorkspace(target.scope.checkout, scope.sessionId) !== scope.workspace || !decideWake(scope, record, { kind: "submit", match }))
       return;
     const accepted = this.deps.dsh.submitUserTurn(agent, notice(record, match));
     finishWake(scope, record, accepted);
@@ -11166,7 +11213,7 @@ class CaptainWakeController {
     if (raw.action === "arm" || raw.action === "wait") {
       if (team === undefined || !recordNamesLead(team, [scope.sessionId]) || team.endedAt !== undefined)
         throw new Error(`wake ${raw.action} requires your active team and its recorded captain session`);
-      const key = JSON.stringify([scope.workspace, scope.sessionId]);
+      const key = scopeKey(scope);
       if (this.waits.has(key))
         throw new Error("this captain already has a pending in-turn wait");
       return raw.action === "wait" ? this.wait(key, scope, live, exec, raw, team) : this.arm(scope, live, raw, team);
@@ -11235,6 +11282,7 @@ class CaptainWakeController {
       if (pending(current)) {
         if (previous.teamId !== team.teamId || !sameCondition(previous.condition, input.condition))
           throw new Error(`cancel wake ${previous.id} before arming a different condition`);
+        this.pendingScopes.set(scopeKey(scope), scope);
         return { registration: current, next: "End your current turn. This pending wake will submit a follow-up once the condition is met." };
       }
       decideWake(scope, previous, { kind: "failed", reason: current.reason ?? "the prior condition became unavailable" });
@@ -11242,6 +11290,8 @@ class CaptainWakeController {
     const record = createWake(scope, (previous?.sequence ?? 0) + 1, { teamId: team.teamId, ...input, armedAt: this.deps.now().toISOString() });
     if (record === undefined)
       throw new Error("another captain wake was armed concurrently; inspect it with wake status");
+    if (record.immediate === undefined)
+      this.pendingScopes.set(scopeKey(scope), scope);
     const registration = view(scope, record);
     return {
       registration,
@@ -11255,6 +11305,8 @@ class CaptainWakeController {
     if (this.scheduled !== undefined)
       clearImmediate(this.scheduled);
     this.reconcilePending(false);
+    this.pendingScopes.clear();
+    this.discovered.clear();
     for (const off of this.listeners)
       off();
     for (const off of this.subscriptions.values())
@@ -12763,6 +12815,7 @@ WARNING: ${value2.warning}` : "";
               next = settleMember(outcome.record, ownerHandle, now());
           }
           writeTeam(workspace, withDerivedPhase(next));
+          dependentDispatch.enqueue(workspace, next, new Set(outcome.dependents.map((dependent) => dependent.id)));
           let releasedFromDispatch = false;
           if (outcome.status === "failed") {
             const freed = release(readLedger(workspace), record.teamId, taskId);
@@ -12771,7 +12824,6 @@ WARNING: ${value2.warning}` : "";
               releasedFromDispatch = true;
             }
           }
-          dependentDispatch.enqueue(workspace, next, new Set(outcome.dependents.map((dependent) => dependent.id)));
           rowLogLine("mpd-team-core", `[mpd-team-core] task ${taskId} ${outcome.status} by ${outcome.closedBy}`);
           return {
             taskId,

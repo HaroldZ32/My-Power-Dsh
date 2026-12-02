@@ -88,13 +88,13 @@ The selected team ID appears in the response. If the team closes, a ready match 
 a terminal task outcome recorded at or before close still counts. An unmet condition fails. Mail
 first observed after close needs a send timestamp strictly before close.
 
-Board and mailbox notifications trigger a check after commit. While an arm is pending for a live
-captain, the Team row also rechecks the stored condition and the captain’s status about once a
-second. This recovers missed filesystem and host status events. `cellwork_send` uses cell addresses
-outside this Team mail condition.
+Board and mailbox notifications trigger a check after commit. While a known registration is pending,
+the Team row also checks the stored condition and looks for the original captain about once a second.
+This recovers missed filesystem, status, and session reopen events. The checks stop when the arm is
+resolved or cancelled. `cellwork_send` uses cell addresses outside this Team mail condition.
 
-Pending arms survive a resident-host restart and are checked when the original session reopens in
-its original workspace. A stopped host needs to reopen the session before it can submit a turn.
+Pending arms survive a resident-host restart. The Team row can resume checks once the host identifies
+the workspace. Delivery waits for the original session to reopen in its original workspace.
 The original captain must expose observable idle status and next-turn submission. An interrupted
 submission is left for inspection. Check the original session for the wake ID before arming again.
 The wake schedules no model polling. Human input, active goals, and other host events may still start
