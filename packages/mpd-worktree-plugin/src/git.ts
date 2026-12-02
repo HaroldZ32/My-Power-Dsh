@@ -9,6 +9,8 @@ import { spawnSync } from "node:child_process"
 export interface GitResult {
   /** Exit status; -1 when git itself did not run, -2 when {@link GIT_TIMEOUT_CODE} killed it. */
   code: number
+  /** Terminating signal reported after waiting for a child that actually started. */
+  readonly reapedSignal?: NodeJS.Signals
   /** Standard output, decoded as UTF-8. */
   stdout: string
   /** Standard error, decoded as UTF-8. */
@@ -37,6 +39,7 @@ export function runGit(cwd: string, args: readonly string[], timeoutMs: number =
   const timedOut = (result.error as { code?: string } | undefined)?.code === "ETIMEDOUT"
   return {
     code: timedOut ? GIT_TIMEOUT_CODE : result.status ?? -1,
+    ...(result.pid > 0 && result.signal != null ? { reapedSignal: result.signal } : {}),
     stdout: result.stdout ?? "",
     stderr: timedOut ? `git timed out after ${timeoutMs}ms` : result.stderr ?? "",
   }

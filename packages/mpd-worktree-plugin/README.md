@@ -141,6 +141,20 @@ files, including a clean tracked producer `.gitignore`. It can release its own i
 matching the journal token and cache directory identity. An initializer's lock and ambiguous older
 stages remain for inspection. Manual `mpd_worktree_remove` remains available for retained checkouts.
 
+If the synchronous Git child is killed while holding the private `tracked.index.lock`, MPD can
+release that lock in the same attempt after checking the staging directory, checkout, Git
+registration and the original index checksum. It restores missing tracked files from the original
+index and can retry retirement on a later pass.
+
+If MPD itself stops before obtaining proof that its Git child exited, recovery reports the retained
+checkout and the unresolved private lock path. Before clearing that lock, stop MPD and confirm that
+all Git processes that could use the stage have exited, on every host that can access it. Verify
+that the reported lock is a regular file with a single link inside the exact private stage recorded
+in the MPD worktree index. Then run `unlink -- '/absolute/reported/stage/tracked.index.lock'`, using
+the reported path, and retry from a top-level MPD turn. Leave the stage in place if any of these
+checks cannot be confirmed. This recovery command applies only to the private lock. A Git admin
+`index.lock` still blocks recovery and must be resolved through Git's normal lock handling.
+
 ## Independent development copies
 
 Use `mpd_worktree_copy` when the assigned work requires independent Git storage or refs. Linked

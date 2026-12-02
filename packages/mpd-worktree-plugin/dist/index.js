@@ -2765,6 +2765,7 @@ function runGit(cwd, args, timeoutMs = GIT_TIMEOUT_MS, env, maxBuffer) {
   const timedOut = result.error?.code === "ETIMEDOUT";
   return {
     code: timedOut ? GIT_TIMEOUT_CODE : result.status ?? -1,
+    ...result.pid > 0 && result.signal != null ? { reapedSignal: result.signal } : {},
     stdout: result.stdout ?? "",
     stderr: timedOut ? `git timed out after ${timeoutMs}ms` : result.stderr ?? ""
   };
@@ -3097,10 +3098,20 @@ function directoryIdentity(path) {
 
 // packages/mpd-worktree-plugin/src/retirement-stage.ts
 import { createHash as createHash2, randomUUID as randomUUID3 } from "node:crypto";
-import { copyFileSync, lstatSync as lstatSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync3, renameSync as renameSync2, rmdirSync as rmdirSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { constants, copyFileSync, lstatSync as lstatSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync3, renameSync as renameSync2, rmdirSync as rmdirSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync2 } from "node:fs";
 import { basename as basename3, dirname as dirname5, join as join5 } from "node:path";
 function stageDir(entry) {
   return join5(dirname5(entry.path), `.mpd-retire-${entry.retirementStage?.token ?? basename3(entry.path)}`);
+}
+function privateReservation(dir) {
+  const stat = lstatSync3(dir, { throwIfNoEntry: false });
+  if (!stat?.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 511) !== 448)
+    return;
+  return directoryIdentity(dir);
+}
+function regularLockIdentity(path) {
+  const stat = lstatSync3(path, { bigint: true, throwIfNoEntry: false });
+  return stat?.isFile() === true && stat.nlink === 1n ? `${stat.dev}:${stat.ino}:${stat.birthtimeNs}` : undefined;
 }
 function indexHash(admin) {
   const file = join5(admin, "index");
@@ -3125,7 +3136,7 @@ function setBacklink(entry, admin, path) {
 `);
 }
 function removeStageDir(dir) {
-  for (const name of ["tracked.index", "tracked.index.lock", "git-marker"])
+  for (const name of ["tracked.index", "git-marker"])
     removeRegular(join5(dir, name));
   rmdirSync2(dir);
 }
@@ -3137,7 +3148,7 @@ function matchesMarker(path, admin) {
   const state = lstatSync3(path, { throwIfNoEntry: false });
   return state?.isFile() === true && state.nlink === 1 && state.size <= 65536 && readFileSync3(path, "utf8").trimEnd() === `gitdir: ${admin}`;
 }
-function restoreStage(git, entry, admin, staged) {
+function restoreStage(git, entry, admin, staged, run) {
   const marker = join5(staged, ".git");
   const state = lstatSync3(marker, { throwIfNoEntry: false });
   if (state !== undefined && !matchesMarker(marker, admin))
@@ -3145,8 +3156,14 @@ function restoreStage(git, entry, admin, staged) {
   const snapshot = entry.retirementStage?.indexHash;
   if (entry.retirementStage === undefined && (state === undefined || lstatSync3(join5(dirname5(staged), "tracked.index"), { throwIfNoEntry: false }) !== undefined))
     return false;
-  if (snapshot !== undefined && (indexHash(admin) !== snapshot || lstatSync3(join5(admin, "index.lock"), { throwIfNoEntry: false }) !== undefined || lstatSync3(join5(dirname5(staged), "tracked.index.lock"), { throwIfNoEntry: false }) !== undefined))
+  if (lstatSync3(join5(admin, "index.lock"), { throwIfNoEntry: false }) !== undefined || snapshot !== undefined && indexHash(admin) !== snapshot)
     return false;
+  const lock = join5(dirname5(staged), "tracked.index.lock");
+  if (lstatSync3(lock, { throwIfNoEntry: false }) !== undefined) {
+    if (snapshot === undefined || run?.reapedLock === undefined || run.reservation !== privateReservation(dirname5(staged)) || run.reapedLock !== regularLockIdentity(lock))
+      return false;
+    unlinkSync2(lock);
+  }
   if (state === undefined)
     replacePointer(marker, join5(dirname5(staged), "git-marker"), `gitdir: ${admin}
 `);
@@ -3156,7 +3173,7 @@ function restoreStage(git, entry, admin, staged) {
     return false;
   return git(entry.repo, ["worktree", "move", "--", staged, entry.path]).code === 0;
 }
-function recoverStage(git, entry, common) {
+function recoverStage(git, entry, common, run) {
   const admin = entry.retiringGitDir;
   if (admin === undefined)
     return;
@@ -3171,8 +3188,12 @@ function recoverStage(git, entry, common) {
     return "retirement reservation is not a directory";
   const publicExists = lstatSync3(entry.path, { throwIfNoEntry: false }) !== undefined;
   const stagedExists = lstatSync3(staged, { throwIfNoEntry: false }) !== undefined;
+  const privateLock = join5(dir, "tracked.index.lock");
+  const privateLockRefusal = `restore the retained checkout at ${staged}: unresolved private Git index lock at ${privateLock}`;
   if (publicExists && stagedExists)
     return `restore the retained checkout at ${staged}`;
+  if (!stagedExists && lstatSync3(privateLock, { throwIfNoEntry: false }) !== undefined)
+    return privateLockRefusal;
   if (lstatSync3(admin, { throwIfNoEntry: false }) === undefined && !stagedExists) {
     removeStageDir(dir);
     return;
@@ -3196,8 +3217,9 @@ function recoverStage(git, entry, common) {
     const cache = join5(staged, ".codegraph");
     if (intent?.cache !== undefined && directoryIdentity(cache) === intent.cache)
       releaseRetirementCache(cache, intent.token);
-    if (!restoreStage(git, entry, admin, staged))
-      return `restore the retained checkout at ${staged}`;
+    if (!restoreStage(git, entry, admin, staged, run)) {
+      return lstatSync3(privateLock, { throwIfNoEntry: false }) === undefined ? `restore the retained checkout at ${staged}` : privateLockRefusal;
+    }
   } else if (link === join5(staged, ".git")) {
     if (publicExists) {
       setBacklink(entry, admin, entry.path);
@@ -3212,7 +3234,7 @@ function recoverStage(git, entry, common) {
   removeStageDir(dir);
   return;
 }
-function emptyCheckout(git, entry, admin, staged, intent, persist) {
+function emptyCheckout(git, entry, admin, staged, intent, persist, run) {
   const tracks = git(staged, ["ls-files", "-v", "--stage", "-z"]);
   if (tracks.code !== 0)
     return "Git index is unavailable after worktree move";
@@ -3237,8 +3259,16 @@ function emptyCheckout(git, entry, admin, staged, intent, persist) {
     if (intent.indexHash === undefined)
       return "Git index changed during retirement";
     persist();
-    copyFileSync(join5(admin, "index"), alternate);
-    if (git(staged, ["rm", "-r", "-q", "--", "."], alternate).code !== 0)
+    copyFileSync(join5(admin, "index"), alternate, constants.COPYFILE_EXCL);
+    const lock = `${alternate}.lock`;
+    if (lstatSync3(lock, { throwIfNoEntry: false }) !== undefined)
+      return "private Git index lock already exists";
+    const ownsReservation = run.reservation !== undefined && run.reservation === privateReservation(dirname5(staged));
+    const result = git(staged, ["rm", "-r", "-q", "--", "."], alternate);
+    if (result.reapedSignal !== undefined && ownsReservation && run.reservation === privateReservation(dirname5(staged))) {
+      run.reapedLock = regularLockIdentity(lock);
+    }
+    if (result.code !== 0)
       return "tracked files changed during retirement";
   }
   if (!branchStillRetirable(git, entry, admin))
@@ -3266,6 +3296,7 @@ function stageRetirement(git, entry, admin, persist, missing = false) {
   const dir = stageDir(entry);
   const staged = join5(dir, "checkout");
   mkdirSync2(dir, { mode: 448 });
+  const run = { reservation: privateReservation(dir) };
   try {
     if (missing) {
       if (lstatSync3(entry.path, { throwIfNoEntry: false }) !== undefined)
@@ -3276,7 +3307,7 @@ function stageRetirement(git, entry, admin, persist, missing = false) {
         return "Git refused to stage this checkout";
       if (directoryIdentity(staged) !== checkout || backlink(admin) !== join5(staged, ".git") || !branchStillRetirable(git, entry, admin))
         return "Git registration or branch changed";
-      const refusal = emptyCheckout(git, entry, admin, staged, intent, persist);
+      const refusal = emptyCheckout(git, entry, admin, staged, intent, persist, run);
       if (refusal !== undefined)
         return refusal;
     }
@@ -3286,7 +3317,7 @@ function stageRetirement(git, entry, admin, persist, missing = false) {
       return "checkout reappeared during retirement";
     return git(entry.repo, ["worktree", "remove", "--", staged]).code === 0 ? undefined : "Git refused to remove the empty staged registration";
   } finally {
-    const recovery = recoverStage(git, entry, common);
+    const recovery = recoverStage(git, entry, common, run);
     if (recovery !== undefined)
       throw new Error(recovery);
     delete entry.retiringGitDir;

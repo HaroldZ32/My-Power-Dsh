@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test"
 import { execFileSync, spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -9,7 +9,7 @@ import { createDshAdapter } from "../../mpd-dsh-adapter-plugin/src/index.ts"
 import { runGit, type GitResult } from "../../mpd-worktree-plugin/src/git.ts"
 import { stageRetirement, type RetirementGit } from "../../mpd-worktree-plugin/src/retirement-stage.ts"
 import { createWorktree, createWorktreeService, type MemberRef } from "../../mpd-worktree-plugin/src/ops.ts"
-import { readIndex } from "../../mpd-worktree-plugin/src/store.ts"
+import { readIndex, writeIndex } from "../../mpd-worktree-plugin/src/store.ts"
 import { endTeam, type TeamActionDeps } from "../src/team-actions.ts"
 import { addTeamMember, createTeam, endTeamRecord, readTeam, updateTeamMember, writeTeam } from "../src/team-store.ts"
 import { reconcileTeamWorktrees, type WorktreeResident } from "../src/worktree-retirement.ts"
@@ -482,6 +482,75 @@ test("a path that reappears during missing-registration cleanup retains its igno
   expect(readFileSync(join(tree.path, "precious.log"), "utf8")).toBe("ignored user data")
   expect(git(workspace, "worktree", "list", "--porcelain")).toContain(tree.path)
   expect(entry.retiringGitDir).toBeUndefined()
+})
+
+test.each(["reaped", "unproven", "admin-lock", "changed-index"])("a Git timeout holding its private index lock with %s proof", async (point) => {
+  /** The helper and every Git write are confined to this temporary repository. */
+  const workspace = workspaceFixture()
+  /** Use the same linked allocation and retry path as normal retirement. */
+  const { worktrees } = fixtureRuntime(workspace)
+  /** Clean checkout to stage before stopping the real Git process. */
+  const tree = fixtureTeam(workspace, worktrees, "git-timeout")
+  /** The fsmonitor helper runs after Git acquires its alternate index lock. */
+  const monitor = join(workspace, ".mpd", "pause-git-rm")
+  writeFileSync(monitor, `#!/bin/sh
+set -eu
+test -f "$GIT_INDEX_FILE.lock"
+test -f tracked.txt
+rm -- tracked.txt
+kill -STOP "$PPID"
+`, { mode: 0o700 })
+  /** The original admin index must remain byte-for-byte intact through rollback. */
+  const admin = git(tree.path, "rev-parse", "--absolute-git-dir")
+  /** Read the saved index without using a Git command that might refresh it. */
+  const originalIndex = readFileSync(join(admin, "index"))
+  /** Remember the exact lock path handed to the child for inspection after rollback. */
+  let privateLock = ""
+  /** Inject the pause only into the alternate-index invocation. */
+  const pause: RetirementGit = (dir: string, args: string[], index?: string): GitResult => {
+    if (index === undefined) return runGit(dir, ["--no-optional-locks", ...args])
+    /** The real Git parent is killed and waited for by the normal synchronous timeout path. */
+    const result = runGit(dir, ["-c", `core.fsmonitor=${monitor}`, ...args], 1_000, { ...process.env, GIT_INDEX_FILE: index })
+    privateLock = `${index}.lock`
+    expect(result.code).toBe(-2)
+    expect(existsSync(privateLock)).toBe(true)
+    expect(existsSync(join(dir, "tracked.txt"))).toBe(false)
+    if (point === "unproven") return { code: result.code, stdout: result.stdout, stderr: result.stderr }
+    if (point === "admin-lock") writeFileSync(join(admin, "index.lock"), "owned by another operation", { flag: "wx" })
+    if (point === "changed-index") writeFileSync(join(admin, "index"), "changed since staging")
+    return result
+  }
+  /** Reuse the recorded allocation, including the marker used by normal rollback. */
+  const file = join(workspace, ".mpd", "worktrees", "index.json")
+  /** Stage directly to inject the timeout, then retry through the public team path. */
+  const data = readIndex(file)
+  /** Retain the same row across the test process's restart boundary. */
+  const entry = data.worktrees[0]
+  if (entry === undefined) throw new Error("fixture index is empty")
+  endTeamRecord(workspace, tree.ref.teamId, "retry fixture", NOW)
+  /** Each retry reads the journal through the normal ownership and Git checks. */
+  const retry = (): Promise<void> => reconcileTeamWorktrees(fixtureRuntime(workspace).deps, { workspace, sessionId: "lead", lineage: [] })
+  if (point === "reaped") {
+    expect(stageRetirement(pause, entry, admin, () => writeIndex(file, data))).toContain("tracked files changed")
+    expect(entry.retiringGitDir).toBeUndefined()
+    expect(existsSync(privateLock)).toBe(false)
+    expect(readFileSync(join(admin, "index"))).toEqual(originalIndex)
+    expect(readFileSync(join(tree.path, "tracked.txt"), "utf8")).toBe("initial\n")
+  } else {
+    expect(() => stageRetirement(pause, entry, admin, () => writeIndex(file, data))).toThrow("unresolved private Git index lock")
+    await retry()
+    expect(readIndex(file).worktrees[0]?.retirementReason).toContain(privateLock)
+    expect(existsSync(privateLock)).toBe(true)
+    expect(existsSync(tree.path)).toBe(false)
+    if (point === "admin-lock") expect(readFileSync(join(admin, "index.lock"), "utf8")).toBe("owned by another operation")
+    if (point === "changed-index") expect(readFileSync(join(admin, "index"), "utf8")).toBe("changed since staging")
+    if (point !== "unproven") return
+    // The fixture controls and has reaped the only possible writer, so it can follow the manual recovery step.
+    unlinkSync(privateLock)
+  }
+  await retry()
+  expect(readIndex(file).worktrees[0]?.status).toBe("removed")
+  expect(git(workspace, "rev-parse", "refs/heads/" + tree.branch)).toBe(git(workspace, "rev-parse", "HEAD"))
 })
 
 test("a late ordinary ignored file survives the final empty-directory check", () => {
