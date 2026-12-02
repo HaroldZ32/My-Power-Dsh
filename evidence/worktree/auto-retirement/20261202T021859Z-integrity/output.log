@@ -1,0 +1,8 @@
+PASS 73b5d8586e4f01da296055dd82405a053689814f / 5698de17e792d013d22b94a411bea4394ae3970e
+Verification loop loop-20261202T021900-8aae92 evidence ev-20261202T021900-ba7480 record rec-20261202T022026-1a778a
+All 41226 tracked entries match the Git tree before and after the recorded run.
+Targeted 107 passed, including reaped, unproven, admin-lock and changed-index real Git timeout cases.
+Root 4410 passed, 6 skipped, 0 failed. Typecheck, comments, docs and dist exit 0. Dist 35/35 mapped targets fresh.
+Mirror QA 54 passed, 4 skipped, 0 failed. The stand-alone CodeGraph self-test also passed.
+Explicit, automatic and baseline upgrade passed in parallel on native DSH SDK 0.2.2-rc.5.
+Runtime and mirror fixtures removed. Reusable driver retained.

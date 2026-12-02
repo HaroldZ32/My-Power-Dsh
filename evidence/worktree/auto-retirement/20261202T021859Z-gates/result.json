@@ -1,0 +1,328 @@
+{
+  "loop": {
+    "loopId": "loop-20261202T021900-8aae92",
+    "writer": {
+      "kind": "delegate",
+      "id": "1c51879d-e0ac-41d2-aa75-9cd45b682c59",
+      "reason": "Independent reviewer of automatic team worktree retirement"
+    },
+    "verifier": {
+      "id": "unbound"
+    },
+    "scope": [
+      "."
+    ],
+    "contract": "retirement-contract.md",
+    "gateFile": {
+      "state": "present",
+      "sha256": "df68b43639692c9e85110a1fe61c87866714bcca4856182953159b8a7ff9d05f"
+    },
+    "status": "armed",
+    "expiresAt": "2026-12-03T02:19:00.960Z"
+  },
+  "verifierId": "ce293cdf-59eb-48d8-8483-127a2d118db7",
+  "writerId": "1c51879d-e0ac-41d2-aa75-9cd45b682c59",
+  "candidateSha": "73b5d8586e4f01da296055dd82405a053689814f",
+  "candidateDigest": "5698de17e792d013d22b94a411bea4394ae3970e",
+  "live": [
+    {
+      "name": "20261202T021859Z-candidate",
+      "mode": "candidate",
+      "sha256": "ca2695c572bb8f02f950283d185033280f480100d678cf741778506d9d09d48f"
+    },
+    {
+      "name": "20261202T021859Z-candidate-auto",
+      "mode": "candidate-auto",
+      "sha256": "cb1d6278a10b5c53fbc32e4b596095df8b29aff2e8f9daefcc9d10a9ca72ae09"
+    },
+    {
+      "name": "20261202T021859Z-upgrade",
+      "mode": "upgrade",
+      "sha256": "2b51cddc56720387c7d7232ebb7e0f6921a0816310bad46d826b0801f4197dd5"
+    }
+  ],
+  "verdict": {
+    "recordId": "rec-20261202T022026-1a778a",
+    "verdict": "PASS",
+    "basis": "blind",
+    "writerId": "1c51879d-e0ac-41d2-aa75-9cd45b682c59",
+    "verifierId": "ce293cdf-59eb-48d8-8483-127a2d118db7",
+    "sources": 5,
+    "gateEvidence": 1,
+    "unlockedReads": [],
+    "recordPath": ".mpd/verify/records/rec-20261202T022026-1a778a.json",
+    "bound": "gate output (tail) may print source frames; nothing observes a seat's read order (`verifyGate` is absent), so this bounds what the gate proved, not what the verifier read"
+  },
+  "recorded": [
+    {
+      "version": 1,
+      "recordId": "rec-20261202T022026-1a778a",
+      "loopId": "loop-20261202T021900-8aae92",
+      "taskId": null,
+      "workspace": "<isolated-qa-root>/ws",
+      "writerId": "1c51879d-e0ac-41d2-aa75-9cd45b682c59",
+      "verifierId": "ce293cdf-59eb-48d8-8483-127a2d118db7",
+      "basis": {
+        "kind": "blind",
+        "frozenContract": {
+          "path": "retirement-contract.md",
+          "sha256": "600a0dba61f2154c30d6e89847cb7900f459a1116d4fca37a0068537bdd8c842"
+        },
+        "docs": [
+          {
+            "path": "retirement-contract.md",
+            "sha256": "600a0dba61f2154c30d6e89847cb7900f459a1116d4fca37a0068537bdd8c842"
+          }
+        ],
+        "probe": []
+      },
+      "sources": [
+        {
+          "path": "retirement-contract.md",
+          "sha256": "600a0dba61f2154c30d6e89847cb7900f459a1116d4fca37a0068537bdd8c842"
+        },
+        {
+          "path": "worktree-contract.en.md",
+          "sha256": "7e5520e038d3ab93b99f4e1e5fe67c3ffcfdd56cc96bd55f15e6243c306e8649"
+        },
+        {
+          "path": "worktree-contract.zh-CN.md",
+          "sha256": "80c0791ad1755e5f6bdea5428f4611c993dc579ef4ed677a12388370db5165ab"
+        },
+        {
+          "path": "private-index-recovery.en.md",
+          "sha256": "4a35b6a94311b00a57ce4de7c5a332e9210a997346fa7b7f60ffa2b494dbd203"
+        },
+        {
+          "path": "private-index-recovery.zh-CN.md",
+          "sha256": "f5dfaac4d277ea4de4cd3dec1f844f4ad270a0c5f64db7556054677ee2684a21"
+        }
+      ],
+      "gateEvidence": [
+        {
+          "evidenceId": "ev-20261202T021900-ba7480",
+          "cmd": "Full target retirement gate on 73b5d8586e4f01da296055dd82405a053689814f / 5698de17e792d013d22b94a411bea4394ae3970e",
+          "exit": 0,
+          "logPath": ".mpd/verify/evidence/ev-20261202T021900-ba7480.log",
+          "logSha256": "043987f33831c8dc96c553746a596d91addaac856143bc2d29ffd6c357db7c03"
+        }
+      ],
+      "verdict": "PASS",
+      "findings": [],
+      "unlockedReads": [],
+      "createdAt": "2026-12-02T02:20:26.904Z",
+      "notes": [
+        "Candidate Git commit 73b5d8586e4f01da296055dd82405a053689814f, tree 5698de17e792d013d22b94a411bea4394ae3970e.",
+        "20261202T021859Z-candidate/result.json SHA-256 ca2695c572bb8f02f950283d185033280f480100d678cf741778506d9d09d48f.",
+        "20261202T021859Z-candidate-auto/result.json SHA-256 cb1d6278a10b5c53fbc32e4b596095df8b29aff2e8f9daefcc9d10a9ca72ae09.",
+        "20261202T021859Z-upgrade/result.json SHA-256 2b51cddc56720387c7d7232ebb7e0f6921a0816310bad46d826b0801f4197dd5.",
+        "Pinned DSH native SDK with a loopback model fixture and synthetic sandbox credential."
+      ]
+    }
+  ],
+  "gate": {
+    "evidenceId": "ev-20261202T021900-ba7480",
+    "gate": "target-retirement",
+    "cmd": "Full target retirement gate on 73b5d8586e4f01da296055dd82405a053689814f / 5698de17e792d013d22b94a411bea4394ae3970e",
+    "exit": 0,
+    "logSha256": "043987f33831c8dc96c553746a596d91addaac856143bc2d29ffd6c357db7c03",
+    "gateFreeze": "frozen"
+  },
+  "gateHeader": "# gate target-retirement cmd: \"Full target retirement gate on 73b5d8586e4f01da296055dd82405a053689814f / 5698de17e792d013d22b94a411bea4394ae3970e\" program: \"<local-home>/.nvm/versions/node/v24.21.0/bin/node\" argv: [\"-e\",\"const [app,mirror,appHash,mirrorHash,...rest]=process.argv.slice(1); const fs=require(\\\"node:fs\\\"), crypto=require(\\\"node:crypto\\\"); const hash=file=>crypto.createHash(\\\"sha256\\\").update(fs.readFileSync(file)).digest(\\\"hex\\\"); if (hash(app)!==appHash || hash(mirror)!==mirrorHash) process.exit(2); process.argv=[process.execPath,app,...rest]; import(require(\\\"node:url\\\").pathToFileURL(app));\",\"<isolated-qa-root>/gate-driver.mjs\",\"<isolated-qa-root>/run-mirror.sh\",\"a00bc9c01fa5e6d9bec6137893e0a024f579f3d7744582915d7785f567ef2bf3\",\"9d4faef417f832c7b5e2be4817add3c310d29b54ab94b308b3bd19881c66ac46\",\"<target-checkout>\",\"73b5d8586e4f01da296055dd82405a053689814f\",\"5698de17e792d013d22b94a411bea4394ae3970e\",\"<isolated-qa-root>\"]",
+  "gateRows": [
+    {
+      "version": 1,
+      "evidenceId": "ev-20261202T021900-ba7480",
+      "loopId": "loop-20261202T021900-8aae92",
+      "kind": "gate",
+      "cmd": "Full target retirement gate on 73b5d8586e4f01da296055dd82405a053689814f / 5698de17e792d013d22b94a411bea4394ae3970e",
+      "exit": 0,
+      "gateFreeze": "frozen",
+      "at": "2026-12-02T02:20:26.899Z",
+      "logSha256": "043987f33831c8dc96c553746a596d91addaac856143bc2d29ffd6c357db7c03"
+    }
+  ],
+  "publicDocs": [
+    {
+      "path": "retirement-contract.md",
+      "sha256": "600a0dba61f2154c30d6e89847cb7900f459a1116d4fca37a0068537bdd8c842"
+    },
+    {
+      "path": "worktree-contract.en.md",
+      "sha256": "7e5520e038d3ab93b99f4e1e5fe67c3ffcfdd56cc96bd55f15e6243c306e8649"
+    },
+    {
+      "path": "worktree-contract.zh-CN.md",
+      "sha256": "80c0791ad1755e5f6bdea5428f4611c993dc579ef4ed677a12388370db5165ab"
+    },
+    {
+      "path": "private-index-recovery.en.md",
+      "sha256": "4a35b6a94311b00a57ce4de7c5a332e9210a997346fa7b7f60ffa2b494dbd203"
+    },
+    {
+      "path": "private-index-recovery.zh-CN.md",
+      "sha256": "f5dfaac4d277ea4de4cd3dec1f844f4ad270a0c5f64db7556054677ee2684a21"
+    }
+  ],
+  "results": {
+    "start": {
+      "at": "2026-12-02T02:19:01.044Z",
+      "sha": "73b5d8586e4f01da296055dd82405a053689814f",
+      "tree": "5698de17e792d013d22b94a411bea4394ae3970e",
+      "anchor": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "finish": {
+      "at": "2026-12-02T02:20:26.860Z",
+      "sha": "73b5d8586e4f01da296055dd82405a053689814f",
+      "tree": "5698de17e792d013d22b94a411bea4394ae3970e",
+      "anchor": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stable": true,
+    "bunVersion": "1.4.0",
+    "node": "v24.21.0",
+    "results": [
+      {
+        "id": "targeted",
+        "argv": [
+          "<target-checkout>/.toolchain/node_modules/.bin/bun",
+          "test",
+          "./packages/mpd-worktree-plugin/test/worktree.test.ts",
+          "./packages/mpd-team-core-plugin/test/worktree-wiring.test.ts",
+          "./packages/mpd-team-core-plugin/test/worktree-retirement.test.ts",
+          "./packages/mpd-dsh-adapter-plugin/test/team-executor.test.ts"
+        ],
+        "exit": 0,
+        "signal": null,
+        "ms": 9144,
+        "summary": [
+          "107 pass",
+          "0 fail",
+          "Ran 107 tests across 4 files. [9.13s]",
+          "Real Git timeout, reaped proof: PASS",
+          "Real Git timeout, unproven proof: PASS",
+          "Real Git timeout, admin-lock proof: PASS",
+          "Real Git timeout, changed-index proof: PASS"
+        ]
+      },
+      {
+        "id": "root",
+        "argv": [
+          "<target-checkout>/.toolchain/node_modules/.bin/bun",
+          "test"
+        ],
+        "exit": 0,
+        "signal": null,
+        "ms": 76591,
+        "summary": [
+          "[ok] a non-`.ts` file is counted as NOT COVERED and never fails the run",
+          "4410 pass",
+          "6 skip",
+          "0 fail",
+          "Ran 4416 tests across 295 files. [76.49s]"
+        ]
+      },
+      {
+        "id": "typecheck",
+        "argv": [
+          "<target-checkout>/.toolchain/node_modules/.bin/bun",
+          "run",
+          "typecheck"
+        ],
+        "exit": 0,
+        "signal": null,
+        "ms": 1654,
+        "summary": []
+      },
+      {
+        "id": "qa",
+        "argv": [
+          "bash",
+          "<isolated-qa-root>/run-mirror.sh",
+          "73b5d8586e4f01da296055dd82405a053689814f",
+          "5698de17e792d013d22b94a411bea4394ae3970e",
+          "qa"
+        ],
+        "exit": 0,
+        "signal": null,
+        "ms": 20722,
+        "summary": [],
+        "mirror": {
+          "scope": "Clean isolated same-revision Git checkout outside .mpd and /tmp, pinned Bun 1.4.0 only added to PATH, dependencies linked for use, tracked packages/docs clean before and after",
+          "sha": "73b5d8586e4f01da296055dd82405a053689814f",
+          "tree": "5698de17e792d013d22b94a411bea4394ae3970e",
+          "commands": [
+            {
+              "argv": [
+                ".toolchain/node_modules/.bin/bun",
+                "run",
+                "test:qa"
+              ],
+              "exit": 0,
+              "summary": [
+                "[codegraph-smoke self-test] ok: project-path precondition + composed codegraph server name (mcp__codegraph__codegraph_explore) + sink marker contract verified on fixtures",
+                "[mpd-qa] SKIP case=relocate-smoke lane=self-test reason=absent-staged-pack prereq=dist/mpd-package/package.json remedy=\"node scripts/pack-mpd.ts\"",
+                "[mpd-qa] SKIP case=skill-catalog-probe lane=self-test reason=absent-staged-pack prereq=dist/mpd-package/package.json remedy=\"node scripts/pack-mpd.ts\"",
+                "[mpd-qa] SKIP case=tui-distribution lane=real reason=absent-fixture prereq=vendor/meta-protocols/dsh-distribution in a mounted dsh-ecosystem-spec checkout remedy=\"check out the host repo with its submodules initialised, or set MPD_TUI_SPEC_ROOT\"",
+                "[mpd-qa] SKIP case=tui-spec-conformance lane=real reason=absent-fixture prereq=dsh-ecosystem-spec with conformance/requirements-v0.15.json remedy=\"check out the host repo with its submodules initialised, or set MPD_TUI_SPEC_ROOT\"",
+                "[test:qa] COMPLETE WITH SKIPS - 54 passed, 4 skipped, 0 failed (58 total)"
+              ]
+            },
+            {
+              "argv": [
+                ".toolchain/node_modules/.bin/bun",
+                "skills/dsh-qa/scripts/codegraph-smoke.ts",
+                "--self-test"
+              ],
+              "exit": 0,
+              "summary": [
+                "[codegraph-smoke self-test] ok: project-path precondition + composed codegraph server name (mcp__codegraph__codegraph_explore) + sink marker contract verified on fixtures"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "comments",
+        "argv": [
+          "<target-checkout>/.toolchain/node_modules/.bin/bun",
+          "run",
+          "verify:comments"
+        ],
+        "exit": 0,
+        "signal": null,
+        "ms": 4960,
+        "summary": []
+      },
+      {
+        "id": "docs",
+        "argv": [
+          "<target-checkout>/.toolchain/node_modules/.bin/bun",
+          "run",
+          "verify:docs"
+        ],
+        "exit": 0,
+        "signal": null,
+        "ms": 254,
+        "summary": [
+          "[verify-docs-parity] links=676 checked=628 resolved=628 dead=0 exemptProvenance=0 absentSite=0 ignoredExternal=34 ignoredAnchorOnly=14 files=143",
+          "[verify-docs-parity] root=<target-checkout> pairs=61 failed=0 violations=0 exempt=24 derived=3 links=676 dead=0 — PASS"
+        ]
+      },
+      {
+        "id": "dist",
+        "argv": [
+          "<target-checkout>/.toolchain/node_modules/.bin/bun",
+          "run",
+          "verify:dist"
+        ],
+        "exit": 0,
+        "signal": null,
+        "ms": 1594,
+        "summary": [
+          "[verify-dist-fresh] NOT COVERED (1) — committed dist files no target maps to, listed so nothing is silently skipped:",
+          "[verify-dist-fresh] ok: 35/35 targets fresh (each rebuilt twice, byte-identical) — 1 NOT COVERED files listed — 1492ms"
+        ]
+      }
+    ]
+  }
+}
