@@ -266,6 +266,11 @@ test.each(["yield", "halt", "fence", "end", "manual", "concurrent"] as const)("d
     expect.objectContaining({ id: "T3", status: "in_progress", owner: "Reviewer" }),
     expect.objectContaining({ id: "T4", status: "pending" }),
   ]))
+  // Nudge the scheduler after the claim and observe a separate window for stray deliveries.
+  idle()
+  await Bun.sleep(100)
+  expect(host.deliveries).toHaveLength(1)
+  expect(statusOnDisk(h.workspace, teamId, "T4")).toBe("pending")
 })
 
 /** Wait for observable delivery and its board write, with a deadline on regression. */
