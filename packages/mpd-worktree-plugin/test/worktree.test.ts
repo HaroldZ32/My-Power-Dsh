@@ -403,17 +403,48 @@ describe("PR124 worktree review", () => {
     expect(refusal(() => adoptWorktree(fixture.sandbox.deps, args)).code).toBe("adoption-mismatch")
   })
 
-  test("4763984480 restores an empty stage's registration without finalizing newly protected retirement", async () => {
-    /** Git has moved the checkout, whose empty private directory disappears before final removal. */
+  test("4763984480 restores a formerly present protected checkout after rmdir and preserves a genuinely missing checkout", async () => {
+    for (const originallyPresent of [true, false]) {
+      /** Both cases have the same on-disk registration after stopping before Git's final removal. */
+      const fixture = retirementFixture()
+      /** A sibling registration should survive either recovery path. */
+      const other = createWorktree(fixture.sandbox.deps, { name: "other" })
+      /** Interrupt after removing the private directory and before Git unregistered it. */
+      const staged = stageFixture(fixture, "move")
+      rmSync(staged, { recursive: true })
+      if (!originallyPresent) tamperIndex(fixture.sandbox, (row) => {
+        row.retirementStage = { token: dirname(staged).split(".mpd-retire-").at(-1), admin: directoryIdentity(fixture.admin) }
+      })
+      await reconcileFixture(fixture, true)
+      expect(existsSync(fixture.admin)).toBe(true)
+      expect(readFileSync(join(fixture.admin, "gitdir"), "utf8")).toBe(`${join(fixture.path, ".git")}\n`)
+      expect(existsSync(fixture.path)).toBe(originallyPresent)
+      if (originallyPresent) {
+        expect(readFileSync(join(fixture.path, "a.txt"), "utf8")).toBe("one\n")
+        expect(git(fixture.path, ["branch", "--show-current"])).toBe(fixture.branch)
+      }
+      expect(readFileSync(join(other.path, "a.txt"), "utf8")).toBe("one\n")
+      expect(git(other.path, ["branch", "--show-current"])).toBe(other.branch)
+      expect(readIndex(fixture.file).worktrees[0]).toMatchObject({ status: "active", retirementReason: "branch is protected" })
+      expect(readIndex(fixture.file).worktrees[0]?.retiringGitDir).toBeUndefined()
+      expect(readIndex(fixture.file).worktrees[0]?.retired).toBeUndefined()
+    }
+  })
+
+  test("4763984480 retains the empty private stage when the original Git index no longer matches", async () => {
+    /** An authentic admin is insufficient if its original index changed after removal. */
     const fixture = retirementFixture()
-    /** Interrupt after tracked removal and before Git unregistered the worktree. */
+    /** Retain the exact alternate directory and backlink for later operator inspection. */
     const staged = stageFixture(fixture, "move")
     rmSync(staged, { recursive: true })
+    /** Git updates its own index bytes without changing the checkout branch or registration. */
+    git(fixture.sandbox.root, ["--git-dir", fixture.admin, "read-tree", "--empty"])
     await reconcileFixture(fixture, true)
-    expect(existsSync(fixture.admin)).toBe(true)
-    expect(readFileSync(join(fixture.admin, "gitdir"), "utf8")).toBe(`${join(fixture.path, ".git")}\n`)
-    expect(readIndex(fixture.file).worktrees[0]?.retiringGitDir).toBeUndefined()
-    expect(readIndex(fixture.file).worktrees[0]?.retired).toBeUndefined()
+    expect(existsSync(fixture.path)).toBe(false)
+    expect(existsSync(staged)).toBe(false)
+    expect(readFileSync(join(fixture.admin, "gitdir"), "utf8")).toBe(`${join(staged, ".git")}\n`)
+    expect(readIndex(fixture.file).worktrees[0]?.retiringGitDir).toBe(fixture.admin)
+    expect(readIndex(fixture.file).worktrees[0]?.retirementReason).toContain("original Git index or private reservation cannot be verified")
   })
 })
 

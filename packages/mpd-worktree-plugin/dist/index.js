@@ -3057,7 +3057,7 @@ function isAllocation(value) {
   return value !== null && typeof value === "object" && "admin" in value && typeof value.admin === "string" && "token" in value && isToken(value.token);
 }
 function isStage(value) {
-  return value !== null && typeof value === "object" && "token" in value && isToken(value.token) && "admin" in value && typeof value.admin === "string" && (!("checkout" in value) || typeof value.checkout === "string") && (!("cache" in value) || typeof value.cache === "string") && (!("indexHash" in value) || typeof value.indexHash === "string");
+  return value !== null && typeof value === "object" && "token" in value && isToken(value.token) && "admin" in value && typeof value.admin === "string" && (!("checkout" in value) || typeof value.checkout === "string") && (!("recoveryCheckout" in value) || typeof value.recoveryCheckout === "string" && ("checkout" in value) && ("indexHash" in value)) && (!("cache" in value) || typeof value.cache === "string") && (!("indexHash" in value) || typeof value.indexHash === "string");
 }
 function emptyIndex() {
   return { version: 1, worktrees: [] };
@@ -3303,7 +3303,23 @@ function restoreStage(git, entry, admin, staged, run) {
     return false;
   return git(entry.repo, ["worktree", "move", "--", staged, entry.path]).code === 0;
 }
-function recoverStage(git, entry, common, run) {
+function rebuildStage(git, entry, intent, admin, staged, persist) {
+  if (intent.recoveryCheckout !== undefined || intent.indexHash === undefined || indexHash(admin) !== intent.indexHash || privateReservation(dirname6(staged)) === undefined || lstatSync4(join5(admin, "index.lock"), { throwIfNoEntry: false }) !== undefined)
+    return false;
+  const head = git(entry.repo, ["--git-dir", admin, "symbolic-ref", "--quiet", "HEAD"]);
+  if (head.code !== 0 || head.stdout.trimEnd() !== branchRef(entry.branch))
+    return false;
+  if (lstatSync4(entry.path, { throwIfNoEntry: false }) !== undefined)
+    return false;
+  mkdirSync3(staged);
+  const recovered = directoryIdentity(staged);
+  if (recovered === undefined)
+    return false;
+  intent.recoveryCheckout = recovered;
+  persist();
+  return true;
+}
+function recoverStage(git, entry, common, persist, run) {
   const admin = entry.retiringGitDir;
   if (admin === undefined)
     return;
@@ -3312,8 +3328,12 @@ function recoverStage(git, entry, common, run) {
   const staged = join5(dir, "checkout");
   if (dirname6(admin) !== join5(common, "worktrees") || canonicalPath(admin) !== admin || canonicalPath(dir) !== dir)
     return "retirement recovery has mismatched Git metadata";
-  if (lstatSync4(dir, { throwIfNoEntry: false }) === undefined)
+  if (lstatSync4(dir, { throwIfNoEntry: false }) === undefined) {
+    if (intent?.checkout !== undefined && lstatSync4(entry.path, { throwIfNoEntry: false }) === undefined && lstatSync4(admin, { throwIfNoEntry: false }) !== undefined) {
+      return `restore the retained checkout at ${staged}: private reservation is missing`;
+    }
     return;
+  }
   if (directoryIdentity(dir) === undefined)
     return "retirement reservation is not a directory";
   const publicExists = lstatSync4(entry.path, { throwIfNoEntry: false }) !== undefined;
@@ -3331,12 +3351,17 @@ function recoverStage(git, entry, common, run) {
   const checkout = stagedExists ? staged : publicExists ? entry.path : undefined;
   if (!isLinkedAdmin(common, admin) || (intent === undefined ? !ownsAdmin(entry, common, admin) : directoryIdentity(admin) !== intent.admin || entry.allocation != null && !ownsAdmin(entry, common, admin)))
     return "retirement recovery has mismatched Git metadata";
-  const checkoutMatches = checkout !== undefined && canonicalPath(checkout) === checkout && directoryIdentity(checkout) !== undefined && (intent === undefined || directoryIdentity(checkout) === intent.checkout);
+  const checkoutMatches = checkout !== undefined && canonicalPath(checkout) === checkout && directoryIdentity(checkout) !== undefined && (intent === undefined || directoryIdentity(checkout) === (intent.recoveryCheckout ?? intent.checkout));
   const publicMarker = join5(entry.path, ".git");
   const stagedMarker = join5(staged, ".git");
   const link = backlink(admin);
   if (link !== publicMarker && link !== stagedMarker && !(intent !== undefined && checkoutMatches && tornBacklink(admin, publicMarker, stagedMarker)))
     return "retirement recovery has mismatched Git backlink";
+  if (!publicExists && !stagedExists && intent?.checkout !== undefined) {
+    if (!rebuildStage(git, entry, intent, admin, staged, persist))
+      return `restore the retained checkout at ${staged}: original Git index or private reservation cannot be verified`;
+    return recoverStage(git, entry, common, persist, run);
+  }
   if (publicExists && !stagedExists && intent !== undefined && intent.checkout === undefined) {
     if (link === stagedMarker) {
       if (canonicalPath(entry.path) !== entry.path || lstatSync4(publicMarker, { throwIfNoEntry: false }) !== undefined && !matchesMarker(entry.path, admin))
@@ -3378,12 +3403,12 @@ function emptyCheckout(git, entry, admin, staged, intent, persist, run) {
     if (!clearRetirementCache(cache, inventory.files, intent.token))
       return "CodeGraph changed during inspection";
   }
+  intent.indexHash = indexHash(admin);
+  if (intent.indexHash === undefined)
+    return "Git index changed during retirement";
+  persist();
   if (tracks.stdout !== "") {
     const alternate = join5(dirname6(staged), "tracked.index");
-    intent.indexHash = indexHash(admin);
-    if (intent.indexHash === undefined)
-      return "Git index changed during retirement";
-    persist();
     copyFileSync(join5(admin, "index"), alternate, constants.COPYFILE_EXCL);
     const lock = `${alternate}.lock`;
     if (lstatSync4(lock, { throwIfNoEntry: false }) !== undefined)
@@ -3442,7 +3467,7 @@ function stageRetirement(git, entry, admin, persist, missing = false) {
       return "checkout reappeared during retirement";
     return git(entry.repo, ["worktree", "remove", "--", staged]).code === 0 ? undefined : "Git refused to remove the empty staged registration";
   } finally {
-    const recovery = recoverStage(git, entry, common, run);
+    const recovery = recoverStage(git, entry, common, persist, run);
     if (recovery !== undefined)
       throw new Error(recovery);
     delete entry.retiringGitDir;
@@ -3505,7 +3530,7 @@ function retireCheckout(entry, config, persist) {
   if (common === undefined)
     return "Git common directory is unavailable";
   if (entry.retiringGitDir !== undefined) {
-    const recovery = recoverStage(runRetirementGit, entry, common);
+    const recovery = recoverStage(runRetirementGit, entry, common, persist);
     if (recovery !== undefined)
       return recovery;
     delete entry.retiringGitDir;

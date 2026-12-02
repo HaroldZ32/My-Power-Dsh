@@ -102,7 +102,7 @@ function retireCheckout(entry: TeamTree, config: ResolvedConfig, persist: () => 
   if (common === undefined) return "Git common directory is unavailable"
   if (entry.retiringGitDir !== undefined) {
     /** A worktree can be protected after an interruption, so rollback precedes today's policy. */
-    const recovery = recoverStage(runRetirementGit, entry, common)
+    const recovery = recoverStage(runRetirementGit, entry, common, persist)
     if (recovery !== undefined) return recovery
     delete entry.retiringGitDir
     delete entry.retirementStage

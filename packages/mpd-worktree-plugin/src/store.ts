@@ -28,6 +28,8 @@ export interface RetirementStage {
   readonly admin: string
   /** Identity of the original checkout directory, absent for a missing checkout. */
   readonly checkout?: string
+  /** New private directory created for rollback after the original staged directory was removed. */
+  recoveryCheckout?: string
   /** Identity of the inspected cache directory before acquiring its producer lock. */
   cache?: string
   /** Hash of the untouched Git index, recorded before removing tracked files. */
@@ -50,6 +52,7 @@ function isStage(value: unknown): value is RetirementStage {
   return value !== null && typeof value === "object" && "token" in value && isToken(value.token)
     && "admin" in value && typeof value.admin === "string"
     && (!("checkout" in value) || typeof value.checkout === "string")
+    && (!("recoveryCheckout" in value) || (typeof value.recoveryCheckout === "string" && "checkout" in value && "indexHash" in value))
     && (!("cache" in value) || typeof value.cache === "string")
     && (!("indexHash" in value) || typeof value.indexHash === "string")
 }

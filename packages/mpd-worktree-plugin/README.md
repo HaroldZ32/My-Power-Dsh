@@ -147,9 +147,12 @@ that checkout as it exists today. It preserves the checkout, branch and local wo
 still applies the ordinary safety checks. If the checkout is missing or you cannot confirm its
 ownership, inspect the Git registration first. Adoption requires the original checkout to be present.
 
-MPD journals the private staging path before moving anything. A later pass can restore the same
-checkout or finish an empty stage. The CodeGraph cleanup accepts the recognized database and producer
-files, including a clean tracked producer `.gitignore`. It can release its own interrupted lock by
+MPD journals the private staging path before moving anything. A later pass rolls back an authenticated
+stage before applying current policy to a new retirement attempt. If cleanup removed the staging
+directory of a formerly present checkout and Git still owns its registration, MPD can restore its
+tracked files from the unchanged original Git index. If verification fails, MPD preserves the journal
+for inspection. CodeGraph cleanup accepts the recognized database and producer files, including a
+clean tracked producer `.gitignore`. It can release its own interrupted lock by
 matching the journal token and cache directory identity. An initializer's lock and ambiguous older
 stages remain for inspection. Manual `mpd_worktree_remove` remains available for retained checkouts.
 

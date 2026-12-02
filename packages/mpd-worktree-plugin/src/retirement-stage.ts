@@ -154,8 +154,25 @@ function restoreStage(git: RetirementGit, entry: WorktreeEntry, admin: string, s
   return git(entry.repo, ["worktree", "move", "--", staged, entry.path]).code === 0
 }
 
+/** Rebuild an already removed private checkout from the still-owned, unchanged Git index. */
+function rebuildStage(git: RetirementGit, entry: WorktreeEntry, intent: RetirementStage, admin: string, staged: string, persist: () => void): boolean {
+  if (intent.recoveryCheckout !== undefined || intent.indexHash === undefined || indexHash(admin) !== intent.indexHash || privateReservation(dirname(staged)) === undefined
+    || lstatSync(join(admin, "index.lock"), { throwIfNoEntry: false }) !== undefined) return false
+  /** The saved index must still belong to the expected worktree branch. */
+  const head = git(entry.repo, ["--git-dir", admin, "symbolic-ref", "--quiet", "HEAD"])
+  if (head.code !== 0 || head.stdout.trimEnd() !== branchRef(entry.branch)) return false
+  if (lstatSync(entry.path, { throwIfNoEntry: false }) !== undefined) return false
+  mkdirSync(staged)
+  /** Journal this new inode before writing tracked files, while keeping the original identity. */
+  const recovered = directoryIdentity(staged)
+  if (recovered === undefined) return false
+  intent.recoveryCheckout = recovered
+  persist()
+  return true
+}
+
 /** Reconcile an interrupted stage while holding the process-owned index mutex. */
-export function recoverStage(git: RetirementGit, entry: WorktreeEntry, common: string, run?: StageRun): string | undefined {
+export function recoverStage(git: RetirementGit, entry: WorktreeEntry, common: string, persist: () => void, run?: StageRun): string | undefined {
   /** The original index route remains unchanged while Git points to the private stage. */
   const admin = entry.retiringGitDir
   if (admin === undefined) return undefined
@@ -166,7 +183,13 @@ export function recoverStage(git: RetirementGit, entry: WorktreeEntry, common: s
   /** Both sides of the Git move can be recognized from this one private path. */
   const staged = join(dir, "checkout")
   if (dirname(admin) !== join(common, "worktrees") || canonicalPath(admin) !== admin || canonicalPath(dir) !== dir) return "retirement recovery has mismatched Git metadata"
-  if (lstatSync(dir, { throwIfNoEntry: false }) === undefined) return undefined
+  if (lstatSync(dir, { throwIfNoEntry: false }) === undefined) {
+    if (intent?.checkout !== undefined && lstatSync(entry.path, { throwIfNoEntry: false }) === undefined
+      && lstatSync(admin, { throwIfNoEntry: false }) !== undefined) {
+      return `restore the retained checkout at ${staged}: private reservation is missing`
+    }
+    return undefined
+  }
   if (directoryIdentity(dir) === undefined) return "retirement reservation is not a directory"
   /** Even a dangling symlink counts as a conflict at either endpoint. */
   const publicExists = lstatSync(entry.path, { throwIfNoEntry: false }) !== undefined
@@ -188,7 +211,7 @@ export function recoverStage(git: RetirementGit, entry: WorktreeEntry, common: s
     : directoryIdentity(admin) !== intent.admin || (entry.allocation != null && !ownsAdmin(entry, common, admin)))) return "retirement recovery has mismatched Git metadata"
   /** Check both physical endpoints before allowing either pointer to be repaired. */
   const checkoutMatches = checkout !== undefined && canonicalPath(checkout) === checkout && directoryIdentity(checkout) !== undefined
-    && (intent === undefined || directoryIdentity(checkout) === intent.checkout)
+    && (intent === undefined || directoryIdentity(checkout) === (intent.recoveryCheckout ?? intent.checkout))
   /** The two literal backlinks expected for this journal. */
   const publicMarker = join(entry.path, ".git")
   /** A known staged identity can distinguish a torn pointer from a foreign registration. */
@@ -197,6 +220,10 @@ export function recoverStage(git: RetirementGit, entry: WorktreeEntry, common: s
   const link = backlink(admin)
   if (link !== publicMarker && link !== stagedMarker && !(intent !== undefined && checkoutMatches
     && tornBacklink(admin, publicMarker, stagedMarker))) return "retirement recovery has mismatched Git backlink"
+  if (!publicExists && !stagedExists && intent?.checkout !== undefined) {
+    if (!rebuildStage(git, entry, intent, admin, staged, persist)) return `restore the retained checkout at ${staged}: original Git index or private reservation cannot be verified`
+    return recoverStage(git, entry, common, persist, run)
+  }
   if (publicExists && !stagedExists && intent !== undefined && intent.checkout === undefined) {
     // Roll back the registration for an initially absent checkout, preserving anything that reappeared.
     if (link === stagedMarker) {
@@ -240,12 +267,13 @@ function emptyCheckout(git: RetirementGit, entry: WorktreeEntry, admin: string, 
     persist()
     if (!clearRetirementCache(cache, inventory.files, intent.token)) return "CodeGraph changed during inspection"
   }
+  // Record the original index before removing the staged directory, including an empty checkout.
+  intent.indexHash = indexHash(admin)
+  if (intent.indexHash === undefined) return "Git index changed during retirement"
+  persist()
   if (tracks.stdout !== "") {
     /** The alternate index leaves the original bytes available for rollback. */
     const alternate = join(dirname(staged), "tracked.index")
-    intent.indexHash = indexHash(admin)
-    if (intent.indexHash === undefined) return "Git index changed during retirement"
-    persist()
     copyFileSync(join(admin, "index"), alternate, constants.COPYFILE_EXCL)
     /** Existing locks cannot be attributed to the child about to run. */
     const lock = `${alternate}.lock`
@@ -303,7 +331,7 @@ export function stageRetirement(git: RetirementGit, entry: WorktreeEntry, admin:
     return git(entry.repo, ["worktree", "remove", "--", staged]).code === 0 ? undefined : "Git refused to remove the empty staged registration"
   } finally {
     /** Never clear the intent if rollback or Git removal remains unresolved. */
-    const recovery = recoverStage(git, entry, common, run)
+    const recovery = recoverStage(git, entry, common, persist, run)
     if (recovery !== undefined) throw new Error(recovery)
     delete entry.retiringGitDir
     delete entry.retirementStage
