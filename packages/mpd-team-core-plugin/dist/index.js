@@ -1,6 +1,6 @@
 // packages/mpd-team-core-plugin/src/index.ts
-import { existsSync as existsSync8, readdirSync as readdirSync8 } from "node:fs";
-import { join as join18 } from "node:path";
+import { existsSync as existsSync8, readdirSync as readdirSync8, realpathSync as realpathSync5 } from "node:fs";
+import { isAbsolute as isAbsolute7, join as join18 } from "node:path";
 
 // packages/mpd-dsh-adapter-plugin/src/index.ts
 import { randomUUID } from "node:crypto";
@@ -1383,6 +1383,7 @@ function createDshAdapter(ctx, config = {}) {
     return;
   }
   const nativeMembers = new Map;
+  const worktreeActivations = new Map;
   const officialMembers = new Map;
   const neverAborted = () => new AbortController().signal;
   const sessionIdOfAgent = (agent) => {
@@ -1445,6 +1446,14 @@ function createDshAdapter(ctx, config = {}) {
           throw new Error(`mpd-dsh-adapter: the native backend raised "${request.name}" but reported no child id — the activation was RELEASED, so no slot is held`);
         }
         nativeMembers.set(handle, { teamId: request.teamId, memberId: request.memberId, name: request.name, description: request.description });
+        if (request.cwd !== undefined && provider === "spawn" && typeof started.dispose === "function" && typeof started.result?.then === "function") {
+          worktreeActivations.set(handle, started);
+          const forget = () => {
+            if (worktreeActivations.get(handle) === started)
+              worktreeActivations.delete(handle);
+          };
+          Promise.resolve(started.result).then(forget, forget);
+        }
         return { handle, executor: "native" };
       },
       async send(caller, handle, content, signal) {
@@ -1464,6 +1473,15 @@ function createDshAdapter(ctx, config = {}) {
           throw new Error("mpd-dsh-adapter: the harness subagents service exposes no interrupt() — cannot interrupt a team member");
         }
         subagents.interrupt.call(subagents, handle, { kind: "ancestor", agent: caller });
+      },
+      async releaseWorktreeActivation(teamId, memberId, handle) {
+        const owner = nativeMembers.get(handle);
+        if (owner?.teamId !== teamId || owner.memberId !== memberId)
+          return;
+        const agent = liveAgentExact(handle);
+        if (agent?.status !== "idle" || !Array.isArray(agent.inbox?.nextTurn) || agent.inbox.nextTurn.length > 0 || !Array.isArray(agent.inbox.nextStep) || agent.inbox.nextStep.length > 0)
+          return;
+        await worktreeActivations.get(handle)?.dispose();
       },
       membership(agent) {
         const id = sessionIdOfAgent(agent);
@@ -1717,6 +1735,36 @@ function createDshAdapter(ctx, config = {}) {
     workspaceRootForSession,
     rowLog,
     liveAgents,
+    agentWorkingDirectory: (agent) => {
+      const directory = service("workingDirectory");
+      if (typeof directory?.get !== "function" || agent.session === undefined)
+        return;
+      const cwd = directory.get(agent.session);
+      return typeof cwd === "string" ? cwd : undefined;
+    },
+    holdColdTeamSession: async (sessionId) => {
+      const persistence = service("sessionPersistence");
+      if (typeof persistence?.open !== "function" || typeof persistence.stat !== "function")
+        return;
+      try {
+        const options = { signal: AbortSignal.timeout(1000) };
+        const stored = await persistence.stat(sessionId, options);
+        if (stored?.formatStatus !== "current" || stored.header?.id !== sessionId || stored.location?.kind !== "jsonl")
+          return;
+        const handle = await persistence.open(sessionId, "write", options);
+        if (typeof handle?.close !== "function")
+          return;
+        if (handle.id !== sessionId || handle.header?.id !== sessionId || handle.access !== "write") {
+          await handle.close();
+          return;
+        }
+        return async () => {
+          await handle.close?.();
+        };
+      } catch {
+        return;
+      }
+    },
     liveAgent,
     liveAgentExact,
     contextPressure,
@@ -6914,6 +6962,7 @@ function installIdleGuard(dsh) {
       };
     },
     beginDispatch,
+    dispatchInFlight: (sessionId) => dispatching.has(sessionId),
     disposers
   };
 }
@@ -6969,6 +7018,131 @@ function memberWorktreeLookup(service, log) {
       return;
     }
   };
+}
+
+// packages/mpd-team-core-plugin/src/worktree-retirement.ts
+import { isAbsolute as isAbsolute4, relative as relative4, sep as sep5 } from "node:path";
+var releasing = new Map;
+var waking = new Map;
+function beginWorktreeWake(handle) {
+  waking.set(handle, (waking.get(handle) ?? 0) + 1);
+  return () => {
+    const remaining = (waking.get(handle) ?? 0) - 1;
+    if (remaining <= 0)
+      waking.delete(handle);
+    else
+      waking.set(handle, remaining);
+  };
+}
+function contains(parent, child) {
+  const path = relative4(parent, child);
+  return path !== ".." && !path.startsWith(`..${sep5}`) && !isAbsolute4(path);
+}
+function couldOwnTask(record, owner, member) {
+  if (owner === undefined || owner === "")
+    return false;
+  const key = dispatchNameKey(owner);
+  return [member.id, member.projectMemberId, member.name, member.executorRef].some((alias) => alias !== undefined && (alias === owner || key !== "" && dispatchNameKey(alias) === key)) || taskOwnerMatches(record, owner, [member.id]);
+}
+function completedMember(record, member) {
+  return (member.status === "inactive" || member.status === "running") && !!member.executorRef && member.mode !== "checkpoint" && member.fenced !== true && member.handoff === undefined && !record.tasks.some((task) => (task.status === "pending" || task.status === "claimed" || task.status === "in_progress") && couldOwnTask(record, task.owner, member));
+}
+function mayHaveCellworkPredecessor(record) {
+  return record.parentTeamId !== undefined || /^cell cell-\d{8}T\d{9}Z(?:-[a-z0-9]{1,6})?(?: execution)?$/.test(record.name);
+}
+async function reconcileTeamWorktrees(deps, caller, teamId, failed, periodic = true) {
+  try {
+    const service = deps.service(WORKTREE_SERVICE);
+    if (typeof service?.retireTeamWorktrees !== "function")
+      return;
+    const roots = new Set([caller.workspace, caller.checkoutRoot ?? caller.workspace]);
+    const archives = new Map;
+    let project;
+    for (const workspace of roots) {
+      await service.retireTeamWorktrees({ workspace, ...teamId === undefined ? { periodic } : { teamId }, decision: async (ref, path) => {
+        project ??= locateProject(caller.workspace);
+        if (project.copy !== undefined || project.record !== undefined && (contains(path, project.record.projectRoot) || project.record.copies.some((copy) => contains(path, copy.checkoutRoot) || contains(copy.checkoutRoot, path))))
+          return "project-owned checkout";
+        if (!archives.has(ref.teamId))
+          archives.set(ref.teamId, readTeam(project.record?.projectRoot ?? caller.workspace, ref.teamId));
+        const record = archives.get(ref.teamId);
+        if (record === undefined || record.teamId !== ref.teamId)
+          return "owning team record is unavailable";
+        if (record.phase !== "ended" || typeof record.endedAt !== "string" || !Number.isFinite(Date.parse(record.endedAt)))
+          return "skip";
+        if (!Array.isArray(record.members) || !Array.isArray(record.tasks))
+          return "ended team record is incomplete";
+        const seats = record.members.filter((member) => member.name === ref.member);
+        const seat = seats.length === 1 ? seats[0] : undefined;
+        if (seat === undefined || !completedMember(record, seat))
+          return "member ownership or completion is unconfirmed";
+        if (mayHaveCellworkPredecessor(record))
+          return "Cellwork predecessor write ownership cannot be verified";
+        const handle = seat.executorRef;
+        if (typeof handle !== "string" || handle === "" || failed?.has(handle) === true || releasing.has(handle) || waking.has(handle) || deps.worktreeDispatchInFlight?.(handle) === true)
+          return "executor shutdown is pending or unconfirmed";
+        const residents = deps.worktreeResidents?.(caller);
+        if (residents === undefined)
+          return "live agent registry is unavailable";
+        if (residents.some((agent) => agent.id === handle || contains(path, agent.cwd)))
+          return "a live agent still holds the checkout";
+        const release2 = await deps.holdColdWorktreeSession?.(handle);
+        if (release2 === undefined)
+          return "session write ownership is held or cannot be verified";
+        let transferred = false;
+        try {
+          const current = deps.worktreeResidents?.(caller);
+          if (current === undefined || current.some((agent) => agent.id === handle || contains(path, agent.cwd))) {
+            return "live checkout state changed during the ownership check";
+          }
+          transferred = true;
+          return release2;
+        } finally {
+          if (!transferred)
+            await release2();
+        }
+      } });
+    }
+  } catch (error) {
+    deps.log(`[mpd-team-core] team checkout retirement deferred: ${error instanceof Error ? error.name : "workspace unavailable"}`);
+  }
+}
+async function finishTeamWorktrees(deps, caller, record) {
+  const pending = [];
+  const failed = new Set;
+  try {
+    const worktrees = deps.service(WORKTREE_SERVICE);
+    if (typeof worktrees?.retireTeamWorktrees !== "function")
+      return;
+    const executor = caller.agent === undefined ? undefined : deps.executor();
+    for (const seat of record.members) {
+      const handle = seat.executorRef;
+      if (!handle || !completedMember(record, seat) || waking.has(handle) || deps.worktreeDispatchInFlight?.(handle) === true || typeof executor?.releaseWorktreeActivation !== "function")
+        continue;
+      let release2 = releasing.get(handle);
+      if (release2 === undefined) {
+        release2 = executor.releaseWorktreeActivation(record.teamId, seat.id, handle);
+        releasing.set(handle, release2);
+        release2.then(() => releasing.delete(handle), () => releasing.delete(handle));
+      }
+      pending.push(release2.catch(() => {
+        failed.add(handle);
+      }));
+    }
+    if (pending.length > 0) {
+      let timer;
+      try {
+        await Promise.race([Promise.all(pending), new Promise((done) => {
+          timer = setTimeout(done, 1000);
+        })]);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  } catch (error) {
+    deps.log(`[mpd-team-core] team checkout shutdown deferred: ${error instanceof Error ? error.name : "executor unavailable"}`);
+  }
+  await reconcileTeamWorktrees(deps, caller, record.teamId, failed);
 }
 
 // packages/mpd-team-core-plugin/src/dispatch-ledger.ts
@@ -7500,6 +7674,7 @@ async function approveTeamBody(deps, caller, input) {
     let stoppedAt;
     const backend = deps.executor();
     const worktreeOf = backend.kind === "native" ? memberWorktreeLookup(deps.service, deps.log) : undefined;
+    await reconcileTeamWorktrees(deps, { ...caller, workspace }, undefined, undefined, false);
     if (worktreeOf === undefined)
       deps.log("[mpd-team-core] the " + backend.kind + " executor cannot set cwd — team members spawn in the shared checkout (no per-member worktree)");
     for (const [index, staged2] of buildPlan.members.entries()) {
@@ -7727,7 +7902,14 @@ async function runDispatchBody(deps, caller, input, dependency) {
         now: deps.now(),
         readonlyKeys,
         send: async (handle, content) => {
-          await deps.executor().send(caller.agent, handle, content, caller.signal);
+          if (readTeam(workspace, record.teamId)?.endedAt !== undefined)
+            throw new Error("team ended before reassignment delivery");
+          const closeWindow = beginWorktreeWake(handle);
+          try {
+            await deps.executor().send(caller.agent, handle, content, caller.signal);
+          } finally {
+            closeWindow();
+          }
         }
       });
       reassigned.push(...outcomes);
@@ -7775,10 +7957,16 @@ async function runDispatchBody(deps, caller, input, dependency) {
     let ledger = pruned.ledger;
     const sent = [];
     const skipped = [...plan.skipped];
-    for (const pair of plan.pairs) {
+    for (const [index, pair] of plan.pairs.entries()) {
+      const current = readTeam(workspace, opened.teamId);
+      if (current?.endedAt !== undefined || current?.phase === "ended") {
+        for (const unsent of plan.pairs.slice(index)) {
+          skipped.push({ taskId: unsent.taskId, subject: unsent.subject, reason: "team ended before dispatch delivery" });
+        }
+        break;
+      }
       if (dependency !== undefined) {
-        const current = readTeam(workspace, opened.teamId);
-        if (current === undefined || current.endedAt !== undefined || current.phase === "ended" || current.leadSessionId !== sessionId || readHold(workspace) !== undefined || deps.readWatchdogHold(workspace, sessionId, lineage).state === "held")
+        if (current === undefined || current.leadSessionId !== sessionId || readHold(workspace) !== undefined || deps.readWatchdogHold(workspace, sessionId, lineage).state === "held")
           break;
         const member = idleMembers(current).find((candidate) => candidate.name === pair.memberName && candidate.executorRef === pair.memberId);
         const task = readyTasks(current).find((candidate) => candidate.id === pair.taskId);
@@ -7804,18 +7992,18 @@ async function runDispatchBody(deps, caller, input, dependency) {
             const onDisk = readTeam(workspace, opened.teamId);
             if (onDisk === undefined)
               return { applied: false, reason: "the team record disappeared while the pass was in flight" };
-            const current = onDisk.tasks.find((candidate) => candidate.id === pair.taskId);
-            if (current !== undefined && !resplitTicketAccepted(workspace, onDisk.teamId, current))
+            const current2 = onDisk.tasks.find((candidate) => candidate.id === pair.taskId);
+            if (current2 !== undefined && !resplitTicketAccepted(workspace, onDisk.teamId, current2))
               return { applied: false, reason: "the matching Cellwork requirements revision is no longer dispatchable" };
             const expected = record.tasks.find((candidate) => candidate.id === pair.taskId)?.revision;
             if (expected === undefined)
               return { applied: false, reason: `task ${pair.taskId} is no longer on the pass's board` };
             const decision = casClaimTask(onDisk, pair.taskId, pair.memberName, expected, deps.now());
             if (!decision.applied) {
-              if (current !== undefined && (current.owner === pair.memberId || current.owner === pair.memberName)) {
-                if (current.status === "claimed" || current.status === "in_progress")
+              if (current2 !== undefined && (current2.owner === pair.memberId || current2.owner === pair.memberName)) {
+                if (current2.status === "claimed" || current2.status === "in_progress")
                   return { applied: true, record: onDisk, assigned: true };
-                if (current.status === "completed" || current.status === "failed")
+                if (current2.status === "completed" || current2.status === "failed")
                   return { applied: true, record: onDisk, assigned: false };
               }
               return decision;
@@ -8042,6 +8230,7 @@ async function endTeam(deps, caller, input) {
         deps.log(`team ${outcome.record.teamId} ended but its journal row was not written: ${refusalOf(error)}`);
       }
     }
+    await finishTeamWorktrees(deps, caller, outcome.record);
     return {
       ok: true,
       teamId: outcome.record.teamId,
@@ -8645,16 +8834,16 @@ function readContextNotes(service, exec, tasks, privateAllowed) {
 // packages/mpd-team-core-plugin/src/project-context-sources.ts
 import { createHash } from "node:crypto";
 import { closeSync as closeSync2, constants, fstatSync, lstatSync as lstatSync2, openSync as openSync2, readSync, realpathSync as realpathSync4 } from "node:fs";
-import { isAbsolute as isAbsolute4, relative as relative4, resolve as resolve5, sep as sep5 } from "node:path";
+import { isAbsolute as isAbsolute5, relative as relative5, resolve as resolve5, sep as sep6 } from "node:path";
 function pathWithin(root, path) {
-  if (path.length > 110 || isAbsolute4(path) || /[\u0000-\u001f*?{}[\]]/u.test(path))
+  if (path.length > 110 || isAbsolute5(path) || /[\u0000-\u001f*?{}[\]]/u.test(path))
     return;
   const segments = path.split(/[\\/]/u);
   if (segments.some((segment) => segment === "" || segment.startsWith(".") || segment.includes(":")))
     return;
   const target = resolve5(root, path);
-  const local = relative4(root, target);
-  return local !== "" && local !== ".." && !local.startsWith(".." + sep5) && !isAbsolute4(local) && realpathSync4(target) === target ? target : undefined;
+  const local = relative5(root, target);
+  return local !== "" && local !== ".." && !local.startsWith(".." + sep6) && !isAbsolute5(local) && realpathSync4(target) === target ? target : undefined;
 }
 function readSource(root, path, limit, full) {
   try {
@@ -9773,7 +9962,7 @@ function groupRecords(frames, level) {
 }
 // packages/mpd-graph-core/src/resolve.ts
 import { readFileSync as readFileSync12, readdirSync as readdirSync5, statSync as statSync4 } from "node:fs";
-import { isAbsolute as isAbsolute5, join as join15, resolve as resolve6 } from "node:path";
+import { isAbsolute as isAbsolute6, join as join15, resolve as resolve6 } from "node:path";
 var LEDGER_PATH = join15(".mpd", "boulder.json");
 var PLANS_DIR = join15(".mpd", "plans");
 var EMPTY_PLAN = { tasks: [], lanes: [], problems: [] };
@@ -9783,7 +9972,7 @@ function isRecord4(value2) {
 function planPathFrom(root, value2) {
   if (typeof value2 !== "string" || value2.trim() === "")
     return;
-  return isAbsolute5(value2) ? resolve6(value2) : resolve6(root, value2);
+  return isAbsolute6(value2) ? resolve6(value2) : resolve6(root, value2);
 }
 function readBoulderState(root) {
   try {
@@ -11723,6 +11912,32 @@ function apply(ctx) {
         rowLogLine("mpd-team-core", "the failed-spawn worktree " + ref.teamId + "/" + ref.member + " could not be released: " + String(error?.message ?? error));
       }
     },
+    worktreeResidents: (caller) => {
+      const agents = dsh.liveAgents();
+      if (!agents.some((agent) => agent === caller.agent))
+        return;
+      const residents = [];
+      for (const agent of agents) {
+        const session = agent.session;
+        if (typeof agent.id !== "string" || typeof session?.id !== "string")
+          return;
+        const headerCwd = session.header?.cwd;
+        if (headerCwd !== undefined && (typeof headerCwd !== "string" || !isAbsolute7(headerCwd)))
+          return;
+        const effective = dsh.agentWorkingDirectory?.(agent);
+        if (effective === undefined || !isAbsolute7(effective))
+          return;
+        const cwd = existsSync8(effective) ? realpathSync5(effective) : effective;
+        residents.push({ id: session.id, cwd });
+        if (agent.id !== session.id)
+          residents.push({ id: agent.id, cwd });
+        if (headerCwd !== undefined && headerCwd !== effective)
+          residents.push({ id: session.id, cwd: existsSync8(headerCwd) ? realpathSync5(headerCwd) : headerCwd });
+      }
+      return residents;
+    },
+    holdColdWorktreeSession: (sessionId) => dsh.holdColdTeamSession?.(sessionId) ?? Promise.resolve(undefined),
+    worktreeDispatchInFlight: (memberId) => idleGuard.dispatchInFlight(memberId),
     beginDispatch: (memberId) => idleGuard.beginDispatch(memberId),
     assertPlanGraph,
     assertScopesOrdered
@@ -12715,6 +12930,11 @@ WARNING: ${value2.warning}` : "";
             rowLogLine("mpd-team-core", `[mpd-team-core] the mailbox recorded ${message.id}; ${member.name} has no executor handle`);
             continue;
           }
+          if (mailTeam !== undefined && readTeam(workspace, mailTeam.teamId)?.endedAt !== undefined) {
+            recordWake(workspace, message.id, { sent: false, reason: "the owning team ended before wake delivery" }, now());
+            continue;
+          }
+          const closeWindow = beginWorktreeWake(member.handle);
           try {
             await executor().send(exec.agent, member.handle, `[${message.subject}]
 
@@ -12724,6 +12944,8 @@ ${message.body}`, exec.signal);
           } catch (error) {
             recordWake(workspace, message.id, { sent: false, reason: `the transport refused it: ${String(error?.message ?? error)}` }, now());
             rowLogLine("mpd-team-core", `[mpd-team-core] the mailbox recorded ${message.id} but the transport refused it: ${String(error?.message ?? error)}`);
+          } finally {
+            closeWindow();
           }
         }
         if (delivered.length > 0)
@@ -12871,7 +13093,7 @@ ${message.body}`, exec.signal);
     },
     output: {
       schema: { type: "object", properties: { hold: { type: "object" }, resumed: { type: "boolean" }, teamId: { type: "string" }, member: { type: "string" }, fenced: { type: "boolean" }, endedAt: { type: "string" }, changed: { type: "boolean" }, reason: { type: "string" }, refused: { type: "string" }, registration: { type: "object" }, registrations: { type: "array", items: { type: "object" } }, next: { type: "string" }, wait: { type: "object" } } },
-      render: (_args, value2) => text2(value2?.registration !== undefined || value2?.registrations !== undefined || value2?.wait !== undefined ? renderCaptainWake(value2) : value2?.refused !== undefined ? `refused: ${value2.refused}` : value2?.changed !== undefined ? value2.changed ? `team ${value2.teamId} ended (${value2.reason})` : `team ${value2.teamId} was already ended at ${value2.endedAt} — nothing changed` : value2?.fenced !== undefined ? `${value2.member} ${value2.fenced ? "fenced" : "unfenced"}${value2.fenced && typeof value2.reason === "string" && value2.reason !== "" ? ` (${value2.reason})` : ""}` : value2?.resumed !== undefined ? value2.resumed ? "resumed" : "was not halted" : value2?.hold === undefined ? "not halted" : `halted: ${value2.hold.reason}`)
+      render: (_args, value2) => text2(value2?.registration !== undefined || value2?.registrations !== undefined || value2?.wait !== undefined ? renderCaptainWake(value2) : value2?.refused !== undefined ? `refused: ${value2.refused}` : value2?.changed !== undefined ? value2.changed ? `team ${value2.teamId} ended (${value2.reason})` : `team ${value2.teamId} was already ended at ${value2.endedAt}. This call retries checkout cleanup when available.` : value2?.fenced !== undefined ? `${value2.member} ${value2.fenced ? "fenced" : "unfenced"}${value2.fenced && typeof value2.reason === "string" && value2.reason !== "" ? ` (${value2.reason})` : ""}` : value2?.resumed !== undefined ? value2.resumed ? "resumed" : "was not halted" : value2?.hold === undefined ? "not halted" : `halted: ${value2.hold.reason}`)
     },
     execute: async (args, exec) => {
       const action = String(args?.action ?? "");
@@ -12888,6 +13110,7 @@ ${message.body}`, exec.signal);
       const title = sessionTitleOf(exec);
       const caller = {
         workspace,
+        checkoutRoot: dsh.workspaceRoot(exec),
         sessionId,
         lineage,
         ...title === "" ? {} : { title },
@@ -13017,6 +13240,9 @@ Add members and tasks with agent_teams_plan {action: "add_member" | "create_task
           return;
         (async () => {
           try {
+            if (agent !== undefined && !sessionIsDelegatedChild({ agent })) {
+              reconcileTeamWorktrees(teamActionsDeps, { workspace, sessionId, lineage: [], agent });
+            }
             for (const team of listTeams(workspace)) {
               if (!team.members.some((member) => member.executorRef === sessionId))
                 continue;

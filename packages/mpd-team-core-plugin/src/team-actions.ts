@@ -95,6 +95,7 @@ import {
 } from "./dispatch"
 import { withIdlePreamble } from "./idle-guard"
 import { memberWorktreeLookup, type MemberWorktreeAssignment } from "./worktree.ts"
+import { beginWorktreeWake, finishTeamWorktrees, reconcileTeamWorktrees, type WorktreeResident } from "./worktree-retirement.ts"
 import { readLedger, writeLedger } from "./dispatch-ledger"
 import { appendTeamJournal } from "./team-journal"
 import { HANDOFF_SECTIONS, handoffWrittenDirective, parseHandoff, teamHandoffPath, validateHandoffText, writeHandoffDocument } from "./team-handoff"
@@ -189,6 +190,12 @@ export interface TeamActionDeps {
    * offers no removal seam — the member-row cleanup then runs alone, exactly as before.
    */
   releaseWorktree?: (agent: unknown, ref: { teamId: string; member: string }) => Promise<void> | void
+  /** A trustworthy registry snapshot, or undefined if the host cannot provide negative liveness. */
+  worktreeResidents?: (caller: TeamActionCaller) => readonly WorktreeResident[] | undefined
+  /** Hold the same host lease a resumable child must own before it can write. */
+  holdColdWorktreeSession?: (sessionId: string) => Promise<(() => Promise<void>) | undefined>
+  /** True while dispatch is allowed to cold-start this member, even before it enters the registry. */
+  worktreeDispatchInFlight?: (memberId: string) => boolean
   /** The row's diagnostic sink; the caller prefixes the row name. */
   log: (line: string) => void
   /** Open the idle guard's dispatch window for one member; the returned release must always run. */
@@ -1358,6 +1365,7 @@ async function approveTeamBody(
     // same roster predicate the dispatch guard uses) or for any degrade.
     /** Where each member of this approval should work, if its own worktree is available. */
     const worktreeOf = backend.kind === "native" ? memberWorktreeLookup(deps.service, deps.log) : undefined
+    await reconcileTeamWorktrees(deps, { ...caller, workspace }, undefined, undefined, false)
     if (worktreeOf === undefined) deps.log("[mpd-team-core] the " + backend.kind + " executor cannot set cwd — team members spawn in the shared checkout (no per-member worktree)")
     for (const [index, staged] of buildPlan.members.entries()) {
       if (!currentPlan()) return { ok: false, error: `plan ${plan.planId} was replaced or discarded during activation` }
@@ -1736,7 +1744,10 @@ async function runDispatchBody(
         now: deps.now(),
         readonlyKeys,
         send: async (handle: string, content: string): Promise<void> => {
-          await deps.executor().send(caller.agent, handle, content, caller.signal)
+          if (readTeam(workspace, record.teamId)?.endedAt !== undefined) throw new Error("team ended before reassignment delivery")
+          /** A reassign can cold-start a member just like an ordinary dispatch. */
+          const closeWindow = beginWorktreeWake(handle)
+          try { await deps.executor().send(caller.agent, handle, content, caller.signal) } finally { closeWindow() }
         },
       })
       reassigned.push(...outcomes)
@@ -1816,13 +1827,19 @@ async function runDispatchBody(
     let ledger = pruned.ledger
     /** The pairs the transport actually accepted, which are the ones recorded. */
     const sent: typeof plan.pairs = []
-    /** The plan's skips plus any pairing whose message failed, so nothing is dropped silently. */
+    /** The plan's skips plus every planned pairing that could not be delivered or claimed. */
     const skipped = [...plan.skipped]
-    for (const pair of plan.pairs) {
+    for (const [index, pair] of plan.pairs.entries()) {
+      /** A previous send may have yielded to team end or another board update. */
+      const current = readTeam(workspace, opened.teamId)
+      if (current?.endedAt !== undefined || current?.phase === "ended") {
+        for (const unsent of plan.pairs.slice(index)) {
+          skipped.push({ taskId: unsent.taskId, subject: unsent.subject, reason: "team ended before dispatch delivery" })
+        }
+        break
+      }
       if (dependency !== undefined) {
-        /** Another operation may have changed the board or placed a hold during a previous send. */
-        const current = readTeam(workspace, opened.teamId)
-        if (current === undefined || current.endedAt !== undefined || current.phase === "ended" || current.leadSessionId !== sessionId
+        if (current === undefined || current.leadSessionId !== sessionId
           || readHold(workspace) !== undefined || deps.readWatchdogHold(workspace, sessionId, lineage).state === "held") break
         /** Match the latest open seat and its persisted executor handle. */
         const member = idleMembers(current).find((candidate) => candidate.name === pair.memberName && candidate.executorRef === pair.memberId)
@@ -2283,10 +2300,9 @@ function boundEndedTeamOf(caller: TeamActionCaller): TeamRecord | undefined {
  * ancestor, or by the persona title matching a seat's ROLE, then its stored name — cannot borrow captaincy. A
  * session the record cannot name at all is still read as a Lead fork (the plane's stated bound).
  *
- * AN ALREADY-ENDED TEAM IS A REPORTED NO-OP (`changed: false`) that returns the FIRST ending's instant
- * and reason — for a declared id AND for the default target, where {@link boundEndedTeamOf} recovers
- * the ended team the session's index still names. A retry is therefore safe, and the audit trail is
- * never restamped.
+ * A repeat returns `changed: false` for the team record and keeps the first ending's instant and reason.
+ * This applies to a declared id and to the default target recovered by {@link boundEndedTeamOf}.
+ * Both paths retry checkout cleanup without restamping the archive or appending a second journal row.
  *
  * IT DOES NOT LIFT A WORKSPACE HALT. The hold `halt` writes is WORKSPACE-WIDE, not team-scoped: it
  * pauses every team of the workspace, so clearing it from one team's ending would silently resume a
@@ -2351,6 +2367,7 @@ export async function endTeam(deps: TeamActionDeps, caller: TeamActionCaller, in
         deps.log(`team ${outcome.record.teamId} ended but its journal row was not written: ${refusalOf(error)}`)
       }
     }
+    await finishTeamWorktrees(deps, caller, outcome.record)
     return {
       ok: true,
       teamId: outcome.record.teamId,

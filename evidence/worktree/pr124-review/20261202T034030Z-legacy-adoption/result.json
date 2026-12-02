@@ -1,0 +1,320 @@
+{
+  "stamp": "20261202T034030Z",
+  "finish": "2026-12-02T03:40:42.954Z",
+  "subject": "6bc630abb3bfc857fad198ce79826922645adc57",
+  "tree": "16578ca0ee15980c61cf9500c199a3dac54d724e",
+  "gitFixtureTip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+  "dshHost": "0.2.2-rc.5",
+  "node": "v24.21.0",
+  "command": "MPD_QA_AUTO=0 MPD_QA_ADVANCED=0 bash <ephemeral QA scratch>/run-live.sh upgrade",
+  "exit": 0,
+  "scope": "Pinned DSH SDK profile with shipped dist archived from the candidate SHA. Native agents, workingDirectory and JSONL child persistence. Real CodeGraph init and loopback model. Restart drives an authenticated top-level turn.",
+  "observations": [
+    {
+      "mode": "upgrade",
+      "phase": "initial",
+      "teamPhase": "ended",
+      "task": null,
+      "transport": "pinned DSH native executor and JSONL persistence",
+      "allocations": 6,
+      "deliveries": 0,
+      "remainingAgents": 0,
+      "before": [
+        {
+          "member": "Fixture clean",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture codegraph",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture unknown",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture ignored",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture dirty",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture recycled",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        }
+      ],
+      "immediatelyAfterEnd": [
+        {
+          "member": "Fixture clean",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture codegraph",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        }
+      ],
+      "after": [
+        {
+          "member": "Fixture clean",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture codegraph",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture unknown",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture ignored",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture dirty",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture recycled",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        }
+      ],
+      "afterRepeat": [
+        {
+          "member": "Fixture clean",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture codegraph",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture unknown",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture ignored",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture dirty",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture recycled",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        }
+      ]
+    },
+    {
+      "mode": "candidate",
+      "phase": "restarted",
+      "migration": "adopt",
+      "migrationBefore": [
+        {
+          "member": "Fixture clean",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture codegraph",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture unknown",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture recycled",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        }
+      ],
+      "after": [
+        {
+          "member": "Fixture clean",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture codegraph",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture unknown",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture ignored",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture dirty",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        }
+      ]
+    },
+    {
+      "mode": "candidate",
+      "phase": "restart-adopted",
+      "migration": "adopt",
+      "after": [
+        {
+          "member": "Fixture clean",
+          "status": "removed",
+          "dir": false,
+          "registered": false,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture codegraph",
+          "status": "removed",
+          "dir": false,
+          "registered": false,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture unknown",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture ignored",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture dirty",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        }
+      ]
+    }
+  ]
+}

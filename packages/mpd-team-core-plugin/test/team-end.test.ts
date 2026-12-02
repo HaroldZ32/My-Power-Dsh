@@ -12,8 +12,9 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { apply, TEAMS_SERVICE, type MpdTeamsService } from "../src/index"
-import { activeTeamId, createTeam, listTeams, readTeam, unbindActiveTeam, writeTeam, type TeamRecord } from "../src/team-store"
+import { activeTeamId, createTeam, listTeams, readTeam, unbindActiveTeam, updateTeamTask, writeTeam, type TeamRecord } from "../src/team-store"
 import { readTeamJournal } from "../src/team-journal"
+import type { WorktreeServiceView } from "../src/worktree"
 
 /** One captured tool registration, with `execute` kept so an arm can drive the real body. */
 interface Tool {
@@ -21,6 +22,26 @@ interface Tool {
   name: string
   /** The tool's executor; the second argument is the call's exec payload. */
   execute: (args: unknown, exec: unknown) => Promise<Record<string, any>>
+  /** The formatted tool result displayed to the caller. */
+  output: { render: (args: unknown, value: unknown) => Array<{ text: string }> }
+}
+
+/** The registry fields and working-directory projection needed by the end-tool fixture. */
+interface ResidentFixture {
+  /** Registry id, which can differ from the original session id. */
+  readonly id: string
+  /** Identity and optional original directory from the session header. */
+  readonly session: { readonly id: string; readonly header: { readonly cwd?: string } }
+  /** The independent result of the host's working-directory projection. */
+  readonly effective?: string
+}
+
+/** The optional worktree retirement probe receives the same decision as the real service. */
+interface WorktreeProbe {
+  /** The unrelated agents present beside the caller. */
+  readonly residents: readonly ResidentFixture[]
+  /** Record the reason or the successful transfer of the lease. */
+  readonly decisions: string[]
 }
 
 /** The harness one arm drives: a sandbox workspace, the real plugin and a stub executor. */
@@ -33,6 +54,8 @@ interface Harness {
   service: MpdTeamsService | undefined
   /** Drive one registered tool as the Lead. */
   call: (name: string, args: unknown) => Promise<Record<string, any>>
+  /** Render an answer through the registered control tool. */
+  renderEnd: (value: unknown) => string
   /**
    * Drive one registered tool AS another session, which is how the refusals and the identity shapes
    * are exercised; `header` supplies the harness facts (`parentSession`, `origin`, `delegationDepth`).
@@ -47,7 +70,7 @@ interface Harness {
  * this file dispatches, so that is the whole seam an approval needs.
  * @returns the harness an arm drives.
  */
-function harness(): Harness {
+function harness(probe?: WorktreeProbe): Harness {
   /** The sandbox workspace, which is also what `workspaceRoot` answers. */
   const workspace = mkdtempSync(join(tmpdir(), "mpd-team-end-"))
   /** The tools the plugin registered, by name. */
@@ -65,6 +88,18 @@ function harness(): Harness {
     membership: () => undefined,
     members: () => [],
   }
+  /** The exact agent object serving the current tool call. */
+  let caller: ResidentFixture | undefined
+  /** Ask the same retirement guard as the filesystem service and release any transferred lease. */
+  const worktrees: Pick<WorktreeServiceView, "retireTeamWorktrees"> = {
+    retireTeamWorktrees: async (request) => {
+      if (probe === undefined || request.teamId === undefined) return
+      /** The decision for the only checkout in the board fixture. */
+      const grant = await request.decision({ teamId: request.teamId, member: "Engineer" }, join(workspace, "checkout"))
+      probe.decisions.push(typeof grant === "string" ? grant : "approved")
+      if (typeof grant === "function") await grant()
+    },
+  }
   /** The stub adapter: the plugin's own seams, over the stub executor. */
   const dsh = new Proxy({} as Record<string | symbol, unknown>, {
     get: (_target, prop) => {
@@ -72,6 +107,9 @@ function harness(): Harness {
       if (prop === "registerCommand") return () => () => {}
       if (prop === "workspaceRoot") return () => workspace
       if (prop === "teamExecutor") return () => executor
+      if (prop === "liveAgents" && probe !== undefined) return () => [...(caller === undefined ? [] : [caller]), ...probe.residents]
+      if (prop === "agentWorkingDirectory" && probe !== undefined) return (agent: ResidentFixture) => agent.effective
+      if (prop === "holdColdTeamSession" && probe !== undefined) return async () => async () => {}
       if (prop === "teamListMembers" || prop === "teamListTasks") return () => []
       if (prop === "capabilities") return () => ({})
       return noop
@@ -83,7 +121,8 @@ function harness(): Harness {
   const leadSession = "sess-lead"
   /** The minimal cordis context `apply` needs: the adapter, the role service and `provide`. */
   const ctx = {
-    get: (id: string) => (id === "mpdDsh" ? dsh : id === "mpdRoles" ? { list: () => [] } : undefined),
+    get: (id: string) => (id === "mpdDsh" ? dsh : id === "mpdRoles" ? { list: () => [] }
+      : id === "mpdWorktree" && probe !== undefined ? worktrees : undefined),
     on: noop,
     effect: (fn: () => unknown) => { try { return fn() ?? (() => {}) } catch { return () => {} } },
     provide: (id: string, value: unknown) => { if (id === TEAMS_SERVICE) service = value as MpdTeamsService },
@@ -102,15 +141,21 @@ function harness(): Harness {
     /** The registered tool, or a thrown error naming what WAS registered. */
     const tool = tools.get(name)
     if (tool === undefined) throw new Error(`no tool ${name} (have ${[...tools.keys()].join(", ")})`)
-    /** The exec payload: the harness resolves workspace, session and lineage from these facts. */
-    const exec = { agent: { session: { id: sessionId, header: { cwd: workspace, ...header } } }, signal: undefined }
-    return await tool.execute(args, exec) as Record<string, any>
+    caller = { id: sessionId, session: { id: sessionId, header: { cwd: workspace, ...header } }, effective: workspace }
+    /** Use the same caller object in both the execution payload and live registry. */
+    const exec = { agent: caller, signal: undefined }
+    try {
+      return await tool.execute(args, exec)
+    } finally {
+      caller = undefined
+    }
   }
   return {
     workspace,
     leadSession,
     call: (name, args) => callAs(name, args, leadSession),
     callAs,
+    renderEnd: (value) => tools.get("agent_teams_control")?.output.render({ action: "end" }, value).map((block) => block.text).join("") ?? "",
     /** The published service; `apply` assigned it before this literal is read. */
     get service(): MpdTeamsService | undefined { return service },
   }
@@ -241,7 +286,35 @@ describe("agent_teams_control {action:\"end\"}", () => {
     expect(h.service?.active(h.workspace, h.leadSession)?.teamId).toBe(team.teamId)
   })
 
-  test("end is a reported no-op on a repeat, and it never restamps the audit trail", async () => {
+  test.each(["elsewhere", "checkout", "unknown", "header-checkout"] as const)("checks the effective cwd of a live fork (%s)", async (position) => {
+    /** The fork enters the registry after the team was approved. */
+    const residents: ResidentFixture[] = []
+    /** Observe the exact decision passed to the filesystem service. */
+    const decisions: string[] = []
+    /** Use the registered end tool and the real team store. */
+    const h = harness({ residents, decisions })
+    sandboxes.push(h.workspace)
+    /** The last remaining task is terminal before retirement asks for liveness. */
+    const team = await approvedWave(h)
+    writeTeam(h.workspace, updateTeamTask(team, "T1", { status: "completed" }, new Date()))
+    /** The candidate directory against which both cwd spellings must be checked. */
+    const checkout = join(h.workspace, "checkout")
+    /** A descendant working directory holds the entire checkout alive. */
+    const effective = position === "checkout" ? join(checkout, "nested") : h.workspace
+    residents.push({
+      id: "fork-agent", session: { id: "fork-session", header: position === "header-checkout" ? { cwd: checkout } : {} },
+      ...(position === "unknown" ? {} : { effective }),
+    })
+    /** Team end succeeds independently of the worktree decision. */
+    const result = await h.call("agent_teams_control", { action: "end", team_id: team.teamId })
+    expect(result.changed).toBe(true)
+    /** Only a positively known cwd outside the checkout can allow retirement. */
+    const expected = position === "elsewhere" ? "approved" : position === "unknown"
+      ? "live agent registry is unavailable" : "a live agent still holds the checkout"
+    expect(decisions).toEqual([expected])
+  })
+
+  test("end repeats the first archive stamp and reports that checkout cleanup was retried", async () => {
     /** The harness under test. */
     const h = harness()
     sandboxes.push(h.workspace)
@@ -258,6 +331,7 @@ describe("agent_teams_control {action:\"end\"}", () => {
     expect(repeat.changed).toBe(false)
     expect(repeat.endedAt).toBe(sentinel)
     expect(repeat.reason).toBe("the wave landed")
+    expect(h.renderEnd(repeat)).toBe(`team ${team.teamId} was already ended at ${sentinel}. This call retries checkout cleanup when available.`)
     /** The record after the repeat, which keeps every value the first ending wrote. */
     const after = readTeam(h.workspace, team.teamId)
     expect(after?.endedAt).toBe(sentinel)

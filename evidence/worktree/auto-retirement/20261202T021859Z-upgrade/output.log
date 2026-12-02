@@ -1,0 +1,28 @@
+isolated checkout seeded
+call agent_teams_plan create
+call agent_teams_plan add_member
+call agent_teams_plan add_member
+call agent_teams_plan add_member
+call agent_teams_plan add_member
+call agent_teams_plan add_member
+call agent_teams_plan add_member
+call agent_teams_plan add_member
+call agent_teams_plan add_member
+call agent_teams_plan create_task
+call agent_teams_plan approve
+producer Fixture codegraph: .gitignore, codegraph.db
+producer Fixture unknown: .gitignore, codegraph.db
+call agent_teams_dispatch run
+call agent_teams_task claim
+call agent_teams_task complete
+call agent_teams_control end
+ended {"teamId":"[fixture team]","endedAt":"2026-12-02T02:19:06.129Z","reason":"QA explicit team end","changed":true}
+call agent_teams_control end
+local model requests 11
+call agent_teams_plan status
+local model requests 1
+lease holder acquired exact current JSONL child write lease
+lease holder closed exact child write lease
+local model requests 0
+call agent_teams_plan status
+local model requests 1

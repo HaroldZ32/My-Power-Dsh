@@ -1,0 +1,332 @@
+{
+  "stamp": "20261202T021859Z",
+  "finish": "2026-12-02T02:19:15.167Z",
+  "subject": "73b5d8586e4f01da296055dd82405a053689814f",
+  "tree": "5698de17e792d013d22b94a411bea4394ae3970e",
+  "gitFixtureTip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+  "dshHost": "0.2.2-rc.5",
+  "node": "v24.21.0",
+  "command": "MPD_QA_AUTO=1 MPD_QA_ADVANCED=1 bash <ephemeral QA scratch>/run-live.sh candidate",
+  "exit": 0,
+  "scope": "Pinned DSH SDK profile, shipped dist, actual native executor, workingDirectory and JSONL child persistence. QA driver calls registered tools with live agents. Real CodeGraph init. Loopback model fixture. Host telemetry and session-log delivery disabled. Restart drives an authenticated top-level turn.",
+  "observations": [
+    {
+      "mode": "candidate",
+      "phase": "initial",
+      "teamPhase": "ended",
+      "task": "completed",
+      "transport": "pinned DSH native executor and JSONL persistence",
+      "allocations": 8,
+      "deliveries": 1,
+      "remainingAgents": 0,
+      "before": [
+        {
+          "member": "Fixture clean",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture codegraph",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture unknown",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture ignored",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture dirty",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture unmerged",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "dc4f74431bd10d50964bae151af0d10ca00d7292",
+          "retention": null
+        },
+        {
+          "member": "Fixture mismatched",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture moved",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        }
+      ],
+      "immediatelyAfterEnd": [
+        {
+          "member": "Fixture clean",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": "a live agent still holds the checkout"
+        },
+        {
+          "member": "Fixture codegraph",
+          "status": "removed",
+          "dir": false,
+          "registered": false,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        }
+      ],
+      "after": [
+        {
+          "member": "Fixture clean",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": "a live agent still holds the checkout"
+        },
+        {
+          "member": "Fixture codegraph",
+          "status": "removed",
+          "dir": false,
+          "registered": false,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture unknown",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": "CodeGraph ownership is unknown or a producer lock is present"
+        },
+        {
+          "member": "Fixture ignored",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": "untracked or ignored user data exists"
+        },
+        {
+          "member": "Fixture dirty",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": "tracked changes exist"
+        },
+        {
+          "member": "Fixture unmerged",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "dc4f74431bd10d50964bae151af0d10ca00d7292",
+          "retention": "branch has unmerged commits"
+        },
+        {
+          "member": "Fixture mismatched",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": "Git registration or branch changed"
+        },
+        {
+          "member": "Fixture moved",
+          "status": "active",
+          "dir": false,
+          "registered": false,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": "Git registration or branch changed"
+        }
+      ],
+      "afterRepeat": [
+        {
+          "member": "Fixture clean",
+          "status": "removed",
+          "dir": false,
+          "registered": false,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture codegraph",
+          "status": "removed",
+          "dir": false,
+          "registered": false,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture unknown",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": "CodeGraph ownership is unknown or a producer lock is present"
+        },
+        {
+          "member": "Fixture ignored",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": "untracked or ignored user data exists"
+        },
+        {
+          "member": "Fixture dirty",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": "tracked changes exist"
+        },
+        {
+          "member": "Fixture unmerged",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "dc4f74431bd10d50964bae151af0d10ca00d7292",
+          "retention": "branch has unmerged commits"
+        },
+        {
+          "member": "Fixture mismatched",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": "Git registration or branch changed"
+        },
+        {
+          "member": "Fixture moved",
+          "status": "active",
+          "dir": false,
+          "registered": false,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": "Git registration or branch changed"
+        }
+      ]
+    },
+    {
+      "mode": "candidate",
+      "phase": "restart-contention",
+      "after": [
+        {
+          "member": "Fixture clean",
+          "status": "removed",
+          "dir": false,
+          "registered": false,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture codegraph",
+          "status": "removed",
+          "dir": false,
+          "registered": false,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture unknown",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": "CodeGraph ownership is unknown or a producer lock is present"
+        },
+        {
+          "member": "Fixture ignored",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": "untracked or ignored user data exists"
+        },
+        {
+          "member": "Fixture dirty",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": "tracked changes exist"
+        }
+      ]
+    },
+    {
+      "mode": "candidate",
+      "phase": "restarted",
+      "after": [
+        {
+          "member": "Fixture clean",
+          "status": "removed",
+          "dir": false,
+          "registered": false,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture codegraph",
+          "status": "removed",
+          "dir": false,
+          "registered": false,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture unknown",
+          "status": "removed",
+          "dir": false,
+          "registered": false,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": null
+        },
+        {
+          "member": "Fixture ignored",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": "untracked or ignored user data exists"
+        },
+        {
+          "member": "Fixture dirty",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+          "retention": "tracked changes exist"
+        }
+      ]
+    }
+  ]
+}

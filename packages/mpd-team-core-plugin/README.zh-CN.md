@@ -333,8 +333,8 @@ caller 同样是显式值 —— `{ workspace, sessionId, lineage, title?, agent
 - **暂停不是结束，`end` 才是。** `halt` 只记录一次 hold：不打断任何成员，也不归档任何东西，因此名册、看板与绑定都还在，`resume`
   可以撤销。`end`（`agent_teams_control {action:"end", team_id?, reason?}`，仅 Lead 可调用）是终局动词：它**经由 store**
   （`endTeamRecord`，即 `writeTeam`）在 mpd 记录上盖下 `phase: "ended"`、`endedAt` 与 `archivedReason`，此后这个团队对所有席位都不再解析——
-  派工、认领与邮件都再触不到它，而记录本身作为历史留在磁盘上。重复调用 `end` 是会被报告的 no-op（`changed: false`），
-  保留首次结束的时刻与原因。
+  派工、认领与邮件都再触不到它，而记录本身作为历史留在磁盘上。重复调用 `end` 会保留首次结束的时刻与原因，
+  并为团队记录返回 `changed: false`。如果工作树服务可用，此次调用会重试清理检出目录。
 - **信箱是我们自己的**，因为官方那个答不了队长真正要问的问题。它持久化的只有 `messages` 和 `delivered`，
   "已读"在它那里**无处可观测**，所以"对方到底**看见**没有"没有答案。`agent_teams_mail` 自己拥有
   `sent → delivered → read` 全生命周期：记录写在 `<workspace>/.mpd/team/mailbox.jsonl`（**只追加**，所以崩溃最多丢最后一行、

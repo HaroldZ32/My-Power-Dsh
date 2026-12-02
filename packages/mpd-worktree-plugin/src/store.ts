@@ -1,16 +1,61 @@
 // The worktree state file: `<ws>/.mpd/worktrees/index.json`, version 1.
 //
-// Two properties matter and both are tested:
+// These properties matter and are tested:
 //   * ATOMIC WRITE — a temp file in the SAME directory then `rename`, so a crash never leaves a
 //     half-written index a later read would misparse.
-//   * TOLERANT READ — a corrupt or absent file reads as an EMPTY index, never a throw: a damaged
-//     state file must not wedge every worktree operation.
+//   * TOLERANT DISPLAY — a corrupt or absent file can read as an empty index, and invalid rows are omitted.
+//   * STRICT MUTATION — an existing index must parse in full, including every recovery journal.
 //
-// The in-process lock is a RE-ENTRANCY guard, not a queue: every mutation below is a synchronous
-// spawnSync sequence, so the event loop cannot interleave two of them. The guard still matters because
-// a future async step would otherwise race, and because it makes the critical section explicit.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+// Synchronous index transactions use the same process-owned SQLite lock pattern as project admission.
+// Older hosts without the builtin keep the manual tools' in-process guard.
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
+import type * as Sqlite from "node:sqlite"
+
+/** The admin path and unpredictable marker captured when Git allocated a member checkout. */
+export interface WorktreeAllocation {
+  /** Canonical path to a single linked admin under the source common directory. */
+  readonly admin: string
+  /** Contents of the allocation marker in that admin directory. */
+  readonly token: string
+}
+
+/** The write-ahead intent for a private retirement stage. */
+export interface RetirementStage {
+  /** Random reservation name and cache lock owner, protected by the process-owned index mutex. */
+  readonly token: string
+  /** Identity of the admin directory whose ownership was proved before staging. */
+  readonly admin: string
+  /** Identity of the original checkout directory, absent for a missing checkout. */
+  readonly checkout?: string
+  /** Identity authorized for promotion from the reserved recovery sibling to the staged and public paths. */
+  recoveryCheckout?: string
+  /** Identity of the inspected cache directory before acquiring its producer lock. */
+  cache?: string
+  /** Hash of the untouched Git index, recorded before removing tracked files. */
+  indexHash?: string
+}
+
+/** A v4 token can safely become one path component. */
+export function isToken(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
+}
+
+/** Narrow the optional allocation metadata without treating damaged metadata as a legacy record. */
+function isAllocation(value: unknown): value is WorktreeAllocation {
+  return value !== null && typeof value === "object" && "admin" in value && typeof value.admin === "string"
+    && "token" in value && isToken(value.token)
+}
+
+/** Narrow the optional recovery intent before any path is derived from it. */
+function isStage(value: unknown): value is RetirementStage {
+  return value !== null && typeof value === "object" && "token" in value && isToken(value.token)
+    && "admin" in value && typeof value.admin === "string"
+    && (!("checkout" in value) || typeof value.checkout === "string")
+    && (!("recoveryCheckout" in value) || (typeof value.recoveryCheckout === "string" && "checkout" in value && "indexHash" in value))
+    && (!("cache" in value) || typeof value.cache === "string")
+    && (!("indexHash" in value) || typeof value.indexHash === "string")
+}
 
 /** The lifecycle of one recorded worktree. */
 export type WorktreeStatus = "active" | "merged" | "removed"
@@ -39,6 +84,16 @@ export interface WorktreeEntry {
   status: WorktreeStatus
   /** True when the directory is gone but the branch could not be deleted yet; a later remove retries it. */
   branchPending?: boolean
+  /** Automatic retirement kept the branch for a later explicit removal. */
+  retired?: true
+  /** Last reported automatic retention reason, kept across process restarts. */
+  retirementReason?: string
+  /** New member allocations carry a marker, or null when its installation could not be proved. */
+  allocation?: WorktreeAllocation | null
+  /** Exact linked Git administrative directory while staged retirement is recoverable. */
+  retiringGitDir?: string
+  /** Private recovery state, written before the first filesystem mutation. */
+  retirementStage?: RetirementStage
 }
 
 /** The whole state file. */
@@ -47,6 +102,8 @@ export interface WorktreeIndex {
   version: 1
   /** Every record the row has created, including tombstones. */
   worktrees: WorktreeEntry[]
+  /** Last indexed key attempted by the bounded legacy reconciliation. */
+  retirementCursor?: string
 }
 
 /** An empty, well-formed index — the answer for a missing or unreadable file. */
@@ -78,7 +135,12 @@ function isEntry(value: unknown): value is WorktreeEntry {
     statuses.includes(record.status) &&
     (record.teamId === undefined || typeof record.teamId === "string") &&
     (record.member === undefined || typeof record.member === "string") &&
-    (record.branchPending === undefined || typeof record.branchPending === "boolean")
+    (record.branchPending === undefined || typeof record.branchPending === "boolean") &&
+    (record.retired === undefined || record.retired === true) &&
+    (record.retirementReason === undefined || typeof record.retirementReason === "string") &&
+    (record.allocation === undefined || record.allocation === null || isAllocation(record.allocation)) &&
+    (record.retiringGitDir === undefined || typeof record.retiringGitDir === "string") &&
+    (record.retirementStage === undefined || (typeof record.retiringGitDir === "string" && isStage(record.retirementStage)))
   )
 }
 
@@ -88,18 +150,31 @@ function isEntry(value: unknown): value is WorktreeEntry {
  * @returns the parsed index, or an empty index when the file is absent, unparsable or misshapen.
  */
 export function readIndex(file: string): WorktreeIndex {
+  return loadIndex(file, false) ?? emptyIndex()
+}
+
+/** Read a complete version-1 index before a mutation can rewrite it. */
+export function readRetirementIndex(file: string): WorktreeIndex | undefined {
+  return loadIndex(file, true)
+}
+
+/** Parse the index once, with an all-or-nothing read for mutations. */
+function loadIndex(file: string, strict: boolean): WorktreeIndex | undefined {
   try {
     /** The file's raw text; the try/catch below covers the read as well as the parse. */
     const text = readFileSync(file, "utf8")
     /** The parsed JSON value, narrowed to the bag shape before any field is read. */
     const parsed: unknown = JSON.parse(text)
-    if (parsed === null || typeof parsed !== "object") return emptyIndex()
-    /** The `worktrees` array, which is the only field this loader trusts. */
-    const list = (parsed as { worktrees?: unknown }).worktrees
-    if (!Array.isArray(list)) return emptyIndex()
-    return { version: 1, worktrees: list.filter((entry): entry is WorktreeEntry => isEntry(entry)) }
+    if (parsed === null || typeof parsed !== "object") return undefined
+    /** The index fields are narrowed before use; the array elements are checked individually. */
+    const { version, worktrees, retirementCursor } = parsed as { version?: unknown; worktrees?: unknown; retirementCursor?: unknown }
+    if (!Array.isArray(worktrees)) return undefined
+    /** Valid records stay available to read-only display even after an unrelated row was damaged. */
+    const entries = worktrees.filter(isEntry)
+    if (strict && (version !== 1 || entries.length !== worktrees.length || (retirementCursor !== undefined && typeof retirementCursor !== "string"))) return undefined
+    return { version: 1, worktrees: entries, ...(typeof retirementCursor === "string" ? { retirementCursor } : {}) }
   } catch {
-    return emptyIndex()
+    return undefined
   }
 }
 
@@ -126,11 +201,30 @@ const heldLocks = new Set<string>()
  * @param body the mutation; its return value is passed through.
  * @returns whatever `body` returned.
  */
-export function withLock<T>(file: string, body: () => T): T {
+export function withLock<T>(file: string, body: () => T, requireProcessLock: boolean = false): T {
   if (heldLocks.has(file)) throw new Error("[mpd-worktree] internal: re-entrant worktree state mutation for " + file)
   heldLocks.add(file)
   try {
-    return body()
+    /** Resolve the optional builtin lazily so older hosts can still use the manual tools. */
+    const sqlite: typeof Sqlite | undefined = process.getBuiltinModule?.("node:sqlite")
+    if (sqlite === undefined) {
+      if (requireProcessLock) throw new Error("index lock unavailable on this host")
+      return body()
+    }
+    mkdirSync(dirname(file), { recursive: true })
+    /** The database holds only the lock and is released by the OS on interruption. */
+    const lock = file + ".lock.sqlite"
+    /** A pre-existing link cannot redirect SQLite to a different checkout's lock or database. */
+    const stat = lstatSync(lock, { throwIfNoEntry: false })
+    if (stat !== undefined && (!stat.isFile() || stat.nlink !== 1)) throw new Error("unsafe worktree index lock path")
+    /** SQLite owns the OS mutex for the duration of this synchronous transaction. */
+    const db = new sqlite.DatabaseSync(lock)
+    try {
+      db.exec("PRAGMA busy_timeout = 5000; BEGIN IMMEDIATE")
+      return body()
+    } finally {
+      db.close()
+    }
   } finally {
     heldLocks.delete(file)
   }
