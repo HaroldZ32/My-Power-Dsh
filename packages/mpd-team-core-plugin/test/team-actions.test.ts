@@ -13,7 +13,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { approveTeam, runDispatch, type TeamActionCaller, type TeamActionDeps } from "../src/team-actions"
+import { approveTeam, endTeam, runDispatch, type TeamActionCaller, type TeamActionDeps } from "../src/team-actions"
 import { addMember, addTask, stagePlan, writePlan } from "../src/plan-store"
 import { activeTeamId, endTeamRecord, readTeam, teamRecordPath, type TeamRecord, type TeamTaskRecord } from "../src/team-store"
 import type { StagedPlan } from "../src/plan-store"
@@ -390,6 +390,46 @@ describe("in-flight exclusion — a second concurrent caller is refused", () => 
     // THE SLOT IS FREE AGAIN: a follow-up pass is accepted (and finds nothing left to pair).
     const next = await runDispatch(deps, { ...LIVE, workspace: observed.workspace }, {})
     expect(next.ok).toBe(true)
+  })
+
+  test("ending during delivery reports every unsent dispatch pair without waking its seat", async () => {
+    /** Suspend the first send while end persists the terminal board. */
+    const gate = Promise.withResolvers<void>()
+    /** Observe the executor calls and dispatch windows separately. */
+    const { deps, observed } = fixture({ sendGate: gate.promise })
+    /** The same captain can explicitly end the board while its dispatch awaits delivery. */
+    const caller = { ...LIVE, workspace: observed.workspace }
+    /** The original dependency stays blocked while two more independent owners are eligible. */
+    let plan = stageWave(observed.workspace)
+    for (const name of ["Second", "Third"]) {
+      plan = addMember(plan, { name, description: "fixture", prompt: "Own your row." })
+      plan = addTask(plan, { subject: name, description: "fixture", blockedBy: [], owner: name })
+    }
+    writePlan(observed.workspace, plan)
+    /** Use the approval path so every owner has a real board seat. */
+    const approved = await approveTeam(deps, caller)
+    if (!approved.ok || approved.team === undefined) throw new Error("fixture approval failed")
+    /** The first send is pending while the later pairs remain only in the plan. */
+    const first = runDispatch(deps, caller, {})
+    try {
+      expect(observed.sent).toHaveLength(1)
+      expect(await endTeam(deps, caller, { teamId: approved.team.teamId, reason: "end during send" })).toMatchObject({ ok: true, changed: true })
+    } finally {
+      gate.resolve()
+    }
+    /** The final report accounts for both the attempted delivery and all untouched pairs. */
+    const result = await first
+    if (!result.ok) throw new Error(result.error)
+    expect(observed.sent).toHaveLength(1)
+    expect(observed.windows).toEqual(["child-Senior-Engineer"])
+    expect(result.pairs).toEqual([])
+    expect(result.skipped).toEqual([
+      { taskId: "T2", subject: "review the core", reason: expect.any(String) },
+      { taskId: "T1", subject: "core", reason: expect.stringContaining("message was delivered") },
+      { taskId: "T3", subject: "Second", reason: "team ended before dispatch delivery" },
+      { taskId: "T4", subject: "Third", reason: "team ended before dispatch delivery" },
+    ])
+    expect(readTeam(observed.workspace, approved.team.teamId)?.tasks.map((task) => task.status)).toEqual(["pending", "pending", "pending", "pending"])
   })
 
   test("a slot is released after a THROW: the failure is MARKED and the next call still runs", async () => {

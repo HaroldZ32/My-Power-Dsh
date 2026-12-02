@@ -19,7 +19,8 @@ authoring).
 | `mpd_worktree_list {}` | Every live record joined with `git worktree list --porcelain`: `name, path, branch, repo, exists, dirty, ahead, behind, merged`. |
 | `mpd_worktree_status { name }` | The same record for ONE worktree. An unknown name is a structured refusal listing the known names. |
 | `mpd_worktree_merge { name, into?, force? }` | `git merge --no-ff` of the branch into the main checkout's current branch. A conflict aborts and returns `{ merged: false, conflicts }`, changing nothing. |
-| `mpd_worktree_remove { name, force? }` | Removes the worktree directory and deletes its branch. Refuses a dirty or unmerged worktree without `force: true`; a missing directory is pruned, not an error. |
+| `mpd_worktree_remove { name, force? }` | Removes the worktree and its branch. For an automatically retired record it only attempts to delete the retained branch. Git refuses to delete a checked-out branch. |
+| `mpd_worktree_adopt { key, path, branch }` | Records the current Git identity of one legacy team worktree after explicit operator confirmation for later automatic retirement. |
 
 `merged` means the branch is an ancestor of the main checkout's current branch. `ahead`/`behind`
 come from `git rev-list --left-right --count <branch>...<main>`.
@@ -68,7 +69,7 @@ The durable state is `<workspace>/.mpd/worktrees/index.json`, version 1:
 
 ```json
 { "version": 1, "worktrees": [
-  { "key": "plan-abc/senior-engineer", "name": "plan-abc/senior-engineer",
+  { "key": "plan-abc/Senior Engineer", "name": "plan-abc/senior-engineer",
     "teamId": "plan-abc", "member": "Senior Engineer", "repo": "/abs/repo",
     "path": "/abs/ws/.mpd/worktrees/plan-abc/senior-engineer",
     "branch": "agent/plan-abc/senior-engineer", "base": "main",
@@ -77,8 +78,11 @@ The durable state is `<workspace>/.mpd/worktrees/index.json`, version 1:
 ```
 
 `key` is `<teamId>/<member>` for a team member and `manual/<name>` otherwise. `status` is `active`,
-`merged` or `removed`. Writes are atomic (a sibling temp file plus `rename`); a corrupt or absent
-file reads as an EMPTY index instead of wedging every operation, and a malformed record is dropped.
+`merged` or `removed`. Writes use a sibling temporary file and atomic `rename`. List and status can
+show an empty index when the file is unreadable or omit invalid records. Create, reattach, merge,
+remove, adoption and automatic retirement require a complete version-1 index when the file exists.
+An unreadable file, unsupported version or malformed row blocks mutation and leaves the index bytes
+intact. The first create initializes an absent index. Automatic retirement skips an absent index.
 
 ## Guarantees
 
@@ -126,14 +130,22 @@ teardown and an exact session write-lease check. Git keeps the branch. MPD retai
 unmerged commits, local changes, unknown or ordinary ignored data, Git locks, or uncertain ownership.
 Cellwork planning, execution and nested boards remain available for manual cleanup because an earlier
 seat holder may still own its session after a handle change. A current handle's lease cannot settle
-that earlier session's ownership.
+that earlier session's ownership. A persisted `handoff` also keeps the member ineligible even after
+the team ends, so a compacted or reseeded seat's checkout can remain. Confirm the old sessions have
+closed and inspect the checkout and branch before using `mpd_worktree_remove { name }`.
 
-New allocations record the exact Git admin path and a random marker. Version-1 rows without that
-marker require the Git backlink, checkout branch and creation-time evidence. The filesystem birth
-time of the admin and the checkout directory must both precede the recorded creation millisecond.
-For a missing checkout, MPD uses the Git backlink file's birth time instead of the checkout's and
-probes at most 32 Git admin names derived from the checkout's basename. An unavailable, same-millisecond
-or later birth time leaves the registration for inspection.
+New allocations record the exact Git admin path and a random marker. For a version-1 entry without
+that proof, MPD retains the existing checkout and Git registration. A path, a branch and a recorded
+creation time cannot distinguish the original checkout from a later replacement.
+
+To make a genuine legacy checkout eligible, use `mpd_worktree_status { name }` and Git to confirm the
+original checkout is still at its recorded path on its recorded branch. From the original workspace,
+explicitly confirm the entry and call `mpd_worktree_adopt { key, path, branch }`. Use the original team
+ID and member display name in `key`, for example `plan-abc/Senior Engineer`, the exact absolute path,
+and the exact short branch name. The tool checks both Git pointer directions and records proof for
+that checkout as it exists today. It preserves the checkout, branch and local work. Later retirement
+still applies the ordinary safety checks. If the checkout is missing or you cannot confirm its
+ownership, inspect the Git registration first. Adoption requires the original checkout to be present.
 
 MPD journals the private staging path before moving anything. A later pass can restore the same
 checkout or finish an empty stage. The CodeGraph cleanup accepts the recognized database and producer

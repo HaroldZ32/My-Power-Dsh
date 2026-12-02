@@ -5,7 +5,7 @@ import type { ResolvedConfig } from "./config.ts"
 import { branchRef, runGit, type GitResult } from "./git.ts"
 import { canonicalPath, isUnderRoot, slugify } from "./paths.ts"
 import { retirementFiles } from "./retirement-files.ts"
-import { backlink, missingAdmin, ownsAdmin } from "./retirement-identity.ts"
+import { backlink, isLinkedAdmin, matchesMarker, ownsAdmin } from "./retirement-identity.ts"
 import { recoverStage, stageRetirement, type RetirementGit } from "./retirement-stage.ts"
 import { readRetirementIndex, withLock, writeIndex, type WorktreeEntry } from "./store.ts"
 
@@ -39,52 +39,78 @@ function git(dir: string, ...args: string[]): GitResult {
 }
 
 /** Do not inherit an alternate Git index except for explicitly staged tracked-file removal. */
-const runRetirementGit: RetirementGit = (dir: string, args: string[], index?: string): GitResult => {
+const runRetirementGit: RetirementGit = (dir: string, args: string[], index?: string, input?: string): GitResult => {
   /** Preserve PATH while making repository selection depend only on `git -C`. */
   const env: NodeJS.ProcessEnv = { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" }
   for (const key of GIT_LOCAL_ENV) if (key !== "GIT_NO_REPLACE_OBJECTS") delete env[key]
   if (index !== undefined) env.GIT_INDEX_FILE = index
-  return runGit(dir, ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", ...args], 10_000, env, GIT_INVENTORY_BYTES)
+  return runGit(dir, ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", ...args], 10_000, env, GIT_INVENTORY_BYTES, input)
 }
 
 /** One entry selected from the index, with both halves of its team ownership established. */
 type TeamTree = WorktreeEntry & { teamId: string; member: string }
 
 /** Manual rows have a flat name/path, even if they carry optional team/member labels. */
-function teamTree(entry: WorktreeEntry): entry is TeamTree {
+export function teamTree(entry: WorktreeEntry): entry is TeamTree {
   return entry.status !== "removed" && entry.branchPending !== true && !!entry.teamId && !!entry.member
     && entry.teamId !== "manual" && entry.key === `${entry.teamId}/${entry.member}`
     && entry.name === `${slugify(entry.teamId)}/${slugify(entry.member)}`
 }
 
-/** Verify literal, canonical MPD layout and refuse stale or protected ownership claims. */
-function layoutReason(root: string, dir: string, entry: TeamTree, config: ResolvedConfig): string | undefined {
+/** Verify the literal, canonical layout before rollback or new retirement can touch Git. */
+export function layoutReason(root: string, dir: string, entry: TeamTree): string | undefined {
   if (entry.path !== join(dir, entry.name) || !isUnderRoot(root, entry.path) || canonicalPath(entry.path) !== entry.path
     || !isUnderRoot(root, entry.repo) || realpathSync(entry.repo) !== entry.repo || isUnderRoot(entry.path, entry.repo)) {
     return "index path or repository does not match the MPD worktree layout"
   }
   /** Check the team directory as well, including dangling symlinks that realpath cannot follow. */
   if (lstatSync(dirname(entry.path), { throwIfNoEntry: false })?.isSymbolicLink() === true) return "worktree path has a symlinked parent"
+  return undefined
+}
+
+/** Current config governs new retirement and explicit adoption. */
+export function policyReason(entry: TeamTree, config: ResolvedConfig): string | undefined {
   if (config.protectedBranches.includes(entry.branch)) return "branch is protected"
   if (entry.branch !== config.branchPrefix + entry.name) return "index branch does not match the MPD worktree layout"
   return undefined
 }
 
-/** Remove precisely one proved registration, keeping the branch and refusing ambiguous Git state. */
-function retireCheckout(entry: TeamTree, persist: () => void): string | undefined {
-  /** The source common directory owns the registered linked checkout metadata. */
-  const source = git(entry.repo, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir")
-  /** Recovery uses the same canonical Git repository check as fresh retirement. */
+/** Identify the canonical Git common directory of the recorded repository. */
+export function commonDirectory(repo: string): string | undefined {
+  /** Calling Git from a moved subdirectory must not select a different source checkout. */
+  const source = git(repo, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir")
+  /** The common directory may be shared by linked source checkouts. */
   const [top, common] = source.stdout.trimEnd().split("\n")
-  if (source.code !== 0 || top !== entry.repo || !common || realpathSync(common) !== common) return "Git common directory is unavailable"
+  return source.code === 0 && top === repo && common && realpathSync(common) === common ? common : undefined
+}
+
+/** Confirm the live checkout's branch and both pointers before using its administrative directory. */
+export function linkedCheckoutAdmin(entry: WorktreeEntry, common: string): string | undefined {
+  /** Each value identifies a separate part of the registration. */
+  const linked = git(entry.path, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--absolute-git-dir")
+  /** Use Git's actual root and admin, paired with the raw files at the two exact paths. */
+  const [top, linkedCommon, admin] = linked.stdout.trimEnd().split("\n")
+  if (linked.code !== 0 || top !== entry.path || linkedCommon !== common || !admin || !isLinkedAdmin(common, admin)) return undefined
+  return matchesMarker(entry.path, admin) && backlink(admin) === join(entry.path, ".git")
+    && git(entry.path, "symbolic-ref", "--quiet", "HEAD").stdout.trim() === branchRef(entry.branch) ? admin : undefined
+}
+
+/** Roll back any authenticated prior intent before considering a new retirement. */
+function retireCheckout(entry: TeamTree, config: ResolvedConfig, persist: () => void): string | undefined {
+  /** Locate the one common directory permitted to own this registration. */
+  const common = commonDirectory(entry.repo)
+  if (common === undefined) return "Git common directory is unavailable"
   if (entry.retiringGitDir !== undefined) {
-    /** Repair a previously moved tree before deciding whether it is now eligible. */
+    /** A worktree can be protected after an interruption, so rollback precedes today's policy. */
     const recovery = recoverStage(runRetirementGit, entry, common)
     if (recovery !== undefined) return recovery
     delete entry.retiringGitDir
     delete entry.retirementStage
     persist()
   }
+  /** Branch protection and prefix changes govern fresh deletion only. */
+  const policy = policyReason(entry, config)
+  if (policy !== undefined) return policy
   /** Git's NUL-delimited worktree inventory carries the branch, SHA, lock and prunable fields. */
   const listed = git(entry.repo, "worktree", "list", "--porcelain", "-z")
   if (listed.code !== 0) return "Git repository or registration is unavailable"
@@ -111,16 +137,10 @@ function retireCheckout(entry: TeamTree, persist: () => void): string | undefine
   const ancestor = git(entry.repo, "merge-base", "--is-ancestor", tip.stdout.trim(), "HEAD").code
   if (ancestor !== 0) return ancestor === 1 ? "branch has unmerged commits" : "Git ancestry is unavailable"
   if (pathState !== undefined) {
-    /** Verify the live directory is this repo's linked checkout, and is on the reported branch. */
-    const registered = git(entry.path, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir")
-    if (registered.code !== 0 || registered.stdout.trimEnd() !== `${entry.path}\n${common}`
-      || git(entry.path, "symbolic-ref", "--quiet", "HEAD").stdout.trim() !== ref) return "Git registration or branch changed"
-    /** The linked admin directory must point back here and hold no in-progress Git operation. */
-    const linked = git(entry.path, "rev-parse", "--absolute-git-dir")
-    /** Git can reuse an admin name when a human recreates the same path and branch. */
-    const admin = linked.stdout.trimEnd()
-    if (linked.code !== 0 || !ownsAdmin(entry, common, admin, entry.path)) return "Git allocation ownership cannot be proved"
-    if (backlink(admin) !== join(entry.path, ".git")) return "Git registration or branch changed"
+    /** Only the exact two-way registration on this branch may proceed to ownership checks. */
+    const admin = linkedCheckoutAdmin(entry, common)
+    if (admin === undefined) return "Git registration or branch changed"
+    if (!ownsAdmin(entry, common, admin)) return "Git allocation ownership cannot be proved"
     if (["index.lock", "MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_START", "rebase-merge", "rebase-apply", "sequencer"].some((name) =>
       lstatSync(join(admin, name), { throwIfNoEntry: false }) !== undefined)) return "Git operation is still in progress"
     /** Track state is a separate proof from the filesystem inventory, which sees ignored files. */
@@ -136,7 +156,7 @@ function retireCheckout(entry: TeamTree, persist: () => void): string | undefine
   }
   if (row === undefined) return undefined
   /** A missing public path cannot be handed to Git's potentially recursive remove operation. */
-  const admin = missingAdmin(entry, common)
+  const admin = entry.allocation?.admin
   if (admin === undefined || !ownsAdmin(entry, common, admin) || backlink(admin) !== join(entry.path, ".git")) return "Git allocation ownership cannot be proved"
   return stageRetirement(runRetirementGit, entry, admin, persist, true)
 }
@@ -195,7 +215,8 @@ export function createRetirement(config: ResolvedConfig, log: (line: string) => 
             if (index === undefined) return
             /** An unchanged ownership row can be acted on under this index lock. */
             const entry = index.worktrees.find((row) => row.key === candidate.key && row.path === candidate.path
-              && row.createdAt === candidate.createdAt && row.repo === candidate.repo && row.branch === candidate.branch)
+              && row.createdAt === candidate.createdAt && row.repo === candidate.repo && row.branch === candidate.branch
+              && row.allocation?.token === candidate.allocation?.token && row.retirementStage?.token === candidate.retirementStage?.token)
             if (entry === undefined || !teamTree(entry)) return
             /** Advance past the last attempted row even if it remained untouched. */
             const advance = request.teamId === undefined && candidates.length > BATCH && index.retirementCursor !== entry.key
@@ -206,7 +227,7 @@ export function createRetirement(config: ResolvedConfig, log: (line: string) => 
             if (reason === undefined) {
               try {
                 reason = index.worktrees.some((row) => row !== entry && row.status !== "removed" && (row.key === entry.key || row.path === entry.path))
-                  ? "index has conflicting ownership" : layoutReason(root, dir, entry, config) ?? retireCheckout(entry, () => writeIndex(file, index))
+                  ? "index has conflicting ownership" : layoutReason(root, dir, entry) ?? retireCheckout(entry, config, () => writeIndex(file, index))
               } catch (error) {
                 reason = error instanceof Error && error.message.startsWith("restore the retained checkout at ") ? error.message : "checkout or cache state is unavailable"
               }

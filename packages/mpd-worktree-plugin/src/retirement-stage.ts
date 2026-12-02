@@ -4,11 +4,11 @@ import { basename, dirname, join } from "node:path"
 import { branchRef, type GitResult } from "./git.ts"
 import { canonicalPath } from "./paths.ts"
 import { clearRetirementCache, releaseRetirementCache, retirementFiles } from "./retirement-files.ts"
-import { backlink, directoryIdentity, isLinkedAdmin, ownsAdmin } from "./retirement-identity.ts"
+import { backlink, directoryIdentity, isLinkedAdmin, matchesMarker, ownsAdmin, recoverableMarker, tornBacklink } from "./retirement-identity.ts"
 import type { RetirementStage, WorktreeEntry } from "./store.ts"
 
 /** Run isolated Git commands, with an alternate index only when removing tracked files. */
-export type RetirementGit = (dir: string, args: string[], index?: string) => GitResult
+export type RetirementGit = (dir: string, args: string[], index?: string, input?: string) => GitResult
 
 /** Recovery uses the recorded private reservation, or the old fixed spelling for v1 intents. */
 function stageDir(entry: WorktreeEntry): string {
@@ -88,37 +88,69 @@ function branchStillRetirable(git: RetirementGit, entry: WorktreeEntry, admin: s
     && git(entry.repo, ["merge-base", "--is-ancestor", branchRef(entry.branch), "HEAD"]).code === 0
 }
 
-/** An existing Gitfile must be a regular file pointing to the exact saved admin. */
-function matchesMarker(path: string, admin: string): boolean {
-  /** Avoid following links or reading unrelated large files. */
-  const state = lstatSync(path, { throwIfNoEntry: false })
-  return state?.isFile() === true && state.nlink === 1 && state.size <= 65536
-    && readFileSync(path, "utf8").trimEnd() === `gitdir: ${admin}`
+/** Restore a Gitfile only when the caller has authenticated its checkout. */
+function repairMarker(path: string, other: string, dir: string, admin: string, allowMissing: boolean): boolean {
+  if (matchesMarker(path, admin)) return true
+  /** A missing Gitfile can remain after the intent removed it from the staged checkout. */
+  const marker = join(path, ".git")
+  if (!(allowMissing && lstatSync(marker, { throwIfNoEntry: false }) === undefined) && !recoverableMarker(path, other, admin)) return false
+  replacePointer(marker, join(dir, "git-marker"), `gitdir: ${admin}\n`)
+  return true
+}
+
+/** Treat a surviving file or symlink ancestor as data to preserve, never follow it during restore. */
+function pathNeedsRestore(root: string, path: string): boolean {
+  /** Git's index paths are relative and can have missing parents after removal. */
+  const parts = path.split("/")
+  if (parts.some((part) => part === "" || part === "." || part === "..") || path.includes("\ufffd")) throw new Error("unreadable tracked path in retirement index")
+  /** Walk towards the tracked file, using lstat for each component. */
+  let current = root
+  for (const part of parts) {
+    current = join(current, part)
+    /** Any surviving non-directory stops traversal, including at the tracked path itself. */
+    const state = lstatSync(current, { throwIfNoEntry: false })
+    if (state === undefined) return true
+    if (!state.isDirectory()) return false
+  }
+  return false
+}
+
+/** Fill only gaps in the saved index, preserving all surviving bytes and path types. */
+function restoreMissing(git: RetirementGit, staged: string): boolean {
+  /** NUL-delimited inventory preserves every Git filename supported by the retirement scanner. */
+  const tracks = git(staged, ["ls-files", "-z"])
+  if (tracks.code !== 0) return false
+  /** Batch the missing paths over stdin without forcing replacements. */
+  const missing = tracks.stdout.split("\0").filter((path) => path !== "" && pathNeedsRestore(staged, path))
+  return missing.length === 0 || git(staged, ["checkout-index", "--quiet", "-z", "--stdin"], undefined, missing.join("\0") + "\0").code === 0
+    || !missing.some((path) => pathNeedsRestore(staged, path))
 }
 
 /** Restore only missing tracked files from the preserved index, then put the exact checkout back. */
 function restoreStage(git: RetirementGit, entry: WorktreeEntry, admin: string, staged: string, run?: StageRun): boolean {
-  /** The marker may be absent if tracked removal finished before interruption. */
-  const marker = join(staged, ".git")
-  /** Relative or substituted pointers cannot redirect recovery to a different admin. */
-  const state = lstatSync(marker, { throwIfNoEntry: false })
-  if (state !== undefined && !matchesMarker(marker, admin)) return false
   /** Only the unchanged original index can fill gaps after tracked removal began. */
   const snapshot = entry.retirementStage?.indexHash
-  if (entry.retirementStage === undefined && (state === undefined
-    || lstatSync(join(dirname(staged), "tracked.index"), { throwIfNoEntry: false }) !== undefined)) return false
+  /** Old intents cannot establish ownership of an alternate index or a damaged marker. */
+  const dir = dirname(staged)
+  if (entry.retirementStage === undefined && (!matchesMarker(staged, admin)
+    || lstatSync(join(dir, "tracked.index"), { throwIfNoEntry: false }) !== undefined)) return false
   if (lstatSync(join(admin, "index.lock"), { throwIfNoEntry: false }) !== undefined
     || (snapshot !== undefined && indexHash(admin) !== snapshot)) return false
   /** Only this synchronous attempt can vouch for a reaped Git writing in the fresh reservation. */
-  const lock = join(dirname(staged), "tracked.index.lock")
+  const lock = join(dir, "tracked.index.lock")
   if (lstatSync(lock, { throwIfNoEntry: false }) !== undefined) {
-    if (snapshot === undefined || run?.reapedLock === undefined || run.reservation !== privateReservation(dirname(staged))
+    if (snapshot === undefined || run?.reapedLock === undefined || run.reservation !== privateReservation(dir)
       || run.reapedLock !== regularLockIdentity(lock)) return false
     unlinkSync(lock)
   }
-  if (state === undefined) replacePointer(marker, join(dirname(staged), "git-marker"), `gitdir: ${admin}\n`)
-  if (backlink(admin) !== marker) setBacklink(entry, admin, staged)
-  if (snapshot !== undefined && git(staged, ["checkout-index", "--all", "--quiet"]).code !== 0) return false
+  if (!repairMarker(staged, entry.path, dir, admin, snapshot !== undefined)) return false
+  /** Only the known physical cache can contain this intent's abandoned producer lock. */
+  const cache = join(staged, ".codegraph")
+  /** The stage journal, when present, carries both cache identity and lock ownership. */
+  const intent = entry.retirementStage
+  if (intent?.cache !== undefined && directoryIdentity(cache) === intent.cache) releaseRetirementCache(cache, intent.token)
+  if (backlink(admin) !== join(staged, ".git")) setBacklink(entry, admin, staged)
+  if (snapshot !== undefined && !restoreMissing(git, staged)) return false
   return git(entry.repo, ["worktree", "move", "--", staged, entry.path]).code === 0
 }
 
@@ -150,40 +182,39 @@ export function recoverStage(git: RetirementGit, entry: WorktreeEntry, common: s
     removeStageDir(dir)
     return undefined
   }
-  /** An old intent has no filesystem identity, so retain unless legacy creation evidence matches. */
+  /** A current intent records the inode before a move, even for a pre-token allocation. */
   const checkout = stagedExists ? staged : publicExists ? entry.path : undefined
-  if (!isLinkedAdmin(common, admin) || (intent === undefined ? !ownsAdmin(entry, common, admin, checkout)
-    : directoryIdentity(admin) !== intent.admin || (entry.allocation !== undefined && !ownsAdmin(entry, common, admin)))) return "retirement recovery has mismatched Git metadata"
-  /** Accept only either exact backlink from a move or an interrupted move. */
+  if (!isLinkedAdmin(common, admin) || (intent === undefined ? !ownsAdmin(entry, common, admin)
+    : directoryIdentity(admin) !== intent.admin || (entry.allocation != null && !ownsAdmin(entry, common, admin)))) return "retirement recovery has mismatched Git metadata"
+  /** Check both physical endpoints before allowing either pointer to be repaired. */
+  const checkoutMatches = checkout !== undefined && canonicalPath(checkout) === checkout && directoryIdentity(checkout) !== undefined
+    && (intent === undefined || directoryIdentity(checkout) === intent.checkout)
+  /** The two literal backlinks expected for this journal. */
+  const publicMarker = join(entry.path, ".git")
+  /** A known staged identity can distinguish a torn pointer from a foreign registration. */
+  const stagedMarker = join(staged, ".git")
+  /** A torn link is repairable only with pre-move identity for a checkout proved here. */
   const link = backlink(admin)
-  if (link !== join(entry.path, ".git") && link !== join(staged, ".git")) return "retirement recovery has mismatched Git backlink"
+  if (link !== publicMarker && link !== stagedMarker && !(intent !== undefined && checkoutMatches
+    && tornBacklink(admin, publicMarker, stagedMarker))) return "retirement recovery has mismatched Git backlink"
   if (publicExists && !stagedExists && intent !== undefined && intent.checkout === undefined) {
-    /** A directory reappearing at an initially missing path is never handed to Git removal. */
-    const marker = join(entry.path, ".git")
-    if (link === join(staged, ".git")) {
-      if (canonicalPath(entry.path) !== entry.path || (lstatSync(marker, { throwIfNoEntry: false }) !== undefined
-        && !matchesMarker(marker, admin))) return "checkout reappeared with different Git metadata"
+    // Roll back the registration for an initially absent checkout, preserving anything that reappeared.
+    if (link === stagedMarker) {
+      if (canonicalPath(entry.path) !== entry.path || (lstatSync(publicMarker, { throwIfNoEntry: false }) !== undefined
+        && !matchesMarker(entry.path, admin))) return "checkout reappeared with different Git metadata"
       setBacklink(entry, admin, entry.path)
     }
-  } else if (checkout !== undefined && (canonicalPath(checkout) !== checkout || directoryIdentity(checkout) === undefined
-    || (intent !== undefined && directoryIdentity(checkout) !== intent.checkout))) return `restore the retained checkout at ${staged}`
+  } else if (checkout !== undefined && !checkoutMatches) return `restore the retained checkout at ${staged}`
   else if (stagedExists) {
-    /** Only the known physical cache can contain this intent's abandoned producer lock. */
-    const cache = join(staged, ".codegraph")
-    if (intent?.cache !== undefined && directoryIdentity(cache) === intent.cache) releaseRetirementCache(cache, intent.token)
     if (!restoreStage(git, entry, admin, staged, run)) {
       return lstatSync(privateLock, { throwIfNoEntry: false }) === undefined
         ? `restore the retained checkout at ${staged}` : privateLockRefusal
     }
-  } else if (link === join(staged, ".git")) {
-    if (publicExists) {
-      // A rollback may have moved the directory back before Git updated the backlink.
-      setBacklink(entry, admin, entry.path)
-    } else if (!branchStillRetirable(git, entry, admin)) {
-      if (intent?.checkout !== undefined || intent === undefined) return `Git still registers the retirement stage at ${staged}`
-      // A missing-checkout transaction has no staged files. Restore its registration for inspection.
-      setBacklink(entry, admin, entry.path)
-    } else if (git(entry.repo, ["worktree", "remove", "--", staged]).code !== 0) return `Git still registers the retirement stage at ${staged}`
+  } else {
+    // Rollback never removes a registration. A new retirement attempt must apply current policy.
+    if (publicExists && !matchesMarker(entry.path, admin)
+      && (intent === undefined || !repairMarker(entry.path, staged, dir, admin, false))) return "retirement recovery has mismatched Gitfile"
+    if (link !== publicMarker) setBacklink(entry, admin, entry.path)
   }
   removeRegular(backlinkTemp(entry, admin))
   removeStageDir(dir)
@@ -262,7 +293,7 @@ export function stageRetirement(git: RetirementGit, entry: WorktreeEntry, admin:
       setBacklink(entry, admin, staged)
     } else {
       if (git(entry.repo, ["worktree", "move", "--", entry.path, staged]).code !== 0) return "Git refused to stage this checkout"
-      if (directoryIdentity(staged) !== checkout || backlink(admin) !== join(staged, ".git") || !branchStillRetirable(git, entry, admin)) return "Git registration or branch changed"
+      if (directoryIdentity(staged) !== checkout || !matchesMarker(staged, admin) || backlink(admin) !== join(staged, ".git") || !branchStillRetirable(git, entry, admin)) return "Git registration or branch changed"
       /** Keep the stage recoverable until its checkout has been emptied. */
       const refusal = emptyCheckout(git, entry, admin, staged, intent, persist, run)
       if (refusal !== undefined) return refusal

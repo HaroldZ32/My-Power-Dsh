@@ -1,10 +1,10 @@
 // The worktree state file: `<ws>/.mpd/worktrees/index.json`, version 1.
 //
-// Two properties matter and both are tested:
+// These properties matter and are tested:
 //   * ATOMIC WRITE — a temp file in the SAME directory then `rename`, so a crash never leaves a
 //     half-written index a later read would misparse.
-//   * TOLERANT READ — a corrupt or absent file reads as an EMPTY index, never a throw: a damaged
-//     state file must not wedge every worktree operation.
+//   * TOLERANT DISPLAY — a corrupt or absent file can read as an empty index, and invalid rows are omitted.
+//   * STRICT MUTATION — an existing index must parse in full, including every recovery journal.
 //
 // Synchronous index transactions use the same process-owned SQLite lock pattern as project admission.
 // Older hosts without the builtin keep the manual tools' in-process guard.
@@ -35,7 +35,7 @@ export interface RetirementStage {
 }
 
 /** A v4 token can safely become one path component. */
-function isToken(value: unknown): value is string {
+export function isToken(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
 }
 
@@ -150,12 +150,12 @@ export function readIndex(file: string): WorktreeIndex {
   return loadIndex(file, false) ?? emptyIndex()
 }
 
-/** Read a complete version-1 index before automatic retirement can rewrite it. */
+/** Read a complete version-1 index before a mutation can rewrite it. */
 export function readRetirementIndex(file: string): WorktreeIndex | undefined {
   return loadIndex(file, true)
 }
 
-/** Parse the index once, with an all-or-nothing read for automatic mutation. */
+/** Parse the index once, with an all-or-nothing read for mutations. */
 function loadIndex(file: string, strict: boolean): WorktreeIndex | undefined {
   try {
     /** The file's raw text; the try/catch below covers the read as well as the parse. */
@@ -166,7 +166,7 @@ function loadIndex(file: string, strict: boolean): WorktreeIndex | undefined {
     /** The index fields are narrowed before use; the array elements are checked individually. */
     const { version, worktrees, retirementCursor } = parsed as { version?: unknown; worktrees?: unknown; retirementCursor?: unknown }
     if (!Array.isArray(worktrees)) return undefined
-    /** Valid records stay available to manual tools even after an unrelated row was damaged. */
+    /** Valid records stay available to read-only display even after an unrelated row was damaged. */
     const entries = worktrees.filter(isEntry)
     if (strict && (version !== 1 || entries.length !== worktrees.length || (retirementCursor !== undefined && typeof retirementCursor !== "string"))) return undefined
     return { version: 1, worktrees: entries, ...(typeof retirementCursor === "string" ? { retirementCursor } : {}) }

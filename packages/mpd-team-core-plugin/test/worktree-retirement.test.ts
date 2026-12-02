@@ -8,10 +8,10 @@ import { resolveConfig } from "../../mpd-worktree-plugin/src/config.ts"
 import { createDshAdapter } from "../../mpd-dsh-adapter-plugin/src/index.ts"
 import { runGit, type GitResult } from "../../mpd-worktree-plugin/src/git.ts"
 import { stageRetirement, type RetirementGit } from "../../mpd-worktree-plugin/src/retirement-stage.ts"
-import { createWorktree, createWorktreeService, type MemberRef } from "../../mpd-worktree-plugin/src/ops.ts"
+import { adoptWorktree, createWorktree, createWorktreeService, type MemberRef } from "../../mpd-worktree-plugin/src/ops.ts"
 import { readIndex, writeIndex } from "../../mpd-worktree-plugin/src/store.ts"
 import { endTeam, type TeamActionDeps } from "../src/team-actions.ts"
-import { addTeamMember, createTeam, endTeamRecord, readTeam, updateTeamMember, writeTeam } from "../src/team-store.ts"
+import { addTeamMember, addTeamTask, createTeam, endTeamRecord, readTeam, updateTeamMember, updateTeamTask, writeTeam } from "../src/team-store.ts"
 import { reconcileTeamWorktrees, type WorktreeResident } from "../src/worktree-retirement.ts"
 
 /** The only directories the tests may remove. */
@@ -131,7 +131,7 @@ function makeLegacyIndex(file: string): void {
 /** The byte-exact ignore marker shipped by the measured CodeGraph producer. */
 const CACHE_IGNORE = "# CodeGraph data files — local to each machine, not for committing.\n# Ignore everything in .codegraph/ except this file itself, so transient\n# files (the database, daemon.pid, sockets, logs) never show up in git.\n*\n!.gitignore\n"
 
-test("version-1 indexes reconcile cache-only and absent checkouts after restart", async () => {
+test("retains unmarked legacy registrations until explicit adoption and reconciles an already absent unregistered seat", async () => {
   /** Neither this fixture nor its Git common directory belongs to the actual project. */
   const workspace = workspaceFixture()
   /** Use the original service writer to model a populated pre-upgrade index. */
@@ -153,22 +153,113 @@ test("version-1 indexes reconcile cache-only and absent checkouts after restart"
   git(workspace, "worktree", "add", "-qb", "unrelated", unrelated)
   rmSync(unrelated, { recursive: true })
   for (const tree of [cached, missing, unregistered]) endTeamRecord(workspace, tree.ref.teamId, "legacy archive", NOW)
-  makeLegacyIndex(join(workspace, ".mpd", "worktrees", "index.json"))
+  /** Simulate a pre-marker index on disk, including the unregistered seat. */
+  const index = join(workspace, ".mpd", "worktrees", "index.json")
+  makeLegacyIndex(index)
   /** The second service instance has no remembered worktree leases. */
   const restarted = fixtureRuntime(workspace)
-  await reconcileTeamWorktrees(restarted.deps, { workspace, sessionId: "lead", lineage: [] })
+  /** Trigger the ordinary path, including historical candidates. */
+  const caller = { workspace, sessionId: "lead", lineage: [] }
+  await reconcileTeamWorktrees(restarted.deps, caller)
+  expect(existsSync(join(cached.path, ".codegraph", "codegraph.db"))).toBe(true)
+  expect(readIndex(index).worktrees.map((row) => row.status)).toEqual(["active", "active", "removed"])
+  /** Retention protects both a surviving checkout and a stale Git registration with no checkout. */
+  const before = git(workspace, "worktree", "list", "--porcelain")
+  expect(before).toContain(cached.path)
+  expect(before).toContain(missing.path)
+  expect(before).not.toContain(unregistered.path)
+  expect(before).toContain(unrelated)
+  expect(adoptWorktree({ root: workspace, config: resolveConfig({}), log: () => {} }, {
+    key: `${cached.ref.teamId}/${cached.ref.member}`, path: cached.path, branch: cached.branch,
+  })).toMatchObject({ adopted: true })
+  expect(existsSync(cached.path)).toBe(true)
+  await reconcileTeamWorktrees(restarted.deps, caller, undefined, undefined, false)
   /** Read registrations and refs directly from Git, independently of the index. */
   const registered = git(workspace, "worktree", "list", "--porcelain")
   expect(registered).toContain(unrelated)
+  expect(registered).toContain(missing.path)
+  expect(registered).not.toContain(cached.path)
   for (const tree of [cached, missing, unregistered]) {
     expect(existsSync(tree.path)).toBe(false)
-    expect(registered).not.toContain(tree.path)
     expect(git(workspace, "rev-parse", "refs/heads/" + tree.branch)).toBe(git(workspace, "rev-parse", "HEAD"))
   }
-  expect(readIndex(join(workspace, ".mpd", "worktrees", "index.json")).worktrees.map((row) => row.status)).toEqual(["removed", "removed", "removed"])
+  expect(readIndex(index).worktrees.map((row) => row.status)).toEqual(["removed", "active", "removed"])
 })
 
-test("retains dirty, ignored, untracked, unknown cache, unmerged, changed, locked, live and manual checkouts", async () => {
+test("retains a manual allocation for a clean, cold seat on the same ended board as an automatically retired seat", async () => {
+  /** Both allocations use the same disposable repository and captain. */
+  const workspace = workspaceFixture()
+  /** The default fixture proves both children cold and grants the required lease. */
+  const { worktrees, deps } = fixtureRuntime(workspace)
+  /** A positive control on the same board proves the retirement pass ran. */
+  const automatic = fixtureTeam(workspace, worktrees, "paired ownership controls")
+  /** The persisted board provides real seat identity for both allocation paths. */
+  const board = readTeam(workspace, automatic.ref.teamId)
+  if (board === undefined) throw new Error("fixture has no board")
+  /** The manual checkout's team labels name a real seat. */
+  const member = "Manual Writer"
+  /** With an inactive handle and no work, the seat otherwise qualifies for retirement. */
+  const seat = addTeamMember(board, { name: member, description: "fixture" }, NOW)
+  writeTeam(workspace, updateTeamMember(seat, member, { status: "inactive", executorRef: "cold-manual" }))
+  /** Allocate through the real manual create API, passing both ownership labels. */
+  const manual = createWorktree({ root: workspace, config: resolveConfig({}), log: () => {} }, {
+    teamId: board.teamId, member, name: "manual",
+  })
+  /** Capture the persisted row too, so a silent tombstone or retention error fails. */
+  const index = join(workspace, ".mpd", "worktrees", "index.json")
+  /** Use the actual team/member key, which alone does not make the allocation automatic. */
+  const key = `${board.teamId}/${member}`
+  /** Keep the full original manual index entry for byte-value comparison. */
+  const before = readIndex(index).worktrees.find((row) => row.key === key)
+  expect(before).toMatchObject({ status: "active", teamId: board.teamId, member, path: manual.path })
+  expect(git(manual.path, "status", "--porcelain=v1", "--ignored")).toBe("")
+  /** The branch is already merged and must still point at this commit after end. */
+  const tip = git(workspace, "rev-parse", `refs/heads/${manual.branch}`)
+  expect(tip).toBe(git(workspace, "rev-parse", "HEAD"))
+  /** A manual allocation must stay outside the candidate scan, before later Git guards run. */
+  const leased: string[] = []
+  deps.holdColdWorktreeSession = async (id) => {
+    leased.push(id)
+    return async () => {}
+  }
+  expect(await endTeam(deps, { workspace, sessionId: "lead", lineage: [] }, { teamId: board.teamId })).toMatchObject({ ok: true, changed: true })
+  expect(leased).toEqual([`writer-${automatic.ref.teamId}`])
+  expect(existsSync(automatic.path)).toBe(false)
+  expect(existsSync(manual.path)).toBe(true)
+  expect(git(workspace, "worktree", "list", "--porcelain")).toContain(`worktree ${manual.path}\n`)
+  expect(git(workspace, "rev-parse", `refs/heads/${manual.branch}`)).toBe(tip)
+  expect(readIndex(index).worktrees.find((row) => row.key === key)).toEqual(before)
+})
+
+test.each(["pending", "claimed", "in_progress"] as const)("a %s board task assigned by a normalized owner name keeps the checkout and its activation", async (status) => {
+  /** The same Git fixture runs independently for every unfinished status. */
+  const workspace = workspaceFixture()
+  /** A cold checkout would be eligible without the nonterminal assignment. */
+  const { worktrees, deps, logs } = fixtureRuntime(workspace)
+  /** Allocate through the automatic member service so the checkout would otherwise retire. */
+  const tree = fixtureTeam(workspace, worktrees, "normalized owner")
+  /** Read the exact archived seat identities the comparator sees. */
+  const board = readTeam(workspace, tree.ref.teamId)
+  if (board === undefined) throw new Error("fixture has no board")
+  /** Preserve a stored spelling that is equivalent under the board comparator. */
+  const withTask = addTeamTask(board, { subject: "assigned work", description: "fixture", owner: " WRITER " }, NOW)
+  writeTeam(workspace, updateTeamTask(withTask, "T1", { status }, NOW))
+  /** Count release attempts independently of the final checkout state. */
+  let releases = 0
+  deps.executor = () => ({
+    kind: "native", reason: "fixture", providers: () => [],
+    spawn: async () => { throw new Error("no fixture spawn") }, send: async () => {}, interrupt: async () => {},
+    membership: () => undefined, members: () => [], releaseWorktreeActivation: async () => { releases += 1 },
+  })
+  /** Explicit end carries a live caller so it can request activation release. */
+  const caller = { workspace, sessionId: "lead", lineage: [], agent: {} }
+  expect(await endTeam(deps, caller, { teamId: tree.ref.teamId })).toMatchObject({ ok: true, changed: true })
+  expect(existsSync(tree.path)).toBe(true)
+  expect(releases).toBe(0)
+  expect(logs[0]).toContain("member ownership or completion is unconfirmed")
+})
+
+test("retains dirty, ignored, untracked, unknown cache, unmerged, changed, locked and live checkouts", async () => {
   /** All cases share a disposable repository; each MPD seat still owns a distinct checkout. */
   const workspace = workspaceFixture()
   /** Select a real Git operation or on-disk change for each negative control. */
@@ -202,15 +293,13 @@ test("retains dirty, ignored, untracked, unknown cache, unmerged, changed, locke
   })
   /** An active board remains active even when its Git directory is clean. */
   const active = fixtureTeam(workspace, worktrees, "live board")
-  /** A manual worktree with attached team fields retains its separate lifecycle. */
-  const manual = createWorktree({ root: workspace, config: resolveConfig({}), log: () => {} }, { ...active.ref, member: "Manual Writer", name: "manual" })
   /** Create enough rows to cross the fixed historical batch limit. */
   const later = fixtureTeam(workspace, worktrees, "later clean")
   endTeamRecord(workspace, later.ref.teamId, "legacy archive", NOW)
   /** The real reconciliation can rotate to a later window even across service restarts. */
   const caller = { workspace, sessionId: "lead", lineage: [] }
   for (let pass = 0; pass < 3; pass += 1) await reconcileTeamWorktrees(fixtureRuntime(workspace).deps, caller)
-  for (const tree of [...trees, active, manual]) expect(existsSync(tree.path)).toBe(true)
+  for (const tree of [...trees, active]) expect(existsSync(tree.path)).toBe(true)
   expect(existsSync(later.path)).toBe(false)
   /** Restore the modified track in the disposable checkout only. */
   const modified = trees.find((tree) => tree.name === "modified")
@@ -264,6 +353,49 @@ test("defers live or unproven checkouts until a later registry proves them idle"
   rmSync(join(tree.path, ".codegraph", "init.lock"), { recursive: true })
   await reconcileTeamWorktrees(fixtureRuntime(workspace).deps, caller)
   expect(existsSync(tree.path)).toBe(false)
+})
+
+test("a throwing second registry read releases the exact child lease and permits a safe retry", async () => {
+  /** No persistent host state participates in the injected registry failure. */
+  const workspace = workspaceFixture()
+  /** The first read succeeds, and the second throws while the lease is held. */
+  let reads = 0
+  /** After the injected failure, both reads must succeed on retry. */
+  let checkRegistry = false
+  /** Use actual retirement and temporary Git around the failing registry seam. */
+  const { worktrees, deps } = fixtureRuntime(workspace, () => {
+    reads += 1
+    if (!checkRegistry && reads === 2) throw new Error("registry temporarily unavailable")
+    return [{ id: "lead", cwd: workspace }]
+  })
+  /** Only the exact child handle from this archived seat should be leased. */
+  const tree = fixtureTeam(workspace, worktrees, "transient registry")
+  /** The worktree's stored handle, distinct from the caller's. */
+  const childId = `writer-${tree.ref.teamId}`
+  /** Model another opener being blocked until each exact lease closes. */
+  const held = new Set<string>()
+  /** Capture releases independently of whether retry succeeds. */
+  const closed: string[] = []
+  deps.holdColdWorktreeSession = async (id) => {
+    if (held.has(id)) return undefined
+    held.add(id)
+    return async () => {
+      held.delete(id)
+      closed.push(id)
+    }
+  }
+  /** Use the same end target and caller for the failing attempt and its retry. */
+  const caller = { workspace, sessionId: "lead", lineage: [] }
+  expect(await endTeam(deps, caller, { teamId: tree.ref.teamId })).toMatchObject({ ok: true, changed: true })
+  expect(reads).toBe(2)
+  expect(existsSync(tree.path)).toBe(true)
+  expect(closed).toEqual([childId])
+  expect(held.size).toBe(0)
+  checkRegistry = true
+  expect(await endTeam(deps, caller, { teamId: tree.ref.teamId })).toMatchObject({ ok: true, changed: false })
+  expect(existsSync(tree.path)).toBe(false)
+  expect(closed).toEqual([childId, childId])
+  expect(held.size).toBe(0)
 })
 
 test("a second host retaining the durable child lease blocks a cold-looking observer", async () => {
@@ -351,12 +483,12 @@ test.each(["reservation", "cache", "move", "marker", "changed-head"])("restart r
     const { runGit } = await import(source + 'git.ts');
     const { readIndex, withLock, writeIndex } = await import(source + 'store.ts');
     const file = join(workspace, '.mpd', 'worktrees', 'index.json');
-    const run = (cwd, args, index) => {
+    const run = (cwd, args, index, input) => {
       if (point === 'move' && args[0] === 'worktree' && args[1] === 'move') {
         fs.renameSync(args[3], args[4]);
         stop();
       }
-      return runGit(cwd, args, 5000, { ...process.env, ...(index ? { GIT_INDEX_FILE: index } : {}) });
+      return runGit(cwd, args, 5000, { ...process.env, ...(index ? { GIT_INDEX_FILE: index } : {}) }, undefined, input);
     };
     withLock(file, () => {
       const data = readIndex(file);
@@ -507,10 +639,10 @@ kill -STOP "$PPID"
   /** Remember the exact lock path handed to the child for inspection after rollback. */
   let privateLock = ""
   /** Inject the pause only into the alternate-index invocation. */
-  const pause: RetirementGit = (dir: string, args: string[], index?: string): GitResult => {
-    if (index === undefined) return runGit(dir, ["--no-optional-locks", ...args])
+  const pause: RetirementGit = (dir: string, args: string[], index?: string, input?: string): GitResult => {
+    if (index === undefined) return runGit(dir, ["--no-optional-locks", ...args], undefined, undefined, undefined, input)
     /** The real Git parent is killed and waited for by the normal synchronous timeout path. */
-    const result = runGit(dir, ["-c", `core.fsmonitor=${monitor}`, ...args], 1_000, { ...process.env, GIT_INDEX_FILE: index })
+    const result = runGit(dir, ["-c", `core.fsmonitor=${monitor}`, ...args], 1_000, { ...process.env, GIT_INDEX_FILE: index }, undefined, input)
     privateLock = `${index}.lock`
     expect(result.code).toBe(-2)
     expect(existsSync(privateLock)).toBe(true)
@@ -563,9 +695,9 @@ test("a late ordinary ignored file survives the final empty-directory check", ()
   /** The worktree's linked Git administration contains its original index. */
   const admin = git(tree.path, "rev-parse", "--absolute-git-dir")
   /** This fixture captures the last instant after Git removes the fresh tracked files. */
-  const race: RetirementGit = (dir: string, args: string[], index?: string): GitResult => {
+  const race: RetirementGit = (dir: string, args: string[], index?: string, input?: string): GitResult => {
     /** The same real Git subprocess, with the staged alternate Git index only for `rm`. */
-    const result = runGit(dir, args, 5_000, { ...process.env, ...(index === undefined ? {} : { GIT_INDEX_FILE: index }) })
+    const result = runGit(dir, args, 5_000, { ...process.env, ...(index === undefined ? {} : { GIT_INDEX_FILE: index }) }, undefined, input)
     if (index !== undefined && args[0] === "rm" && result.code === 0) writeFileSync(join(dir, "late.log"), "keep this late ignored file")
     return result
   }

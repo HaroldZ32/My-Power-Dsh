@@ -1798,11 +1798,16 @@ async function runDispatchBody(
     let ledger = pruned.ledger
     /** The pairs the transport actually accepted, which are the ones recorded. */
     const sent: typeof plan.pairs = []
-    /** The plan's skips plus any pairing whose message failed, so nothing is dropped silently. */
+    /** The plan's skips plus every planned pairing that could not be delivered or claimed. */
     const skipped = [...plan.skipped]
-    for (const pair of plan.pairs) {
-      // A pass suspended on an earlier send cannot wake another seat after the board ends.
-      if (readTeam(workspace, opened.teamId)?.endedAt !== undefined) break
+    for (const [index, pair] of plan.pairs.entries()) {
+      // An earlier send can yield to team end. Report the rest without opening their dispatch windows.
+      if (readTeam(workspace, opened.teamId)?.endedAt !== undefined) {
+        for (const unsent of plan.pairs.slice(index)) {
+          skipped.push({ taskId: unsent.taskId, subject: unsent.subject, reason: "team ended before dispatch delivery" })
+        }
+        break
+      }
       // THE DISPATCH WINDOW (CodeRabbit #81 D2): the send below cold-resumes an absent child, whose
       // first `agent/pre-step` runs BEFORE this pass writes the owner. The window is open around the
       // WHOLE pairing — send, re-read and compare-and-set — so that first step is neither marked idle
@@ -2236,10 +2241,9 @@ function boundEndedTeamOf(caller: TeamActionCaller): TeamRecord | undefined {
  * ancestor, or by the persona title matching a seat's ROLE, then its stored name — cannot borrow captaincy. A
  * session the record cannot name at all is still read as a Lead fork (the plane's stated bound).
  *
- * AN ALREADY-ENDED TEAM IS A REPORTED NO-OP (`changed: false`) that returns the FIRST ending's instant
- * and reason — for a declared id AND for the default target, where {@link boundEndedTeamOf} recovers
- * the ended team the session's index still names. A retry is therefore safe, and the audit trail is
- * never restamped.
+ * A repeat returns `changed: false` for the team record and keeps the first ending's instant and reason.
+ * This applies to a declared id and to the default target recovered by {@link boundEndedTeamOf}.
+ * Both paths retry checkout cleanup without restamping the archive or appending a second journal row.
  *
  * IT DOES NOT LIFT A WORKSPACE HALT. The hold `halt` writes is WORKSPACE-WIDE, not team-scoped: it
  * pauses every team of the workspace, so clearing it from one team's ending would silently resume a

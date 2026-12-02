@@ -17,7 +17,8 @@
 | `mpd_worktree_list {}` | 把每条记录与 `git worktree list --porcelain` 合并：`name, path, branch, repo, exists, dirty, ahead, behind, merged`。 |
 | `mpd_worktree_status { name }` | 单个 worktree 的同一条记录。未知名字是结构化拒绝，并列出已知名字。 |
 | `mpd_worktree_merge { name, into?, force? }` | 用 `git merge --no-ff` 把分支合并进主 checkout 的当前分支。冲突时执行 abort 并返回 `{ merged: false, conflicts }`，不改变任何东西。 |
-| `mpd_worktree_remove { name, force? }` | 删除 worktree 目录并删除其分支。dirty 或未合并的 worktree 在缺少 `force: true` 时拒绝；目录已缺失则执行 prune，不视为错误。 |
+| `mpd_worktree_remove { name, force? }` | 删除工作树及其分支。已自动回收的记录仅会尝试删除保留的分支；Git 会拒绝删除仍被检出的分支。 |
+| `mpd_worktree_adopt { key, path, branch }` | 经操作者明确确认后，为一条旧版团队工作树记录登记当前的 Git 身份，供日后自动回收。 |
 
 `merged` 表示该分支是主 checkout 当前分支的祖先。`ahead`/`behind` 来自
 `git rev-list --left-right --count <branch>...<main>`。
@@ -64,7 +65,7 @@
 
 ```json
 { "version": 1, "worktrees": [
-  { "key": "plan-abc/senior-engineer", "name": "plan-abc/senior-engineer",
+  { "key": "plan-abc/Senior Engineer", "name": "plan-abc/senior-engineer",
     "teamId": "plan-abc", "member": "Senior Engineer", "repo": "/abs/repo",
     "path": "/abs/ws/.mpd/worktrees/plan-abc/senior-engineer",
     "branch": "agent/plan-abc/senior-engineer", "base": "main",
@@ -73,8 +74,9 @@
 ```
 
 团队成员 `key` 为 `<teamId>/<member>`，其余为 `manual/<name>`。`status` 是 `active`、`merged` 或
-`removed`。写入是原子的（同目录临时文件 + `rename`）；损坏或缺失的文件读作**空索引**，而不是让所有
-操作卡死，畸形记录会被丢弃。
+`removed`。写入通过同目录临时文件和 `rename` 原子完成。“列表”和“状态”可以把无法读取的索引视为空索引，
+也可以仅显示有效记录。创建、重新附接、合并、删除、认领旧记录和自动回收都要求现有索引为完整的版本 1。索引无法读取、
+版本不受支持或记录格式错误时，操作会停止并保留原文件。首次创建工作树会初始化缺失的索引，自动回收遇到缺失的索引会跳过。
 
 ## 保证
 
@@ -116,14 +118,19 @@
 团队正常结束后，或随后进行顶层操作时，MPD 可在执行器关闭并确认持有对应会话的写入租约后，回收已停用成员的干净工作树。
 Git 会保留分支。未合并提交、本地更改、无法识别或普通忽略的数据、Git 锁和归属不明的工作树都会保留。
 Cellwork 的规划、执行和嵌套团队工作树保留供手动处理，因为成员换绑后，旧会话可能仍被原执行器持有。
-当前会话的租约只能证明当前会话的归属。
+当前会话的租约只能证明当前会话的归属。只要成员记录中仍有 `handoff`，即使团队已结束，压缩或重启会话后的
+工作树也可能继续保留。请确认旧会话已关闭，并检查工作树及其分支后再使用 `mpd_worktree_remove { name }`。
 
-新分配记录确切的 Git 管理目录路径和随机标记。没有该标记的版本 1 记录需要匹配 Git 反向指针及工作树分支，
-并验证创建时间。Git 管理目录和工作树目录的文件系统创建时间都必须早于记录中的创建毫秒。
-如果工作树目录缺失，则改为检查 Git 反向指针文件的创建时间，并按工作树目录名最多试探 32 个 Git 管理目录名。
-创建时间不可用、发生在记录的同一毫秒或晚于记录时，都会保留注册供检查。
+新分配记录确切的 Git 管理目录路径和随机标记。若版本 1 记录缺少标记，MPD 会保留现有工作树和 Git 注册信息。
+仅凭路径、分支和创建时间无法区分原来的工作树与后来放到同一路径的工作树。
 
-MPD 先记录私有暂存路径，再移动工作树。后续操作可恢复原工作树，或完成对空暂存目录的回收。
+需要让确属团队的旧工作树参与自动回收时，请先用 `mpd_worktree_status { name }` 和 Git 核对原工作树仍在原路径、
+原分支上，再从原工作区由操作者明确确认并调用 `mpd_worktree_adopt { key, path, branch }`。`key` 使用团队 ID 和成员
+显示名的原始拼写，例如 `plan-abc/Senior Engineer`。`path` 必须为记录中的完整绝对路径，`branch` 必须为确切的短
+分支名。工具核对两个方向的 Git 指针，仅为当前工作树记录身份。工作树、分支及现有改动会保留，自动回收仍需满足其余
+条件。如果工作树已缺失或无法确认归属，请先检查 Git 的注册信息；认领要求原工作树仍存在。
+
+MPD 先记录私有暂存路径，再移动工作树。后续操作先回滚可验证的暂存记录，再根据当前策略决定是否重新回收。
 CodeGraph 清理接受已识别的数据库和生成文件，包括未修改且由 Git 跟踪的生成版 `.gitignore`。
 中断后，只有同时匹配日志令牌与缓存目录身份，MPD 才会释放自己的锁。
 初始化程序的锁和归属不明的旧暂存目录会保留供检查。保留的工作树仍可通过 `mpd_worktree_remove` 手动处理。

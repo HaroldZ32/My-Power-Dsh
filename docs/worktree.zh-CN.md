@@ -72,7 +72,8 @@ reattach 恢复都会以 `protected-branch` 拒绝 `protectedBranches` 中的分
 | `mpd_worktree_list {}` | 把 `git worktree list --porcelain` 与索引合并；每条报告 `{ name, path, branch, repo, exists, dirty, ahead, behind, merged }` |
 | `mpd_worktree_status { name }` | 单个条目的同一份记录；未知名字是结构化错误 |
 | `mpd_worktree_merge { name, into?, force? }` | 把成员分支 `git merge --no-ff` 进 `into`（默认主 checkout 的当前分支）；拒绝上述条件；成功则把条目标为已合并并返回 commit，冲突则中止并返回 `{ merged: false, conflicts: [...] }` |
-| `mpd_worktree_remove { name, force? }` | 移除工作树并删除分支；未合并或有脏改动时拒绝，除非 `force`；路径已不存在按 prune 处理，不算错误 |
+| `mpd_worktree_remove { name, force? }` | 删除工作树和分支。有改动或未合并的工作树需要 `force`；已自动回收的记录只会尝试删除保留的分支。 |
+| `mpd_worktree_adopt { key, path, branch }` | 操作者核对并明确确认旧工作树后，为该工作树登记当前 Git 身份，供日后自动回收。 |
 
 分支默认是 `<branchPrefix><slug>`（`branchPrefix` 默认 `agent/`）。经由服务创建的成员使用 D3 形状
 `agent/<teamId>/<memberSlug>`；`base` 默认主 checkout 的当前 `HEAD`（分离头时用 SHA）。
@@ -112,8 +113,9 @@ reattach 恢复都会以 `protected-branch` 拒绝 `protectedBranches` 中的分
 - 手动结束和自动结束团队使用相同的回收检查。团队必须已经归档，且 MPD 能够确认成员的执行器和工作树已不再
   使用。后续顶层会话回合或团队审批会重试旧运行或清理中断留下的条目。每轮最多检查索引中的八棵工作树，重启后
   也会接着轮转检查。Cellwork 规划、执行和嵌套团队的工作树会保留，因为当前会话的租约无法确认前任成员的会话
-  已关闭。[插件契约](../packages/mpd-worktree-plugin/README.zh-CN.md#自动回收团队工作树) 说明了 MPD 如何验证旧版
-  Git 分配以及如何恢复中断的暂存操作。
+  已关闭。成员记录中仍有 `handoff` 时也会保留工作树。确认旧会话已关闭，并检查工作树和分支后，可用
+  `mpd_worktree_remove { name }` 手动处理。缺少分配标记的旧记录需要操作者明确认领。
+  [插件说明](../packages/mpd-worktree-plugin/README.zh-CN.md#自动回收团队工作树) 提供认领步骤和中断恢复办法。
 - 回收会保留分支的最新提交、手工创建的工作树和项目持有的 checkout。有已跟踪文件改动、未合并提交、用户文件
   （包括被忽略的文件）、未知 CodeGraph 条目、锁或 Git 状态不匹配的工作树都会保留。可回收的缓存包括已确认
   完成的 CodeGraph 数据库、生成的忽略文件和 MPD 初始化冷却标记。数据库附属文件和守护进程文件会保留。

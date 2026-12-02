@@ -5,8 +5,8 @@
 // Error policy: a REFUSAL throws {@link WorktreeError} carrying a machine-readable `code`; an expected
 // NEGOTIATION (a merge conflict) is DATA in the return value (`{ merged: false, conflicts }`) and never
 // a throw. The service methods NEVER throw — they degrade to `undefined` plus ONE log line (D4).
-import { existsSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { existsSync, lstatSync } from "node:fs"
+import { dirname, join, resolve } from "node:path"
 import type { ResolvedConfig } from "./config.ts"
 import {
   addWorktree,
@@ -31,9 +31,9 @@ import {
   worktreePaths,
 } from "./git.ts"
 import { canonicalPath, isUnderRoot, isValidName, slugify } from "./paths.ts"
-import { createRetirement, type RetirementRequest } from "./retirement.ts"
-import { createAllocation } from "./retirement-identity.ts"
-import { readIndex, withLock, writeIndex, type WorktreeAllocation, type WorktreeEntry, type WorktreeStatus } from "./store.ts"
+import { commonDirectory, createRetirement, layoutReason, linkedCheckoutAdmin, policyReason, teamTree, type RetirementRequest } from "./retirement.ts"
+import { createAllocation, ownsAdmin } from "./retirement-identity.ts"
+import { emptyIndex, readIndex, readRetirementIndex, withLock, writeIndex, type WorktreeAllocation, type WorktreeEntry, type WorktreeIndex } from "./store.ts"
 
 /** Everything one operation needs: the CALLING session's workspace root, the effective config, one log sink. */
 export interface WorktreeDeps {
@@ -283,6 +283,8 @@ interface CreatePlan {
   reattachBranch?: boolean
   /** The stale record this recovery replaces; only that record stops counting as a name/cap clash. */
   replaceKey?: string
+  /** Repository whose stale registration may need pruning before reattaching. */
+  recoverRepo?: string
 }
 
 /**
@@ -296,14 +298,12 @@ function messageOf(error: unknown): string {
 
 /**
  * Looks one record up by display name or key.
- * @param file the state-file path.
+ * @param index the already-read index for this operation.
  * @param name the name or key the caller supplied.
  * @returns the record.
  * @throws WorktreeError `unknown-worktree` naming every known record.
  */
-function findEntry(file: string, name: string): WorktreeEntry {
-  /** The index as this call reads it. */
-  const index = readIndex(file)
+function findEntry(index: WorktreeIndex, name: string): WorktreeEntry {
   /** The record addressed by its display name or its key (team entries answer to both). */
   const entry = index.worktrees.find((candidate) => candidate.name === name || candidate.key === name)
   if (entry === undefined) {
@@ -317,13 +317,48 @@ function findEntry(file: string, name: string): WorktreeEntry {
   return entry
 }
 
+/** Mutations may initialize a missing index, but must preserve every row of an existing index. */
+function mutationIndex(file: string): WorktreeIndex {
+  /** An absent file is distinct from an unreadable file or a link. */
+  const stat = lstatSync(file, { throwIfNoEntry: false })
+  if (stat === undefined) return emptyIndex()
+  /** Parse only a regular file, and require its complete schema before changing Git. */
+  const index = stat.isFile() && stat.nlink === 1 ? readRetirementIndex(file) : undefined
+  if (index === undefined) throw new WorktreeError("invalid-index", `cannot read the complete worktree index at ${file}; restore or repair it before retrying`)
+  return index
+}
+
+/** Keep every operation from invalidating a Git registration that an interrupted retirement owns. */
+function pendingRetirement(): WorktreeError {
+  return new WorktreeError("retirement-pending", "automatic retirement recovery needs the checkout's existing Git registration; retry after the next top-level turn")
+}
+
+/** Git's unscoped prune must preserve interrupted transactions in the same common directory. */
+function pruneForMutation(repo: string, index: WorktreeIndex): void {
+  if (index.worktrees.some((row) => row.retiringGitDir !== undefined)) {
+    /** Linked source checkouts can have distinct tops while sharing these same Git registrations. */
+    const common = runGit(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
+    if (common.code !== 0) throw new WorktreeError("git-failed", "cannot identify Git common directory before pruning")
+    /** Only pending journals belonging to this repository can be affected by its prune. */
+    const registrations = join(canonicalPath(common.stdout.trimEnd()), "worktrees")
+    if (index.worktrees.some((row) => row.retiringGitDir !== undefined && dirname(row.retiringGitDir) === registrations)) throw pendingRetirement()
+  }
+  pruneWorktrees(repo)
+}
+
+/** A plan can supersede a record by its key, display name or canonical checkout path. */
+function matchesCreate(row: WorktreeEntry, key: string, name: string, path: string): boolean {
+  return row.key === key || row.name === name || canonicalPath(row.path) === canonicalPath(path)
+}
+
 /**
  * Creates one worktree and records it, applying every rule of `mpd_worktree_create` to a plan.
  * @param deps the call dependencies.
  * @param plan the resolved name, path, branch and optional identity.
+ * @param locked the complete index held by the member reattach transaction, when supplied.
  * @returns the created record's contract fields.
  */
-function createEntry(deps: WorktreeDeps, plan: CreatePlan): CreateResult {
+function createEntry(deps: WorktreeDeps, plan: CreatePlan, locked?: WorktreeIndex): CreateResult {
   /** The repository the worktree belongs to (canonical toplevel). */
   const repo = resolveRepo(deps, plan.repo)
   if (!isUnderRoot(deps.root, plan.path)) {
@@ -337,15 +372,15 @@ function createEntry(deps: WorktreeDeps, plan: CreatePlan): CreateResult {
   const key = plan.teamId !== undefined && plan.member !== undefined ? plan.teamId + "/" + plan.member : "manual/" + plan.name
   /** The state file this mutation serializes on. */
   const file = indexFile(deps)
-  return withLock(file, () => {
-    /** The index read INSIDE the critical section, so the checks see the file this call will write. */
-    const index = readIndex(file)
+  /** Validate replacements and allocate while holding the same index snapshot. */
+  const create = (index: WorktreeIndex): CreateResult => {
+    if (index.worktrees.some((row) => row.retiringGitDir !== undefined && matchesCreate(row, key, plan.name, plan.path))) throw pendingRetirement()
     /** An active record that already owns this name, key or path, other than the stale record being replaced. */
     const clash = index.worktrees.find(
       (candidate) =>
         candidate.status === "active" &&
         candidate.key !== plan.replaceKey &&
-        (candidate.name === plan.name || candidate.key === key || canonicalPath(candidate.path) === canonicalPath(plan.path)),
+        matchesCreate(candidate, key, plan.name, plan.path),
     )
     if (clash !== undefined) {
       throw new WorktreeError(
@@ -359,6 +394,7 @@ function createEntry(deps: WorktreeDeps, plan: CreatePlan): CreateResult {
     if (existsSync(plan.path)) {
       throw new WorktreeError("path-exists", `"${plan.path}" already exists on disk; remove it or pick another name`)
     }
+    if (plan.recoverRepo !== undefined) pruneForMutation(plan.recoverRepo, index)
     /** The records the cap counts: the stale record being replaced frees its own slot. */
     const active = index.worktrees.filter((candidate) => candidate.status === "active" && candidate.key !== plan.replaceKey)
     if (active.length >= deps.config.max) {
@@ -442,9 +478,7 @@ function createEntry(deps: WorktreeDeps, plan: CreatePlan): CreateResult {
       ...(allocation === undefined ? {} : { allocation }),
     }
     /** Older records for the same identity (a removed/merged tombstone) are superseded by this one. */
-    const kept = index.worktrees.filter(
-      (candidate) => !(candidate.key === key || candidate.name === plan.name || canonicalPath(candidate.path) === canonicalPath(plan.path)),
-    )
+    const kept = index.worktrees.filter((candidate) => !matchesCreate(candidate, key, plan.name, plan.path))
     try {
       writeIndex(file, { ...index, worktrees: [...kept, entry] })
     } catch (error) {
@@ -465,7 +499,8 @@ function createEntry(deps: WorktreeDeps, plan: CreatePlan): CreateResult {
       throw error
     }
     return { name: plan.name, path: plan.path, branch: plan.branch, base, repo }
-  })
+  }
+  return locked === undefined ? withLock(file, () => create(mutationIndex(file))) : create(locked)
 }
 
 /**
@@ -501,6 +536,58 @@ export function createWorktree(deps: WorktreeDeps, args: CreateArgs): CreateResu
   })
 }
 
+/** An operator confirms the full identity of one live legacy checkout. */
+export interface AdoptArgs {
+  /** The exact team/member record key, with its original spelling. */
+  readonly key: string
+  /** The exact absolute checkout path observed by the operator. */
+  readonly path: string
+  /** The exact checked-out branch observed by the operator. */
+  readonly branch: string
+}
+
+/** Record present-day provenance for the one worktree the operator explicitly confirmed. */
+export function adoptWorktree(deps: WorktreeDeps, args: AdoptArgs): { adopted: true } {
+  /** Adoption uses the same complete index and lock as the cleanup it can later authorize. */
+  const file = indexFile(deps)
+  return withLock(file, () => {
+    /** Require an intact index even when the user knows the candidate's location. */
+    const index = mutationIndex(file)
+    /** Only the exact key is accepted, with no display-name or normalized lookup. */
+    const rows = index.worktrees.filter((row) => row.key === args.key)
+    /** The exact record must still describe the worktree the operator inspected. */
+    const entry = rows[0]
+    if (rows.length !== 1 || entry === undefined || !teamTree(entry) || entry.path !== args.path || entry.branch !== args.branch) {
+      throw new WorktreeError("adoption-mismatch", "confirm the exact key, absolute path and branch of one recorded team checkout")
+    }
+    if (entry.retiringGitDir !== undefined) throw pendingRetirement()
+    if (index.worktrees.some((row) => row !== entry && row.status !== "removed" && row.path === entry.path)) {
+      throw new WorktreeError("adoption-mismatch", "more than one live record claims this checkout path")
+    }
+    /** Use the same boundary and branch policy that fresh retirement would apply. */
+    const blocked = layoutReason(deps.root, worktreeDir(deps), entry) ?? policyReason(entry, deps.config)
+    if (blocked !== undefined) throw new WorktreeError("adoption-refused", blocked)
+    /** Neither Git nor adoption may infer a registration from a missing or substituted directory. */
+    const common = commonDirectory(entry.repo)
+    /** Both raw pointer directions, the exact linked admin and the branch must agree. */
+    const admin = common === undefined ? undefined : linkedCheckoutAdmin(entry, common)
+    if (common === undefined || admin === undefined || !isGitManaged(entry)) {
+      throw new WorktreeError("adoption-refused", "the recorded branch and checkout are not a live two-way Git registration")
+    }
+    if (entry.allocation != null) {
+      if (!ownsAdmin(entry, common, admin)) throw new WorktreeError("adoption-refused", "the live checkout differs from the recorded Git allocation")
+      return { adopted: true }
+    }
+    /** Mint proof for this observed allocation only after the explicit confirmation. */
+    const allocation = createAllocation(common, admin, entry.path, true)
+    if (allocation === null) throw new WorktreeError("adoption-refused", "Git registration changed during adoption")
+    entry.allocation = allocation
+    delete entry.retirementReason
+    writeIndex(file, index)
+    return { adopted: true }
+  })
+}
+
 /**
  * Whether git still lists the recorded path as a worktree of the entry's repository.
  *
@@ -532,7 +619,7 @@ function isGitManaged(entry: WorktreeEntry): boolean {
  * @throws WorktreeError `invalid-branch`, `protected-branch`, `branch-missing`, `unregistered-worktree`
  *   or `branch-mismatch`; every message names the record, the recorded branch and what git reports.
  */
-function revalidateRecordedBranch(deps: WorktreeDeps, entry: WorktreeEntry, repo: string, operation: "remove" | "merge"): void {
+function revalidateRecordedBranch(deps: WorktreeDeps, entry: WorktreeEntry, repo: string, operation: "remove" | "merge", branchOnly: boolean = false): void {
   /** The record half every refusal names: the addressable name and the stable key. */
   const record = `"${entry.name}" (${entry.key})`
   if (!isValidBranch(repo, entry.branch)) {
@@ -542,7 +629,7 @@ function revalidateRecordedBranch(deps: WorktreeDeps, entry: WorktreeEntry, repo
     )
   }
   /** Whether the recorded worktree directory is still present on disk. */
-  const pathPresent = existsSync(entry.path)
+  const pathPresent = !branchOnly && existsSync(entry.path)
   /** Whether git still lists that path as a worktree of the recorded repository. */
   const managed = pathPresent && isGitManaged(entry)
   /** The branch git reports for the live worktree; undefined for a vanished or unmanaged path. */
@@ -654,7 +741,7 @@ export function listWorktrees(deps: WorktreeDeps): WorktreeRecord[] {
  */
 export function worktreeStatus(deps: WorktreeDeps, name: string): WorktreeRecord {
   /** The record the caller addressed. */
-  const entry = findEntry(indexFile(deps), typeof name === "string" ? name.trim() : "")
+  const entry = findEntry(readIndex(indexFile(deps)), typeof name === "string" ? name.trim() : "")
   return recordOf(entry)
 }
 
@@ -673,9 +760,11 @@ export function mergeWorktree(deps: WorktreeDeps, args: MergeArgs): MergeResult 
 
 /** Keep the checked-out branch and its index row stable through the whole merge. */
 function mergeRecordedWorktree(deps: WorktreeDeps, args: MergeArgs, file: string): MergeResult {
+  /** The complete index that will be written after the Git operation. */
+  const index = mutationIndex(file)
   /** The record the caller addressed. */
-  const entry = findEntry(file, typeof args.name === "string" ? args.name.trim() : "")
-  if (entry.retiringGitDir !== undefined) throw new WorktreeError("retirement-pending", "automatic retirement recovery needs the checkout's existing Git registration; retry after the next top-level turn")
+  const entry = findEntry(index, typeof args.name === "string" ? args.name.trim() : "")
+  if (entry.retiringGitDir !== undefined) throw pendingRetirement()
   if (entry.status !== "active") {
     throw new WorktreeError("not-active", `"${entry.name}" is ${entry.status}, not active; nothing to merge`)
   }
@@ -721,14 +810,8 @@ function mergeRecordedWorktree(deps: WorktreeDeps, args: MergeArgs, file: string
   }
   /** The merge commit the main checkout now points at. */
   const commit = headSha(repo) ?? ""
-  /** Re-read the index for its sibling entries and reconciliation state. */
-  const index = readIndex(file)
-  /** The record this merge addresses. */
-  const target = index.worktrees.find((candidate) => candidate.key === entry.key)
-  if (target !== undefined) {
-    target.status = "merged"
-    writeIndex(file, index)
-  }
+  entry.status = "merged"
+  writeIndex(file, index)
   return { merged: true, branch: entry.branch, into, commit }
 }
 
@@ -747,9 +830,11 @@ export function removeWorktree(deps: WorktreeDeps, args: RemoveArgs): RemoveResu
 
 /** Serialize an explicit removal with automatic retirement of the same registration. */
 function removeRecordedWorktree(deps: WorktreeDeps, args: RemoveArgs, file: string): RemoveResult {
+  /** The complete index that will be written after the Git operation. */
+  const index = mutationIndex(file)
   /** The record the caller addressed. */
-  const entry = findEntry(file, typeof args.name === "string" ? args.name.trim() : "")
-  if (entry.retiringGitDir !== undefined) throw new WorktreeError("retirement-pending", "automatic retirement recovery needs the checkout's existing Git registration; retry after the next top-level turn")
+  const entry = findEntry(index, typeof args.name === "string" ? args.name.trim() : "")
+  if (entry.retiringGitDir !== undefined) throw pendingRetirement()
   if (entry.status === "removed" && entry.branchPending !== true && entry.retired !== true) {
     return { removed: true, name: entry.name, path: entry.path, branch: entry.branch, branchDeleted: false }
   }
@@ -759,17 +844,19 @@ function removeRecordedWorktree(deps: WorktreeDeps, args: RemoveArgs, file: stri
     throw new WorktreeError("not-a-repo", `repository "${entry.repo}" is not a git checkout any more; refusing to touch it`)
   }
   assertRepoInWorkspace(deps, repo)
-  /** The worktree root the recorded path must stay inside. */
+  /** A retired or previously removed checkout owns only its branch, even if the path was reused. */
+  const branchOnly = entry.status === "removed"
+  /** The worktree root the recorded path must stay inside before any checkout mutation. */
   const treeRoot = worktreeDir(deps)
-  if (!isUnderRoot(treeRoot, entry.path)) {
+  if (!branchOnly && !isUnderRoot(treeRoot, entry.path)) {
     throw new WorktreeError(
       "outside-workspace",
       `recorded path "${entry.path}" is outside the worktree root "${treeRoot}"; refusing to remove it`,
     )
   }
-  revalidateRecordedBranch(deps, entry, repo, "remove")
+  revalidateRecordedBranch(deps, entry, repo, "remove", branchOnly)
   /** Whether the worktree directory carries uncommitted changes. */
-  const dirty = existsSync(entry.path) && isDirty(entry.path)
+  const dirty = !branchOnly && existsSync(entry.path) && isDirty(entry.path)
   /** The main checkout's current ref. */
   const head = headOf(repo)
   /** Whether the branch holds commits the main checkout does not have; the full ref names the BRANCH. */
@@ -782,7 +869,7 @@ function removeRecordedWorktree(deps: WorktreeDeps, args: RemoveArgs, file: stri
       `"${entry.name}" is ${dirty ? "dirty (uncommitted changes)" : "unmerged (commits the main checkout does not have)"}; pass force:true to discard it`,
     )
   }
-  if (existsSync(entry.path)) {
+  if (!branchOnly && existsSync(entry.path)) {
     /** Whether git itself still lists the recorded path as a worktree of the recorded repository. */
     const registered = worktreePaths(repo).some((path) => canonicalPath(path) === canonicalPath(entry.path))
     if (!registered) {
@@ -794,29 +881,22 @@ function removeRecordedWorktree(deps: WorktreeDeps, args: RemoveArgs, file: stri
     /** git's failure text for the removal, or undefined. */
     const failure = removeWorktreePath(repo, entry.path, force)
     if (failure !== undefined) throw new WorktreeError("git-failed", `git worktree remove failed: ${failure}`)
-  } else {
-    // The contract's own rule: a missing path is PRUNED, not an error.
-    pruneWorktrees(repo)
+  } else if (!branchOnly) {
+    pruneForMutation(repo, index)
   }
   /** Whether the branch still exists after the directory went away. */
   const branchPresent = branchExists(repo, entry.branch)
   /** git's failure text for the branch deletion, or undefined. */
   const branchFailure = branchPresent ? deleteBranch(repo, entry.branch, force) : undefined
-  /** The terminal status this removal records. */
-  const status: WorktreeStatus = "removed"
-  /** Re-read the index for its sibling entries and reconciliation state. */
-  const index = readIndex(file)
-  /** The record this removal addresses. */
-  const target = index.worktrees.find((candidate) => candidate.key === entry.key)
-  if (target !== undefined) {
-    target.status = status
-    delete target.retired
-    delete target.retirementReason
-    // A failed branch deletion remains retryable through the manual tool.
-    if (branchFailure === undefined) delete target.branchPending
-    else target.branchPending = true
-    writeIndex(file, index)
+  entry.status = "removed"
+  if (branchFailure === undefined) {
+    delete entry.retired
+    delete entry.branchPending
+  } else {
+    entry.branchPending = true
   }
+  delete entry.retirementReason
+  writeIndex(file, index)
   return {
     removed: true,
     name: entry.name,
@@ -844,42 +924,40 @@ export function createForMember(deps: WorktreeDeps, ref: MemberRef): { path: str
   const key = ref.teamId + "/" + ref.member
   /** The state file this call reads. */
   const file = indexFile(deps)
-  /** An active record for this pair, when one exists. */
-  const existing = readIndex(file).worktrees.find((candidate) => candidate.key === key && candidate.status === "active")
-  if (existing?.retiringGitDir !== undefined) return undefined
-  // Only a directory git STILL MANAGES may be returned: a leftover directory whose registration git
-  // dropped is not a worktree, and handing it to the child would point the member at a dead cwd.
-  if (existing !== undefined && existsSync(existing.path) && isGitManaged(existing)) {
-    return { path: existing.path, branch: existing.branch }
-  }
-  /** The old base pointer a recovery keeps, when it still resolves; reattaching itself never resets a ref. */
-  let recoveredBase: string | undefined
-  if (existing !== undefined) {
-    // The recorded directory is GONE or unmanaged: prune git's stale registration. The create below
-    // REPLACES the record (outside the name/cap clash) and writes the fresh one only on success, so a
-    // failed recovery keeps the old record and stays retryable instead of wedging on `branch-exists`.
-    /** The vanished record's repository, when it still resolves; only a CONTAINED repo may be pruned. */
-    const recordedRepo = repoTopLevel(existing.repo)
-    if (recordedRepo !== undefined) {
-      assertRepoInWorkspace(deps, recordedRepo)
-      pruneWorktrees(recordedRepo)
-      if (resolvesToCommit(recordedRepo, existing.base)) recoveredBase = existing.base
+  /** Check reuse, reattach and creation against the same journal snapshot. */
+  return withLock(file, () => {
+    /** Member reattach is a mutation and must validate every journal in the index. */
+    const index = mutationIndex(file)
+    /** The nested layout shared with automatic retirement. */
+    const name = teamSlug + "/" + memberSlug
+    /** The canonical directory the plan may create. */
+    const path = join(worktreeDir(deps), teamSlug, memberSlug)
+    if (index.worktrees.some((row) => row.retiringGitDir !== undefined && matchesCreate(row, key, name, path))) throw pendingRetirement()
+    /** A previously allocated active checkout, when there is one. */
+    const existing = index.worktrees.find((candidate) => candidate.key === key && candidate.status === "active")
+    if (existing !== undefined && existsSync(existing.path) && isGitManaged(existing)) {
+      return { path: existing.path, branch: existing.branch }
     }
-  }
-  /** The creation result, reduced to the two fields the service contract exposes. */
-  const result = createEntry(deps, {
-    name: teamSlug + "/" + memberSlug,
-    path: join(worktreeDir(deps), teamSlug, memberSlug),
-    branch: deps.config.branchPrefix + teamSlug + "/" + memberSlug,
-    teamId: ref.teamId,
-    member: ref.member,
-    ...(recoveredBase === undefined ? {} : { base: recoveredBase }),
-    // Recovery may reattach the pair's existing branch instead of failing `branch-exists`; git keeps
-    // every commit and refuses an unsafe attach (branch checked out elsewhere).
-    reattachBranch: existing !== undefined,
-    ...(existing === undefined ? {} : { replaceKey: existing.key }),
+    /** A vanished registration may be pruned only in a contained repository. */
+    const recoverRepo = existing === undefined ? undefined : repoTopLevel(existing.repo)
+    if (recoverRepo !== undefined) assertRepoInWorkspace(deps, recoverRepo)
+    /** Preserve the old base when it still resolves, without resetting the existing branch. */
+    const recoveredBase = existing !== undefined && recoverRepo !== undefined && resolvesToCommit(recoverRepo, existing.base)
+      ? existing.base : undefined
+    /** Git preserves all commits on a reattached branch and refuses one checked out elsewhere. */
+    const result = createEntry(deps, {
+      name,
+      path,
+      branch: deps.config.branchPrefix + name,
+      teamId: ref.teamId,
+      member: ref.member,
+      ...(recoverRepo === undefined ? {} : { recoverRepo }),
+      ...(recoveredBase === undefined ? {} : { base: recoveredBase }),
+      reattachBranch: existing !== undefined,
+      ...(existing === undefined ? {} : { replaceKey: existing.key }),
+    }, index)
+    return { path: result.path, branch: result.branch }
   })
-  return { path: result.path, branch: result.branch }
 }
 
 /**
@@ -895,7 +973,7 @@ export function cwdForMember(deps: WorktreeDeps, ref: MemberRef): string | undef
       (candidate) => candidate.key === ref.teamId + "/" + ref.member && candidate.status === "active",
     )
     // A cwd is handed out only while git still registers the directory as a worktree of its repo.
-    return entry !== undefined && existsSync(entry.path) && isGitManaged(entry) ? entry.path : undefined
+    return entry !== undefined && entry.retiringGitDir === undefined && existsSync(entry.path) && isGitManaged(entry) ? entry.path : undefined
   } catch {
     return undefined
   }

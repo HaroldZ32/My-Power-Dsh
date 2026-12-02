@@ -84,7 +84,8 @@ stranded by that revalidation.
 | `mpd_worktree_list {}` | joins `git worktree list --porcelain` with the index; per entry `{ name, path, branch, repo, exists, dirty, ahead, behind, merged }` |
 | `mpd_worktree_status { name }` | the same record for one entry; an unknown name is a structured error |
 | `mpd_worktree_merge { name, into?, force? }` | `git merge --no-ff` of the member branch into `into` (default: the main checkout's current branch); refuses the conditions above; on success marks the entry merged and returns the commit, on conflict aborts and returns `{ merged: false, conflicts: [...] }` |
-| `mpd_worktree_remove { name, force? }` | removes the worktree and deletes the branch; refuses a dirty or unmerged worktree without `force`; a path that is already gone is pruned, not an error |
+| `mpd_worktree_remove { name, force? }` | removes the worktree and its branch and requires `force` for dirty or unmerged worktrees. For a retired record, only deletion of the retained branch is attempted. |
+| `mpd_worktree_adopt { key, path, branch }` | records the current Git identity of one legacy worktree after explicit operator confirmation for later automatic retirement. |
 
 The branch defaults to `<branchPrefix><slug>` (`agent/` by default). A member created through the
 service uses the D3 shape `agent/<teamId>/<memberSlug>`; `base` defaults to the main checkout's
@@ -131,8 +132,10 @@ read-only members, which are skipped by design.
   top-level turn or team approval retries eligible entries from older runs and interrupted cleanup.
   Historical passes inspect up to eight indexed checkouts and rotate through the index across restarts.
   Cellwork planning, execution and nested boards are retained because the current session's lease
-  cannot establish that prior seat holders have closed. The [plugin contract](../packages/mpd-worktree-plugin/README.md#automatic-retirement-of-team-worktrees)
-  describes how MPD verifies legacy Git allocations and recovers interrupted staging.
+  cannot establish that prior seat holders have closed. MPD also retains a checkout when the member
+  record still has a `handoff`. Once those sessions are closed and you have inspected the checkout
+  and branch, use `mpd_worktree_remove { name }`. Unmarked legacy checkouts require explicit adoption.
+  [Adoption and recovery steps](../packages/mpd-worktree-plugin/README.md#automatic-retirement-of-team-worktrees)
 - Retirement preserves branch tips, manual worktrees and project-owned checkouts. It retains worktrees
   with tracked edits, unmerged commits, user files (including ignored files), unknown CodeGraph
   entries, locks or mismatched Git state. It can discard a verified, completed CodeGraph database,

@@ -7039,8 +7039,7 @@ function contains(parent, child) {
   return path !== ".." && !path.startsWith(`..${sep5}`) && !isAbsolute4(path);
 }
 function completedMember(record, member) {
-  const names = [member.id, member.name, member.projectMemberId, member.executorRef];
-  return (member.status === "inactive" || member.status === "running") && !!member.executorRef && member.mode !== "checkpoint" && member.fenced !== true && member.handoff === undefined && !record.tasks.some((task) => (task.status === "pending" || task.status === "claimed" || task.status === "in_progress") && task.owner !== undefined && names.includes(task.owner));
+  return (member.status === "inactive" || member.status === "running") && !!member.executorRef && member.mode !== "checkpoint" && member.fenced !== true && member.handoff === undefined && !record.tasks.some((task) => (task.status === "pending" || task.status === "claimed" || task.status === "in_progress") && taskOwnerMatches(record, task.owner, [member.id]));
 }
 function mayHaveCellworkPredecessor(record) {
   return record.parentTeamId !== undefined || /^cell cell-\d{8}T\d{9}Z(?:-[a-z0-9]{1,6})?(?: execution)?$/.test(record.name);
@@ -7084,12 +7083,18 @@ async function reconcileTeamWorktrees(deps, caller, teamId, failed, periodic = t
         const release2 = await deps.holdColdWorktreeSession?.(handle);
         if (release2 === undefined)
           return "session write ownership is held or cannot be verified";
-        const current = deps.worktreeResidents?.(caller);
-        if (current === undefined || current.some((agent) => agent.id === handle || contains(path, agent.cwd))) {
-          await release2();
-          return "live checkout state changed during the ownership check";
+        let transferred = false;
+        try {
+          const current = deps.worktreeResidents?.(caller);
+          if (current === undefined || current.some((agent) => agent.id === handle || contains(path, agent.cwd))) {
+            return "live checkout state changed during the ownership check";
+          }
+          transferred = true;
+          return release2;
+        } finally {
+          if (!transferred)
+            await release2();
         }
-        return release2;
       } });
     }
   } catch (error) {
@@ -7936,9 +7941,13 @@ async function runDispatchBody(deps, caller, input) {
     let ledger = pruned.ledger;
     const sent = [];
     const skipped = [...plan.skipped];
-    for (const pair of plan.pairs) {
-      if (readTeam(workspace, opened.teamId)?.endedAt !== undefined)
+    for (const [index, pair] of plan.pairs.entries()) {
+      if (readTeam(workspace, opened.teamId)?.endedAt !== undefined) {
+        for (const unsent of plan.pairs.slice(index)) {
+          skipped.push({ taskId: unsent.taskId, subject: unsent.subject, reason: "team ended before dispatch delivery" });
+        }
         break;
+      }
       const endDispatchWindow = deps.beginDispatch(pair.memberId);
       try {
         const task = opened.tasks.find((candidate) => candidate.id === pair.taskId);
@@ -11734,7 +11743,10 @@ function apply(ctx) {
       const residents = [];
       for (const agent of agents) {
         const session = agent.session;
-        if (typeof agent.id !== "string" || typeof session?.id !== "string" || typeof session.header?.cwd !== "string" || !isAbsolute7(session.header.cwd))
+        if (typeof agent.id !== "string" || typeof session?.id !== "string")
+          return;
+        const headerCwd = session.header?.cwd;
+        if (headerCwd !== undefined && (typeof headerCwd !== "string" || !isAbsolute7(headerCwd)))
           return;
         const effective = dsh.agentWorkingDirectory?.(agent);
         if (effective === undefined || !isAbsolute7(effective))
@@ -11743,8 +11755,8 @@ function apply(ctx) {
         residents.push({ id: session.id, cwd });
         if (agent.id !== session.id)
           residents.push({ id: agent.id, cwd });
-        if (session.header.cwd !== effective)
-          residents.push({ id: session.id, cwd: existsSync8(session.header.cwd) ? realpathSync5(session.header.cwd) : session.header.cwd });
+        if (headerCwd !== undefined && headerCwd !== effective)
+          residents.push({ id: session.id, cwd: existsSync8(headerCwd) ? realpathSync5(headerCwd) : headerCwd });
       }
       return residents;
     },
@@ -12902,7 +12914,7 @@ ${message.body}`, exec.signal);
     },
     output: {
       schema: { type: "object", properties: { hold: { type: "object" }, resumed: { type: "boolean" }, teamId: { type: "string" }, member: { type: "string" }, fenced: { type: "boolean" }, endedAt: { type: "string" }, changed: { type: "boolean" }, reason: { type: "string" }, refused: { type: "string" }, registration: { type: "object" }, registrations: { type: "array", items: { type: "object" } }, next: { type: "string" }, wait: { type: "object" } } },
-      render: (_args, value2) => text2(value2?.registration !== undefined || value2?.registrations !== undefined || value2?.wait !== undefined ? renderCaptainWake(value2) : value2?.refused !== undefined ? `refused: ${value2.refused}` : value2?.changed !== undefined ? value2.changed ? `team ${value2.teamId} ended (${value2.reason})` : `team ${value2.teamId} was already ended at ${value2.endedAt} — nothing changed` : value2?.fenced !== undefined ? `${value2.member} ${value2.fenced ? "fenced" : "unfenced"}${value2.fenced && typeof value2.reason === "string" && value2.reason !== "" ? ` (${value2.reason})` : ""}` : value2?.resumed !== undefined ? value2.resumed ? "resumed" : "was not halted" : value2?.hold === undefined ? "not halted" : `halted: ${value2.hold.reason}`)
+      render: (_args, value2) => text2(value2?.registration !== undefined || value2?.registrations !== undefined || value2?.wait !== undefined ? renderCaptainWake(value2) : value2?.refused !== undefined ? `refused: ${value2.refused}` : value2?.changed !== undefined ? value2.changed ? `team ${value2.teamId} ended (${value2.reason})` : `team ${value2.teamId} was already ended at ${value2.endedAt}. This call retries checkout cleanup when available.` : value2?.fenced !== undefined ? `${value2.member} ${value2.fenced ? "fenced" : "unfenced"}${value2.fenced && typeof value2.reason === "string" && value2.reason !== "" ? ` (${value2.reason})` : ""}` : value2?.resumed !== undefined ? value2.resumed ? "resumed" : "was not halted" : value2?.hold === undefined ? "not halted" : `halted: ${value2.hold.reason}`)
     },
     execute: async (args, exec) => {
       const action = String(args?.action ?? "");

@@ -10,12 +10,15 @@
 // and the idempotent reseed lookup.
 import { afterEach, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { createHash, randomUUID } from "node:crypto"
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { DEFAULT_MAX, effectiveConfig, resolveConfig, type Config, type ResolvedConfig } from "../src/config.ts"
 import { GIT_TIMEOUT_CODE, runGit } from "../src/git.ts"
-import { createForMember, createWorktree, createWorktreeService, cwdForMember, listWorktrees, mergeWorktree, removeWorktree, WorktreeError, worktreeStatus, type MpdWorktreeService, type WorktreeDeps } from "../src/ops.ts"
+import { adoptWorktree, createForMember, createWorktree, createWorktreeService, cwdForMember, indexFile, listWorktrees, mergeWorktree, removeWorktree, WorktreeError, worktreeStatus, type MpdWorktreeService, type WorktreeDeps } from "../src/ops.ts"
+import { directoryIdentity } from "../src/retirement-identity.ts"
+import { readIndex, withLock } from "../src/store.ts"
 
 /** One throwaway workspace: the git repository root, its resolved config and the captured log lines. */
 interface Sandbox {
@@ -141,6 +144,277 @@ afterEach(() => {
     const root = createdRoots.pop() as string
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+/** Allocate a real member checkout with an already merged branch tip. */
+function retirementFixture(relativePaths: boolean = false): { sandbox: Sandbox; ref: { teamId: string; member: string }; path: string; branch: string; admin: string; file: string } {
+  /** Seed a disposable repository with two ordinary tracked paths. */
+  const sandbox = makeSandbox()
+  if (relativePaths) git(sandbox.root, ["config", "worktree.useRelativePaths", "true"])
+  /** An ordinary member key creates the nested automatic-retirement layout. */
+  const ref = { teamId: "recovery", member: "Alice" }
+  /** The service allocates the branch and its Git administrative directory. */
+  const tree = createForMember(sandbox.deps, ref)
+  if (tree === undefined) throw new Error("fixture worktree allocation failed")
+  return { sandbox, ref, ...tree, admin: git(tree.path, ["rev-parse", "--absolute-git-dir"]), file: indexFile(sandbox.deps) }
+}
+
+/** Capture the write-ahead intent before simulating interruption of the Git move. */
+function stageFixture(fixture: ReturnType<typeof retirementFixture>, mode: "rename" | "move" | "unmoved" = "rename"): string {
+  /** The Git admin retains its inode while the checkout moves. */
+  const admin = directoryIdentity(fixture.admin)
+  /** The journal records the checkout's pre-move inode. */
+  const checkout = directoryIdentity(fixture.path)
+  if (admin === undefined || checkout === undefined) throw new Error("fixture directory identity missing")
+  /** The private reservation is derived from the exact persisted token. */
+  const token = randomUUID()
+  /** Snapshot needed when tracked removal has begun. */
+  const indexHash = createHash("sha256").update(readFileSync(join(fixture.admin, "index"))).digest("hex")
+  tamperIndex(fixture.sandbox, (row) => {
+    row.retiringGitDir = fixture.admin
+    row.retirementStage = { token, admin, checkout, indexHash }
+  })
+  /** Reserve the owned recovery directory before moving any files. */
+  const dir = join(dirname(fixture.path), `.mpd-retire-${token}`)
+  mkdirSync(dir, { mode: 0o700 })
+  /** The physical directory Git moves. */
+  const staged = join(dir, "checkout")
+  if (mode === "rename") renameSync(fixture.path, staged)
+  if (mode === "move") git(fixture.sandbox.root, ["worktree", "move", "--", fixture.path, staged])
+  return staged
+}
+
+/** Acquire the simulated idle-seat grant through the same service boundary as team core. */
+async function reconcileFixture(fixture: ReturnType<typeof retirementFixture>, protect: boolean = false): Promise<void> {
+  /** Branch protection changes across invocations without editing the staged journal. */
+  const config = protect ? resolveConfig({ protectedBranches: [fixture.branch] }) : fixture.sandbox.config
+  await createWorktreeService({ rootOf: () => fixture.sandbox.root, config, log: fixture.sandbox.deps.log })
+    .retireTeamWorktrees({ workspace: fixture.sandbox.root, teamId: fixture.ref.teamId, decision: async () => async () => {} })
+}
+
+describe("PR124 worktree review", () => {
+  test("4763984420 keeps a merged pending journal through manual create and member reattach clashes", () => {
+    /** Keep the exact pending row and actual Git registration in the private stage. */
+    const fixture = retirementFixture()
+    /** The genuine checkout already left its public path. */
+    const staged = stageFixture(fixture, "move")
+    tamperIndex(fixture.sandbox, (row) => { row.status = "merged" })
+    /** The recovery authority must survive both callers' refusal. */
+    const before = readFileSync(fixture.file, "utf8")
+    expect(refusal(() => createWorktree(fixture.sandbox.deps, { name: "different", ...fixture.ref })).code).toBe("retirement-pending")
+    expect(refusal(() => createForMember(fixture.sandbox.deps, fixture.ref)).code).toBe("retirement-pending")
+    expect(readFileSync(fixture.file, "utf8")).toBe(before)
+    expect(git(staged, ["branch", "--show-current"])).toBe(fixture.branch)
+    expect(gitOk(fixture.sandbox.root, ["show-ref", "--verify", "refs/heads/agent/different"])).toBe(false)
+  })
+
+  test("4763984420 takes the index mutex before member reuse and preserves a sibling stage during prune", () => {
+    /** Simulate a missing same-repository sibling while a journal owns an absent stage. */
+    const fixture = retirementFixture()
+    expect(() => withLock(fixture.file, () => createForMember(fixture.sandbox.deps, fixture.ref))).toThrow(/re-entrant/)
+    /** An independent recorded member would ordinarily invoke Git's repository-wide prune. */
+    const otherRef = { ...fixture.ref, member: "Bob" }
+    /** Remove the sibling's public checkout while leaving its old Git registration. */
+    const other = createForMember(fixture.sandbox.deps, otherRef)
+    if (other === undefined) throw new Error("fixture sibling allocation failed")
+    /** Model a stop after the staged checkout has been emptied and removed. */
+    const staged = stageFixture(fixture, "move")
+    rmSync(staged, { recursive: true })
+    rmSync(other.path, { recursive: true })
+    expect(refusal(() => createForMember(fixture.sandbox.deps, otherRef)).code).toBe("retirement-pending")
+    expect(existsSync(fixture.admin)).toBe(true)
+    expect(readIndex(fixture.file).worktrees[0]?.retiringGitDir).toBe(fixture.admin)
+  })
+
+  test("4763984436 only retries branch deletion when a clean replacement occupies the retired path", async () => {
+    /** First retire the genuine allocation, then attach a new worktree on its kept branch. */
+    const fixture = retirementFixture()
+    await reconcileFixture(fixture)
+    expect(readIndex(fixture.file).worktrees[0]?.retired).toBe(true)
+    git(fixture.sandbox.root, ["worktree", "add", "--", fixture.path, fixture.branch])
+    /** Force still delegates branch-in-use refusal to Git and leaves the new directory alone. */
+    const key = `${fixture.ref.teamId}/${fixture.ref.member}`
+    for (const force of [false, true]) {
+      expect(removeWorktree(fixture.sandbox.deps, { name: key, force }).branchError).toMatch(/checked out|used by worktree/)
+      expect(readIndex(fixture.file).worktrees[0]?.retired).toBe(true)
+      expect(readFileSync(join(fixture.path, "a.txt"), "utf8")).toBe("one\n")
+    }
+    git(fixture.sandbox.root, ["worktree", "remove", "--", fixture.path])
+    expect(removeWorktree(fixture.sandbox.deps, { name: key }).branchDeleted).toBe(true)
+  })
+
+  test("4763984446 emits one shared-checkout diagnostic for a pending member retirement", () => {
+    /** The member service must never silently fall back when the active row is staged. */
+    const fixture = retirementFixture()
+    stageFixture(fixture, "unmoved")
+    /** Observe the fallback emitted by the mounted service's own wrapper. */
+    const service = createWorktreeService({ rootOf: () => fixture.sandbox.root, config: fixture.sandbox.config, log: fixture.sandbox.deps.log })
+    expect(service.createForMember(undefined, fixture.ref)).toBeUndefined()
+    expect(fixture.sandbox.log).toHaveLength(1)
+    expect(fixture.sandbox.log[0]).toMatch(/recovery\/Alice.*retirement-pending.*shared checkout/)
+  })
+
+  test("4763984455 retires exact relative Git pointers on allocation and after enabling the Git option", async () => {
+    /** Git 2.48+ changed both pointer spellings. Older Git has no relative-worktree feature. */
+    const help = runGit(process.cwd(), ["worktree", "add", "-h"])
+    if (!(help.stdout + help.stderr).includes("relative-paths")) return
+    for (const relativeAtCreate of [true, false]) {
+      /** Retire once per Git pointer history. */
+      const fixture = retirementFixture(relativeAtCreate)
+      if (!relativeAtCreate) git(fixture.sandbox.root, ["config", "worktree.useRelativePaths", "true"])
+      if (relativeAtCreate) expect(readFileSync(join(fixture.path, ".git"), "utf8")).toMatch(/^gitdir: \.\./)
+      expect(readIndex(fixture.file).worktrees[0]?.allocation?.admin).toBe(fixture.admin)
+      await reconcileFixture(fixture)
+      expect(existsSync(fixture.path)).toBe(false)
+      expect(readIndex(fixture.file).worktrees[0]?.retired).toBe(true)
+      expect(gitOk(fixture.sandbox.root, ["show-ref", "--verify", `refs/heads/${fixture.branch}`])).toBe(true)
+    }
+  })
+
+  test("4763984463 restores only absent tracked paths and returns surviving edits to the public checkout", async () => {
+    /** Simulate partial tracked removal after a recent write that the rollback must preserve. */
+    const fixture = retirementFixture()
+    /** The full Git move is already committed, with the original Git index still intact. */
+    const staged = stageFixture(fixture, "move")
+    writeFileSync(join(staged, "a.txt"), "recent edit\n")
+    unlinkSync(join(staged, ".gitignore"))
+    await reconcileFixture(fixture)
+    expect(readFileSync(join(fixture.path, "a.txt"), "utf8")).toBe("recent edit\n")
+    expect(readFileSync(join(fixture.path, ".gitignore"), "utf8")).toBe(".mpd/\n")
+    expect(existsSync(staged)).toBe(false)
+    expect(readIndex(fixture.file).worktrees[0]?.retiringGitDir).toBeUndefined()
+  })
+
+  test("4763984475 recovers empty and truncated backlinks but leaves a pointer to an unrelated checkout alone", async () => {
+    for (const torn of ["empty", "partial", "unrelated"]) {
+      /** Model Git stopping after the rename but before both pointers were committed. */
+      const fixture = retirementFixture()
+      /** Keep a late edit so newly completed recovery does not immediately retire again. */
+      const staged = stageFixture(fixture)
+      writeFileSync(join(staged, "a.txt"), "recent edit\n")
+      /** An independent checkout's Gitfile is never an authorized backlink. */
+      const unrelated = join(fixture.sandbox.root, ".mpd", "unrelated")
+      git(fixture.sandbox.root, ["worktree", "add", "--detach", "--", unrelated, "HEAD"])
+      /** Interruption can leave a proper prefix of the newly written target. */
+      const pointer = torn === "empty" ? "" : torn === "partial" ? join(staged, ".gi") : `${join(unrelated, ".git")}\n`
+      writeFileSync(join(fixture.admin, "gitdir"), pointer)
+      await reconcileFixture(fixture)
+      if (torn === "unrelated") {
+        expect(existsSync(staged)).toBe(true)
+        expect(existsSync(fixture.path)).toBe(false)
+        expect(readIndex(fixture.file).worktrees[0]?.retiringGitDir).toBe(fixture.admin)
+      } else {
+        expect(readFileSync(join(fixture.path, "a.txt"), "utf8")).toBe("recent edit\n")
+        expect(git(fixture.path, ["branch", "--show-current"])).toBe(fixture.branch)
+      }
+      expect(git(unrelated, ["rev-parse", "--show-toplevel"])).toBe(unrelated)
+    }
+  })
+
+  test("4763984480 rolls back an authenticated stage before applying new branch protection", async () => {
+    /** Protect the branch after the real checkout moved into the private stage. */
+    const fixture = retirementFixture()
+    /** The persisted journal predates the policy change. */
+    const staged = stageFixture(fixture, "move")
+    await reconcileFixture(fixture, true)
+    expect(existsSync(staged)).toBe(false)
+    expect(git(fixture.path, ["branch", "--show-current"])).toBe(fixture.branch)
+    expect(readIndex(fixture.file).worktrees[0]).toMatchObject({ status: "active", retirementReason: "branch is protected" })
+    expect(readIndex(fixture.file).worktrees[0]?.retiringGitDir).toBeUndefined()
+  })
+
+  test("4763984485 refuses create, merge and remove on a damaged journal while display tolerates it", () => {
+    /** Leave a real journal on disk with only its stage token malformed. */
+    const fixture = retirementFixture()
+    /** Add an unrelated clean worktree, which tolerant display can still show. */
+    const sibling = createWorktree(fixture.sandbox.deps, { name: "sibling" })
+    /** Its ref can actually change via merge, so the red test detects a real Git mutation. */
+    commitFile(sibling.path, "a.txt", "feature\n", "feature")
+    tamperIndex(fixture.sandbox, (row) => {
+      row.retiringGitDir = fixture.admin
+      row.retirementStage = { token: "broken", admin: "fixture" }
+    })
+    /** Preserve the entire raw file and main branch tip. */
+    const before = readFileSync(fixture.file, "utf8")
+    /** The unchanged source HEAD proves refusal occurred before Git writes. */
+    const main = git(fixture.sandbox.root, ["rev-parse", "HEAD"])
+    expect(listWorktrees(fixture.sandbox.deps).map(({ name }) => name)).toEqual(["sibling"])
+    for (const operation of [
+      () => mergeWorktree(fixture.sandbox.deps, { name: "sibling" }),
+      () => removeWorktree(fixture.sandbox.deps, { name: "sibling", force: true }),
+      () => createWorktree(fixture.sandbox.deps, { name: "new-one" }),
+      () => createForMember(fixture.sandbox.deps, { teamId: "other", member: "Another" }),
+    ]) expect(refusal(operation).code).toBe("invalid-index")
+    expect(readFileSync(fixture.file, "utf8")).toBe(before)
+    expect(git(fixture.sandbox.root, ["rev-parse", "HEAD"])).toBe(main)
+    expect(existsSync(sibling.path)).toBe(true)
+  })
+
+  test("legacy ownership rejects an unmarked replacement after clock rollback", async () => {
+    /** Reattach a replacement at the same path and ref, with a new admin inode. */
+    const fixture = retirementFixture()
+    git(fixture.sandbox.root, ["worktree", "remove", "--", fixture.path])
+    git(fixture.sandbox.root, ["worktree", "add", "--", fixture.path, fixture.branch])
+    /** Simulate the legacy recorded instant being later than the replacement's filesystem birth. */
+    const replacementBirth = lstatSync(fixture.path).birthtimeMs
+    tamperIndex(fixture.sandbox, (row) => {
+      delete row.allocation
+      row.createdAt = new Date(replacementBirth + 60_000).toISOString()
+    })
+    await reconcileFixture(fixture)
+    expect(existsSync(fixture.path)).toBe(true)
+    expect(git(fixture.path, ["branch", "--show-current"])).toBe(fixture.branch)
+    expect(readIndex(fixture.file).worktrees[0]?.retired).toBeUndefined()
+    rmSync(fixture.path, { recursive: true })
+    await reconcileFixture(fixture)
+    expect(existsSync(fixture.admin)).toBe(true)
+    expect(readIndex(fixture.file).worktrees[0]?.retired).toBeUndefined()
+  })
+
+  test("explicit legacy adoption keeps work and the branch, and permits later eligible retirement", async () => {
+    /** Strip both new provenance fields to match the legacy on-disk format. */
+    const fixture = retirementFixture()
+    unlinkSync(join(fixture.admin, "mpd-allocation"))
+    tamperIndex(fixture.sandbox, (row) => { delete row.allocation })
+    /** An operator has to provide the actual team key, absolute path and branch. */
+    const args = { key: `${fixture.ref.teamId}/${fixture.ref.member}`, path: fixture.path, branch: fixture.branch }
+    await reconcileFixture(fixture)
+    expect(existsSync(fixture.path)).toBe(true)
+    expect(createForMember(fixture.sandbox.deps, fixture.ref)?.path).toBe(fixture.path)
+    expect(readIndex(fixture.file).worktrees[0]?.allocation).toBeUndefined()
+    expect(refusal(() => adoptWorktree(fixture.sandbox.deps, { ...args, branch: "main" })).code).toBe("adoption-mismatch")
+    expect(refusal(() => adoptWorktree(fixture.sandbox.deps, { ...args, path: fixture.path + "/." })).code).toBe("adoption-mismatch")
+    expect(refusal(() => adoptWorktree({ ...fixture.sandbox.deps, config: resolveConfig({ protectedBranches: [fixture.branch] }) }, args)).code).toBe("adoption-refused")
+    writeFileSync(join(fixture.path, "a.txt"), "operator work\n")
+    /** The adoption step records provenance and leaves the user's current edit intact. */
+    expect(adoptWorktree(fixture.sandbox.deps, args)).toEqual({ adopted: true })
+    expect(readFileSync(join(fixture.path, "a.txt"), "utf8")).toBe("operator work\n")
+    /** Repeating confirmation is idempotent and preserves the stored token and original date. */
+    const adopted = readFileSync(fixture.file, "utf8")
+    expect(adoptWorktree(fixture.sandbox.deps, args)).toEqual({ adopted: true })
+    expect(readFileSync(fixture.file, "utf8")).toBe(adopted)
+    await reconcileFixture(fixture)
+    expect(readFileSync(join(fixture.path, "a.txt"), "utf8")).toBe("operator work\n")
+    writeFileSync(join(fixture.path, "a.txt"), "one\n")
+    await reconcileFixture(fixture)
+    expect(existsSync(fixture.path)).toBe(false)
+    expect(readIndex(fixture.file).worktrees[0]?.retired).toBe(true)
+    expect(gitOk(fixture.sandbox.root, ["show-ref", "--verify", `refs/heads/${fixture.branch}`])).toBe(true)
+    expect(refusal(() => adoptWorktree(fixture.sandbox.deps, args)).code).toBe("adoption-mismatch")
+  })
+
+  test("4763984480 restores an empty stage's registration without finalizing newly protected retirement", async () => {
+    /** Git has moved the checkout, whose empty private directory disappears before final removal. */
+    const fixture = retirementFixture()
+    /** Interrupt after tracked removal and before Git unregistered the worktree. */
+    const staged = stageFixture(fixture, "move")
+    rmSync(staged, { recursive: true })
+    await reconcileFixture(fixture, true)
+    expect(existsSync(fixture.admin)).toBe(true)
+    expect(readFileSync(join(fixture.admin, "gitdir"), "utf8")).toBe(`${join(fixture.path, ".git")}\n`)
+    expect(readIndex(fixture.file).worktrees[0]?.retiringGitDir).toBeUndefined()
+    expect(readIndex(fixture.file).worktrees[0]?.retired).toBeUndefined()
+  })
 })
 
 describe("config", () => {

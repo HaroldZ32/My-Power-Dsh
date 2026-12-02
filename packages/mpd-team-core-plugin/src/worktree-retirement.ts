@@ -1,7 +1,7 @@
 import { isAbsolute, relative, sep } from "node:path"
 import type { TeamActionCaller, TeamActionDeps } from "./team-actions.ts"
 import { locateProject } from "./project-store.ts"
-import { readTeam, type TeamMemberRecord, type TeamRecord } from "./team-store.ts"
+import { readTeam, taskOwnerMatches, type TeamMemberRecord, type TeamRecord } from "./team-store.ts"
 import { WORKTREE_SERVICE, type WorktreeServiceView } from "./worktree.ts"
 
 /** Live registry identity and physical cwd; both are needed for a reseeded or alternate seat. */
@@ -38,11 +38,9 @@ function contains(parent: string, child: string): boolean {
 
 /** An ended archive is authority only for the exact, successfully opened seat. */
 function completedMember(record: TeamRecord, member: TeamMemberRecord): boolean {
-  /** Task rows can identify the same seat by name, run id, project id or executor handle. */
-  const names = [member.id, member.name, member.projectMemberId, member.executorRef]
   return (member.status === "inactive" || member.status === "running") && !!member.executorRef
     && member.mode !== "checkpoint" && member.fenced !== true && member.handoff === undefined && !record.tasks.some((task) =>
-      (task.status === "pending" || task.status === "claimed" || task.status === "in_progress") && task.owner !== undefined && names.includes(task.owner))
+      (task.status === "pending" || task.status === "claimed" || task.status === "in_progress") && taskOwnerMatches(record, task.owner, [member.id]))
 }
 
 /** A Cellwork board can replace a seat handle without a complete durable predecessor history. */
@@ -91,13 +89,19 @@ export async function reconcileTeamWorktrees(deps: TeamActionDeps, caller: TeamA
         /** Hold the durable cold-session lease until after the worktree service has finished with Git. */
         const release = await deps.holdColdWorktreeSession?.(handle)
         if (release === undefined) return "session write ownership is held or cannot be verified"
-        /** Detect an unrelated local agent entering the directory while the storage probe was pending. */
-        const current = deps.worktreeResidents?.(caller)
-        if (current === undefined || current.some((agent) => agent.id === handle || contains(path, agent.cwd))) {
-          await release()
-          return "live checkout state changed during the ownership check"
+        /** Until the worktree service accepts ownership, this callback is responsible for closing the lease. */
+        let transferred = false
+        try {
+          /** Detect an unrelated local agent entering the directory while the storage probe was pending. */
+          const current = deps.worktreeResidents?.(caller)
+          if (current === undefined || current.some((agent) => agent.id === handle || contains(path, agent.cwd))) {
+            return "live checkout state changed during the ownership check"
+          }
+          transferred = true
+          return release
+        } finally {
+          if (!transferred) await release()
         }
-        return release
       } })
     }
   } catch (error) {

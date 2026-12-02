@@ -1725,15 +1725,18 @@ export function apply(ctx: any): void {
       for (const agent of agents) {
         /** Never infer cwd from the host process when deciding whether a checkout is in use. */
         const session = agent.session as { id?: unknown; header?: { cwd?: unknown } } | undefined
-        if (typeof agent.id !== "string" || typeof session?.id !== "string" || typeof session.header?.cwd !== "string" || !isAbsolute(session.header.cwd)) return undefined
-        /** The inherited header is a state root; the host separately records the actual child cwd. */
+        if (typeof agent.id !== "string" || typeof session?.id !== "string") return undefined
+        /** Forks can omit the original state root while the host still knows their current cwd. */
+        const headerCwd = session.header?.cwd
+        if (headerCwd !== undefined && (typeof headerCwd !== "string" || !isAbsolute(headerCwd))) return undefined
+        /** The host separately records the actual cwd, which is required for every live agent. */
         const effective = dsh.agentWorkingDirectory?.(agent)
         if (effective === undefined || !isAbsolute(effective)) return undefined
         /** Aliases into the target must count just like their canonical paths. */
         const cwd = existsSync(effective) ? realpathSync(effective) : effective
         residents.push({ id: session.id, cwd })
         if (agent.id !== session.id) residents.push({ id: agent.id, cwd })
-        if (session.header.cwd !== effective) residents.push({ id: session.id, cwd: existsSync(session.header.cwd) ? realpathSync(session.header.cwd) : session.header.cwd })
+        if (headerCwd !== undefined && headerCwd !== effective) residents.push({ id: session.id, cwd: existsSync(headerCwd) ? realpathSync(headerCwd) : headerCwd })
       }
       return residents
     },
@@ -3549,7 +3552,7 @@ export function apply(ctx: any): void {
       render: (_args: any, value: any) =>
         text(value?.registration !== undefined || value?.registrations !== undefined || value?.wait !== undefined ? renderCaptainWake(value)
           : value?.refused !== undefined ? `refused: ${value.refused}`
-          : value?.changed !== undefined ? (value.changed ? `team ${value.teamId} ended (${value.reason})` : `team ${value.teamId} was already ended at ${value.endedAt} — nothing changed`)
+          : value?.changed !== undefined ? (value.changed ? `team ${value.teamId} ended (${value.reason})` : `team ${value.teamId} was already ended at ${value.endedAt}. This call retries checkout cleanup when available.`)
             : value?.fenced !== undefined ? `${value.member} ${value.fenced ? "fenced" : "unfenced"}${value.fenced && typeof value.reason === "string" && value.reason !== "" ? ` (${value.reason})` : ""}`
               : value?.resumed !== undefined ? (value.resumed ? "resumed" : "was not halted") : value?.hold === undefined ? "not halted" : `halted: ${value.hold.reason}`),
     },
