@@ -889,6 +889,8 @@ export interface DshTeamExecutor {
    * @throws when the interrupt is refused.
    */
   interrupt(caller: unknown, handle: string): Promise<void>
+  /** Dispose the exact worktree-backed activation this executor owns, when that lease is still available. */
+  releaseWorktreeActivation?(teamId: string, memberId: string, handle: string): Promise<void>
   /**
    * The team identity of one live agent, in the SAME shape the official roster answers, so
    * a consumer (the read-only discipline's tool guard) needs no knowledge of the backend.
@@ -2052,6 +2054,10 @@ export interface DshAdapter {
   rowLog(name: string, line: string): void
   /** Every live Agent in this process (`[]` when the registry is absent). */
   liveAgents(): DshLiveAgent[]
+  /** Read the committed effective cwd, when the host supports session-scoped working directories. */
+  agentWorkingDirectory?(agent: DshLiveAgent): string | undefined
+  /** Hold the host's durable write-ownership lease for an existing cold child without appending to it. */
+  holdColdTeamSession?(sessionId: string): Promise<(() => Promise<void>) | undefined>
   /** One live Agent by id, or undefined. */
   liveAgent(agentId: string): DshLiveAgent | undefined
   /**
@@ -5284,6 +5290,8 @@ export function createDshAdapter(ctx: any, config: { defaultTimeoutMs?: number }
   // up), and a handle recorded by one call must still be resolvable by the next.
   /** Native members, by the durable child session id the durable-child seam returned. */
   const nativeMembers = new Map<string, { teamId: string; memberId: string; name: string; description: string }>()
+  /** A worktree-backed resident epoch can be disposed only through its exact host lease. */
+  const worktreeActivations = new Map<string, { dispose(): Promise<void>; result: Promise<unknown> }>()
   /** Official members, by handle, so an interrupt can name the member the way that backend wants. */
   const officialMembers = new Map<string, { teamId: string; memberId: string; name: string }>()
 
@@ -5410,6 +5418,12 @@ export function createDshAdapter(ctx: any, config: { defaultTimeoutMs?: number }
           throw new Error(`mpd-dsh-adapter: the native backend raised "${request.name}" but reported no child id — the activation was RELEASED, so no slot is held`)
         }
         nativeMembers.set(handle, { teamId: request.teamId, memberId: request.memberId, name: request.name, description: request.description })
+        if (request.cwd !== undefined && provider === "spawn" && typeof started.dispose === "function" && typeof started.result?.then === "function") {
+          worktreeActivations.set(handle, started)
+          /** A settled epoch must never be confused with a later cold resume of the same session. */
+          const forget = (): void => { if (worktreeActivations.get(handle) === started) worktreeActivations.delete(handle) }
+          void Promise.resolve(started.result).then(forget, forget)
+        }
         return { handle, executor: "native" }
       },
       /** Deliver one message to a member; the manager cold-resumes a child that is not live. */
@@ -5441,6 +5455,17 @@ export function createDshAdapter(ctx: any, config: { defaultTimeoutMs?: number }
         // The `ancestor` authority is the exact live caller whose lineage must contain the child,
         // which is the form this seam can honestly present: the record carries no human address.
         subagents.interrupt.call(subagents, handle, { kind: "ancestor", agent: caller })
+      },
+      /** Close only the exact worktree-backed epoch minted for this board seat. */
+      async releaseWorktreeActivation(teamId: string, memberId: string, handle: string): Promise<void> {
+        /** A project account can outlive this board, so both board-local ownership keys must match. */
+        const owner = nativeMembers.get(handle)
+        if (owner?.teamId !== teamId || owner.memberId !== memberId) return
+        /** A board task can be terminal while the host is still finishing tools or holding parked input. */
+        const agent = liveAgentExact(handle) as (DshLiveAgent & { inbox?: { nextTurn?: unknown; nextStep?: unknown } }) | undefined
+        if (agent?.status !== "idle" || !Array.isArray(agent.inbox?.nextTurn) || agent.inbox.nextTurn.length > 0
+          || !Array.isArray(agent.inbox.nextStep) || agent.inbox.nextStep.length > 0) return
+        await worktreeActivations.get(handle)?.dispose()
       },
       /** Identify a member this adapter raised, by the handle its own session id carries. */
       membership(agent: unknown): DshTeamMembership | undefined {
@@ -5935,6 +5960,42 @@ export function createDshAdapter(ctx: any, config: { defaultTimeoutMs?: number }
 
     // ── live-session plane ──────────────────────────────────────────────────
     liveAgents,
+    agentWorkingDirectory: (agent: DshLiveAgent): string | undefined => {
+      /** The pinned host records effective cwd separately from the original session header. */
+      const directory = service("workingDirectory") as { get?: (session: unknown) => unknown } | undefined
+      if (typeof directory?.get !== "function" || agent.session === undefined) return undefined
+      /** The committed directory projection is synchronous and performs no filesystem changes. */
+      const cwd = directory.get(agent.session)
+      return typeof cwd === "string" ? cwd : undefined
+    },
+    holdColdTeamSession: async (sessionId: string): Promise<(() => Promise<void>) | undefined> => {
+      /** The persistence service owns the same OS write lease taken by a resumed child. */
+      const persistence = service("sessionPersistence") as {
+        stat?: (id: string, options: { signal: AbortSignal }) => Promise<{ formatStatus?: unknown; header?: { id?: unknown }; location?: { kind?: unknown } } | undefined>
+        open?: (id: string, mode: "write", options: { signal: AbortSignal }) => Promise<unknown>
+      } | undefined
+      if (typeof persistence?.open !== "function" || typeof persistence.stat !== "function") return undefined
+      try {
+        /** Bound the combined metadata and ownership read for this existing child. */
+        const options = { signal: AbortSignal.timeout(1000) }
+        /** JSONL is the measured cross-process backend. Avoid its write-open migration path. */
+        const stored = await persistence.stat(sessionId, options)
+        if (stored?.formatStatus !== "current" || stored.header?.id !== sessionId || stored.location?.kind !== "jsonl") return undefined
+        /** An existing current artifact is opened without creating or appending session events. */
+        const handle = await persistence.open(sessionId, "write", options) as {
+          id?: unknown; access?: unknown; header?: { id?: unknown }; close?: () => Promise<void>
+        } | undefined
+        if (typeof handle?.close !== "function") return undefined
+        if (handle.id !== sessionId || handle.header?.id !== sessionId || handle.access !== "write") {
+          await handle.close()
+          return undefined
+        }
+        return async (): Promise<void> => { await handle.close?.() }
+      } catch {
+        // Missing storage, a foreign owner or an unavailable backend all fail closed.
+        return undefined
+      }
+    },
     liveAgent,
     liveAgentExact,
     contextPressure,

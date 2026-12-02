@@ -2,9 +2,9 @@
 // the child session's EFFECTIVE cwd, so members write in parallel without sharing `.git/HEAD`.
 //
 // What this row owns (frozen contract: `.mpd/plans/agent-worktrees.md` §3 Lane A):
-//   * the linked worktree tools (create / list / status / merge / remove) and their state file
-//     `<ws>/.mpd/worktrees/index.json` (atomic write, tolerant read, in-process critical section);
-//   * the `mpdWorktree` service (`createForMember` / `cwdForMember`) — the ONLY surface the team-core
+//   * the linked worktree tools (create / list / status / merge / remove / adopt) and their state file
+//     `<ws>/.mpd/worktrees/index.json` (atomic writes, tolerant display, locked strict mutation);
+//   * the `mpdWorktree` service for member allocation, reseeding and retirement — the ONLY surface the team-core
 //     and cellwork lanes call, which NEVER throws: a degraded spawn is today's shared-checkout
 //     behaviour plus ONE log line (D4);
 //   * the config knobs in `src/config.ts` (row config, optionally overlaid by `.mpd/mpd.jsonc`
@@ -19,12 +19,14 @@ import { DSH_SEAM_TOOLS, dshSeamInject, resolveDshAdapter, type DshAdapter, type
 import { effectiveConfig, type Config } from "./config.ts"
 import { COPY_TOOL_NAME, copyTool } from "./copy-tool.ts"
 import {
+  adoptWorktree,
   createWorktree,
   createWorktreeService,
   listWorktrees,
   mergeWorktree,
   removeWorktree,
   worktreeStatus,
+  type AdoptArgs,
   type CreateArgs,
   type MergeArgs,
   type MemberRef,
@@ -51,6 +53,7 @@ const TOOL_NAMES: readonly string[] = [
   "mpd_worktree_status",
   "mpd_worktree_merge",
   "mpd_worktree_remove",
+  "mpd_worktree_adopt",
   COPY_TOOL_NAME,
 ]
 
@@ -186,6 +189,24 @@ export function apply(ctx: unknown, config: Config = {}): void {
       required: ["name"],
     },
     execute: (args: RemoveArgs, exec: unknown) => removeWorktree(depsFor(exec), args),
+  })
+
+  register({
+    name: "mpd_worktree_adopt",
+    description:
+      "Record the present identity of one legacy linked team worktree for later automatic retirement. " +
+      "Use only after the operator explicitly confirms the exact key, checkout path and branch. This call keeps the checkout and branch.",
+    parameters: {
+      type: "object",
+      properties: {
+        key: { type: "string", description: "Exact recorded team/member key, preserving spelling and case." },
+        path: { type: "string", description: "Exact absolute checkout path confirmed by the operator." },
+        branch: { type: "string", description: "Exact checked-out branch confirmed by the operator." },
+      },
+      required: ["key", "path", "branch"],
+      additionalProperties: false,
+    },
+    execute: (args: AdoptArgs, exec: unknown) => adoptWorktree(depsFor(exec), args),
   })
 
   register(copyTool(ctx, dsh, resolved.protectedBranches))

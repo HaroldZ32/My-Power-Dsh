@@ -17,7 +17,8 @@
 | `mpd_worktree_list {}` | 把每条记录与 `git worktree list --porcelain` 合并：`name, path, branch, repo, exists, dirty, ahead, behind, merged`。 |
 | `mpd_worktree_status { name }` | 单个 worktree 的同一条记录。未知名字是结构化拒绝，并列出已知名字。 |
 | `mpd_worktree_merge { name, into?, force? }` | 用 `git merge --no-ff` 把分支合并进主 checkout 的当前分支。冲突时执行 abort 并返回 `{ merged: false, conflicts }`，不改变任何东西。 |
-| `mpd_worktree_remove { name, force? }` | 删除 worktree 目录并删除其分支。dirty 或未合并的 worktree 在缺少 `force: true` 时拒绝；目录已缺失则执行 prune，不视为错误。 |
+| `mpd_worktree_remove { name, force? }` | 删除工作树及其分支。已自动回收的记录仅会尝试删除保留的分支；Git 会拒绝删除仍被检出的分支。 |
+| `mpd_worktree_adopt { key, path, branch }` | 经操作者明确确认后，为一条旧版团队工作树记录登记当前的 Git 身份，供日后自动回收。 |
 
 `merged` 表示该分支是主 checkout 当前分支的祖先。`ahead`/`behind` 来自
 `git rev-list --left-right --count <branch>...<main>`。
@@ -31,9 +32,11 @@
   `{teamId, member}` 幂等；worktree 落在 `<worktree dir>/<teamId>/<member slug>`，分支为
   `agent/<teamId>/<member slug>`。
 - `cwdForMember(exec, { teamId, member }) -> string | undefined` —— compaction reseed 使用的只读查询。
+- `retireTeamWorktrees(request)` —— 团队生命周期的可选回调。该回调检查成员索引和 Git 登记，通过非强制
+  Git 移除回收符合条件的工作树，并保留分支。
 
-两个方法**永不抛出**。工作区不是 git 仓库、本行被禁用或创建失败时返回 `undefined`，并在行日志里写
-**恰好一行**；成员随后回落到共享 checkout —— 也就是今天的行为。
+服务会自行处理失败。创建无法提供工作树时，成员使用共享 checkout，日志只记录一次原因。执行器或 Git 状态无法
+确认时，回收会推迟。用户操作流程和保留规则见 [Agent 工作树](../../docs/worktree.zh-CN.md)。
 
 ## 配置
 
@@ -62,7 +65,7 @@
 
 ```json
 { "version": 1, "worktrees": [
-  { "key": "plan-abc/senior-engineer", "name": "plan-abc/senior-engineer",
+  { "key": "plan-abc/Senior Engineer", "name": "plan-abc/senior-engineer",
     "teamId": "plan-abc", "member": "Senior Engineer", "repo": "/abs/repo",
     "path": "/abs/ws/.mpd/worktrees/plan-abc/senior-engineer",
     "branch": "agent/plan-abc/senior-engineer", "base": "main",
@@ -71,8 +74,9 @@
 ```
 
 团队成员 `key` 为 `<teamId>/<member>`，其余为 `manual/<name>`。`status` 是 `active`、`merged` 或
-`removed`。写入是原子的（同目录临时文件 + `rename`）；损坏或缺失的文件读作**空索引**，而不是让所有
-操作卡死，畸形记录会被丢弃。
+`removed`。写入通过同目录临时文件和 `rename` 原子完成。“列表”和“状态”可以把无法读取的索引视为空索引，
+也可以仅显示有效记录。创建、重新附接、合并、删除、认领旧记录和自动回收都要求现有索引为完整的版本 1。索引无法读取、
+版本不受支持或记录格式错误时，操作会停止并保留原文件。首次创建工作树会初始化缺失的索引，自动回收遇到缺失的索引会跳过。
 
 ## 保证
 
@@ -108,6 +112,38 @@
 3. wave 落地后 captain 移除 worktree：`mpd_worktree_remove { name }`（记录保留为 `removed` 墓碑）。
 
 没有自动合并队列，也没有合并后的自动 gate 运行。
+
+## 自动回收团队工作树
+
+团队正常结束后，或随后进行顶层操作时，MPD 可在执行器关闭并确认持有对应会话的写入租约后，回收已停用成员的干净工作树。
+Git 会保留分支。未合并提交、本地更改、无法识别或普通忽略的数据、Git 锁和归属不明的工作树都会保留。
+Cellwork 的规划、执行和嵌套团队工作树保留供手动处理，因为成员换绑后，旧会话可能仍被原执行器持有。
+当前会话的租约只能证明当前会话的归属。只要成员记录中仍有 `handoff`，即使团队已结束，压缩或重启会话后的
+工作树也可能继续保留。请确认旧会话已关闭，并检查工作树及其分支后再使用 `mpd_worktree_remove { name }`。
+
+新分配记录确切的 Git 管理目录路径和随机标记。若版本 1 记录缺少标记，MPD 会保留现有工作树和 Git 注册信息。
+仅凭路径、分支和创建时间无法区分原来的工作树与后来放到同一路径的工作树。
+
+需要让确属团队的旧工作树参与自动回收时，请先用 `mpd_worktree_status { name }` 和 Git 核对原工作树仍在原路径、
+原分支上，再从原工作区由操作者明确确认并调用 `mpd_worktree_adopt { key, path, branch }`。`key` 使用团队 ID 和成员
+显示名的原始拼写，例如 `plan-abc/Senior Engineer`。`path` 必须为记录中的完整绝对路径，`branch` 必须为确切的短
+分支名。工具核对两个方向的 Git 指针，仅为当前工作树记录身份。工作树、分支及现有改动会保留，自动回收仍需满足其余
+条件。如果工作树已缺失或无法确认归属，请先检查 Git 的注册信息；认领要求原工作树仍存在。
+
+MPD 先记录私有暂存路径，再移动工作树。后续操作先回滚可验证的暂存记录，再根据当前策略决定是否重新回收。
+如果清理已移除原有工作树的暂存目录，而 Git 注册仍存在，MPD 可从未变更的原始 Git 索引恢复跟踪文件。
+若无法验证，MPD 会保留暂存记录供检查。CodeGraph 清理接受已识别的数据库和生成文件，包括未修改且由 Git 跟踪的生成版 `.gitignore`。
+中断后，只有同时匹配日志令牌与缓存目录身份，MPD 才会释放自己的锁。
+初始化程序的锁和归属不明的旧暂存目录会保留供检查。保留的工作树仍可通过 `mpd_worktree_remove` 手动处理。
+
+如果同步运行的 Git 子进程在持有私有 `tracked.index.lock` 时被终止，MPD 会在同一次操作中核对暂存目录、工作树、
+Git 注册信息和原索引的校验和，随后才可释放该锁。MPD 使用原索引恢复缺失的跟踪文件，之后可再次尝试回收。
+
+如果 MPD 在确认 Git 子进程退出前停止，恢复时会报告保留的工作树及尚未处理的私有锁路径。清理前，请停止 MPD，
+并确认所有能够访问暂存目录的主机上，可能使用该目录的 Git 进程都已退出。核对报告所指的锁文件位于 MPD 工作树
+索引记录的私有暂存目录内，是硬链接计数为 1 的普通文件。用报告中的绝对路径运行
+`unlink -- '/absolute/reported/stage/tracked.index.lock'`，然后在 MPD 顶层会话中重试。任一检查无法确认时，
+请保留暂存目录。该命令仅适用于私有锁。Git 管理目录中的 `index.lock` 仍会阻止恢复，需按 Git 的正常流程处理。
 
 ## 独立开发副本
 
@@ -150,7 +186,6 @@
 - 工作树所用的**仓库**必须位于工作区根目录处或其之下：插件会规范化该仓库的 git 顶层目录，对落在工作区根
   目录之外的仓库以 `repo-outside-workspace` 拒绝。因此，本身是更大 git 仓库子目录的工作区会被拒绝；仓库
   位于工作区根目录或嵌套其下则受支持。
-- team 结束时**不会**自动销毁 worktree；`mpd_worktree_remove` 是显式操作。
 - 未追踪外部/SDK subagent provider；只声明原生进程内（native in-process）后端。
 - `.mpd/mpd.jsonc` 的 `worktree.*` 覆盖依赖已组合的 `mpdConfig` 服务；单独运行时本行只读行配置。
 

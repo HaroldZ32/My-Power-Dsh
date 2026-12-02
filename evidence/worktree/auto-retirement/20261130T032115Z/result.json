@@ -1,0 +1,137 @@
+{
+  "stamp": "20261130T032115Z",
+  "subject": "c7fd8862e8f0e15da45473691e59b805e0dfd0a1",
+  "gitFixtureTip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b",
+  "dshHost": "0.2.2-rc.5",
+  "node": "v24.21.0",
+  "command": "bash <ephemeral QA scratch>/run-live.sh baseline",
+  "exit": 0,
+  "scope": "Pinned DSH SDK profile, archived shipped adapter/worktree/team-core packages, actual native executor and JSONL child persistence. QA driver calls registered tools with live agents. Real CodeGraph init in member worktrees. All directories isolated. The only model endpoint is a loopback fixture. Host telemetry and session-log delivery disabled.",
+  "observations": [
+    {
+      "mode": "baseline",
+      "phase": "initial",
+      "teamPhase": "ended",
+      "task": "completed",
+      "transport": "pinned DSH native executor and JSONL persistence",
+      "allocations": 5,
+      "deliveries": 1,
+      "remainingAgents": 1,
+      "before": [
+        {
+          "member": "Fixture clean",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b"
+        },
+        {
+          "member": "Fixture codegraph",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b"
+        },
+        {
+          "member": "Fixture unknown",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b"
+        },
+        {
+          "member": "Fixture ignored",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b"
+        },
+        {
+          "member": "Fixture dirty",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b"
+        }
+      ],
+      "after": [
+        {
+          "member": "Fixture clean",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b"
+        },
+        {
+          "member": "Fixture codegraph",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b"
+        },
+        {
+          "member": "Fixture unknown",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b"
+        },
+        {
+          "member": "Fixture ignored",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b"
+        },
+        {
+          "member": "Fixture dirty",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b"
+        }
+      ]
+    },
+    {
+      "mode": "baseline",
+      "phase": "restarted",
+      "after": [
+        {
+          "member": "Fixture clean",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b"
+        },
+        {
+          "member": "Fixture codegraph",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b"
+        },
+        {
+          "member": "Fixture unknown",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b"
+        },
+        {
+          "member": "Fixture ignored",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b"
+        },
+        {
+          "member": "Fixture dirty",
+          "status": "active",
+          "dir": true,
+          "registered": true,
+          "tip": "7787e1bc1dfd7bb5470bd1d27ab612cc1815265b"
+        }
+      ]
+    }
+  ]
+}

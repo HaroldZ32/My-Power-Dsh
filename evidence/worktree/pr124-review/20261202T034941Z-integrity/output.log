@@ -1,0 +1,7 @@
+PASS 6bc630abb3bfc857fad198ce79826922645adc57 / 16578ca0ee15980c61cf9500c199a3dac54d724e
+Frozen gate loop-20261202T034622-19e3ea / ev-20261202T034622-519c6d / rec-20261202T034809-19772f
+All 41238 tracked files and symlinks match Git bytes and executable modes. SHA-256 0423dbbdfbc610aa4570cc58e917e30af7625ef8466d567e1838b9a5ba2f2ed6. Temporary gate mirror count is zero.
+Targeted 161 passed. Root 4442 passed and 6 skipped. QA 54 passed and 4 skipped. Types, bilingual docs, comments, CodeGraph and dist freshness exited 0.
+Protected-checkout recovery, repeated SIGKILL during recovery, and refusal to move or delete unexpected private data passed in the targeted tests.
+Explicit end, automatic end, marked upgrade and pre-marker exact adoption all passed on native DSH 0.2.2-rc.5.
+One unchanged sidebar test failed on the first exported frozen gate. The identical full gate rerun passed. Both results are linked in result.json.

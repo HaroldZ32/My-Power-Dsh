@@ -429,8 +429,9 @@ that can only fail, and a read-only composition mounts the read routes alone.
   (`agent_teams_control {action:"end", team_id?, reason?}`, Lead only) is the terminal verb: it stamps
   `phase: "ended"`, `endedAt` and `archivedReason` on the mpd record THROUGH THE STORE (`endTeamRecord`,
   which calls `writeTeam`), so the team stops resolving for every seat — dispatch, claim and mailbox
-  writes can no longer reach it — while the record itself stays on disk as history. A repeated `end` is a
-  reported no-op (`changed: false`) that keeps the first ending's instant and reason.
+  writes can no longer reach it — while the record itself stays on disk as history. A repeated `end`
+  keeps the first ending's instant and reason and reports `changed: false` for the team record. The call
+  retries checkout cleanup when the worktree service is available.
 - **THE MAILBOX IS OURS**, because the official one cannot answer the question a captain asks. Its
   durable state is `messages` + `delivered`, and "read" is not observable anywhere in it, so "did they
   SEE it?" has no answer there. `agent_teams_mail` owns `sent → delivered → read`: the record lives in
