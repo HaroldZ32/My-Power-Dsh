@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto"
-import { constants, copyFileSync, lstatSync, mkdirSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs"
+import { constants, copyFileSync, lstatSync, mkdirSync, opendirSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
 import { branchRef, type GitResult } from "./git.ts"
 import { canonicalPath } from "./paths.ts"
@@ -154,20 +154,47 @@ function restoreStage(git: RetirementGit, entry: WorktreeEntry, admin: string, s
   return git(entry.repo, ["worktree", "move", "--", staged, entry.path]).code === 0
 }
 
-/** Rebuild an already removed private checkout from the still-owned, unchanged Git index. */
-function rebuildStage(git: RetirementGit, entry: WorktreeEntry, intent: RetirementStage, admin: string, staged: string, persist: () => void): boolean {
-  if (intent.recoveryCheckout !== undefined || intent.indexHash === undefined || indexHash(admin) !== intent.indexHash || privateReservation(dirname(staged)) === undefined
+/** A preparation must be empty, and probing it only requires inspecting the first directory entry. */
+function emptyDirectoryIdentity(path: string): string | undefined {
+  /** Do not open a symlink or other unexpected object. */
+  const identity = directoryIdentity(path)
+  if (identity === undefined) return undefined
+  /** Only the presence of an entry matters, regardless of the directory's size. */
+  const contents = opendirSync(path)
+  try {
+    return contents.readSync() === null ? identity : undefined
+  } finally {
+    contents.closeSync()
+  }
+}
+
+/** Prepare a replacement checkout privately and promote only the journaled directory. */
+function rebuildStage(git: RetirementGit, entry: WorktreeEntry, intent: RetirementStage, admin: string, staged: string, prepared: string, persist: () => void): boolean {
+  /** Recheck the same private reservation before promoting across the journal write. */
+  const reservation = privateReservation(dirname(staged))
+  if (reservation === undefined || intent.indexHash === undefined || indexHash(admin) !== intent.indexHash
     || lstatSync(join(admin, "index.lock"), { throwIfNoEntry: false }) !== undefined) return false
   /** The saved index must still belong to the expected worktree branch. */
   const head = git(entry.repo, ["--git-dir", admin, "symbolic-ref", "--quiet", "HEAD"])
   if (head.code !== 0 || head.stdout.trimEnd() !== branchRef(entry.branch)) return false
   if (lstatSync(entry.path, { throwIfNoEntry: false }) !== undefined) return false
-  mkdirSync(staged)
-  /** Journal this new inode before writing tracked files, while keeping the original identity. */
-  const recovered = directoryIdentity(staged)
-  if (recovered === undefined) return false
-  intent.recoveryCheckout = recovered
-  persist()
+  if (intent.recoveryCheckout === undefined) {
+    if (lstatSync(prepared, { throwIfNoEntry: false }) !== undefined) {
+      // A stop before the journal can leave only an empty private directory at this reserved name.
+      if (emptyDirectoryIdentity(prepared) === undefined) return false
+      rmdirSync(prepared)
+    }
+    mkdirSync(prepared)
+    /** Persist the planned promotion while retaining the original checkout identity. */
+    const recovered = emptyDirectoryIdentity(prepared)
+    if (recovered === undefined) return false
+    intent.recoveryCheckout = recovered
+    persist()
+  }
+  if (privateReservation(dirname(staged)) !== reservation || emptyDirectoryIdentity(prepared) !== intent.recoveryCheckout
+    || lstatSync(staged, { throwIfNoEntry: false }) !== undefined
+    || lstatSync(entry.path, { throwIfNoEntry: false }) !== undefined) return false
+  renameSync(prepared, staged)
   return true
 }
 
@@ -182,6 +209,8 @@ export function recoverStage(git: RetirementGit, entry: WorktreeEntry, common: s
   const dir = stageDir(entry)
   /** Both sides of the Git move can be recognized from this one private path. */
   const staged = join(dir, "checkout")
+  /** The preparation slot is used only when neither endpoint contains the checkout. */
+  const prepared = join(dir, "recovery-checkout")
   if (dirname(admin) !== join(common, "worktrees") || canonicalPath(admin) !== admin || canonicalPath(dir) !== dir) return "retirement recovery has mismatched Git metadata"
   if (lstatSync(dir, { throwIfNoEntry: false }) === undefined) {
     if (intent?.checkout !== undefined && lstatSync(entry.path, { throwIfNoEntry: false }) === undefined
@@ -201,7 +230,11 @@ export function recoverStage(git: RetirementGit, entry: WorktreeEntry, common: s
   const privateLockRefusal = `restore the retained checkout at ${staged}: unresolved private Git index lock at ${privateLock}`
   if (publicExists && stagedExists) return `restore the retained checkout at ${staged}`
   if (!stagedExists && lstatSync(privateLock, { throwIfNoEntry: false }) !== undefined) return privateLockRefusal
-  if (lstatSync(admin, { throwIfNoEntry: false }) === undefined && !stagedExists) {
+  /** A preparation can be reconciled only with its original registration and both endpoints absent. */
+  const adminExists = lstatSync(admin, { throwIfNoEntry: false }) !== undefined
+  if ((publicExists || stagedExists || !adminExists || intent?.checkout === undefined)
+    && lstatSync(prepared, { throwIfNoEntry: false }) !== undefined) return `restore the retained checkout at ${prepared}`
+  if (!adminExists && !stagedExists) {
     removeStageDir(dir)
     return undefined
   }
@@ -221,7 +254,7 @@ export function recoverStage(git: RetirementGit, entry: WorktreeEntry, common: s
   if (link !== publicMarker && link !== stagedMarker && !(intent !== undefined && checkoutMatches
     && tornBacklink(admin, publicMarker, stagedMarker))) return "retirement recovery has mismatched Git backlink"
   if (!publicExists && !stagedExists && intent?.checkout !== undefined) {
-    if (!rebuildStage(git, entry, intent, admin, staged, persist)) return `restore the retained checkout at ${staged}: original Git index or private reservation cannot be verified`
+    if (!rebuildStage(git, entry, intent, admin, staged, prepared, persist)) return `restore the retained checkout at ${staged}: original Git index or private reservation cannot be verified`
     return recoverStage(git, entry, common, persist, run)
   }
   if (publicExists && !stagedExists && intent !== undefined && intent.checkout === undefined) {

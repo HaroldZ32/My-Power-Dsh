@@ -3200,7 +3200,7 @@ function directoryIdentity(path) {
 
 // packages/mpd-worktree-plugin/src/retirement-stage.ts
 import { createHash as createHash2, randomUUID as randomUUID3 } from "node:crypto";
-import { constants, copyFileSync, lstatSync as lstatSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync4, renameSync as renameSync3, rmdirSync as rmdirSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync3 } from "node:fs";
+import { constants, copyFileSync, lstatSync as lstatSync4, mkdirSync as mkdirSync3, opendirSync, readFileSync as readFileSync4, renameSync as renameSync3, rmdirSync as rmdirSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync3 } from "node:fs";
 import { basename as basename2, dirname as dirname6, join as join5 } from "node:path";
 function stageDir(entry) {
   return join5(dirname6(entry.path), `.mpd-retire-${entry.retirementStage?.token ?? basename2(entry.path)}`);
@@ -3303,20 +3303,42 @@ function restoreStage(git, entry, admin, staged, run) {
     return false;
   return git(entry.repo, ["worktree", "move", "--", staged, entry.path]).code === 0;
 }
-function rebuildStage(git, entry, intent, admin, staged, persist) {
-  if (intent.recoveryCheckout !== undefined || intent.indexHash === undefined || indexHash(admin) !== intent.indexHash || privateReservation(dirname6(staged)) === undefined || lstatSync4(join5(admin, "index.lock"), { throwIfNoEntry: false }) !== undefined)
+function emptyDirectoryIdentity(path) {
+  const identity = directoryIdentity(path);
+  if (identity === undefined)
+    return;
+  const contents = opendirSync(path);
+  try {
+    return contents.readSync() === null ? identity : undefined;
+  } finally {
+    contents.closeSync();
+  }
+}
+function rebuildStage(git, entry, intent, admin, staged, prepared, persist) {
+  const reservation = privateReservation(dirname6(staged));
+  if (reservation === undefined || intent.indexHash === undefined || indexHash(admin) !== intent.indexHash || lstatSync4(join5(admin, "index.lock"), { throwIfNoEntry: false }) !== undefined)
     return false;
   const head = git(entry.repo, ["--git-dir", admin, "symbolic-ref", "--quiet", "HEAD"]);
   if (head.code !== 0 || head.stdout.trimEnd() !== branchRef(entry.branch))
     return false;
   if (lstatSync4(entry.path, { throwIfNoEntry: false }) !== undefined)
     return false;
-  mkdirSync3(staged);
-  const recovered = directoryIdentity(staged);
-  if (recovered === undefined)
+  if (intent.recoveryCheckout === undefined) {
+    if (lstatSync4(prepared, { throwIfNoEntry: false }) !== undefined) {
+      if (emptyDirectoryIdentity(prepared) === undefined)
+        return false;
+      rmdirSync2(prepared);
+    }
+    mkdirSync3(prepared);
+    const recovered = emptyDirectoryIdentity(prepared);
+    if (recovered === undefined)
+      return false;
+    intent.recoveryCheckout = recovered;
+    persist();
+  }
+  if (privateReservation(dirname6(staged)) !== reservation || emptyDirectoryIdentity(prepared) !== intent.recoveryCheckout || lstatSync4(staged, { throwIfNoEntry: false }) !== undefined || lstatSync4(entry.path, { throwIfNoEntry: false }) !== undefined)
     return false;
-  intent.recoveryCheckout = recovered;
-  persist();
+  renameSync3(prepared, staged);
   return true;
 }
 function recoverStage(git, entry, common, persist, run) {
@@ -3326,6 +3348,7 @@ function recoverStage(git, entry, common, persist, run) {
   const intent = entry.retirementStage;
   const dir = stageDir(entry);
   const staged = join5(dir, "checkout");
+  const prepared = join5(dir, "recovery-checkout");
   if (dirname6(admin) !== join5(common, "worktrees") || canonicalPath(admin) !== admin || canonicalPath(dir) !== dir)
     return "retirement recovery has mismatched Git metadata";
   if (lstatSync4(dir, { throwIfNoEntry: false }) === undefined) {
@@ -3344,7 +3367,10 @@ function recoverStage(git, entry, common, persist, run) {
     return `restore the retained checkout at ${staged}`;
   if (!stagedExists && lstatSync4(privateLock, { throwIfNoEntry: false }) !== undefined)
     return privateLockRefusal;
-  if (lstatSync4(admin, { throwIfNoEntry: false }) === undefined && !stagedExists) {
+  const adminExists = lstatSync4(admin, { throwIfNoEntry: false }) !== undefined;
+  if ((publicExists || stagedExists || !adminExists || intent?.checkout === undefined) && lstatSync4(prepared, { throwIfNoEntry: false }) !== undefined)
+    return `restore the retained checkout at ${prepared}`;
+  if (!adminExists && !stagedExists) {
     removeStageDir(dir);
     return;
   }
@@ -3358,7 +3384,7 @@ function recoverStage(git, entry, common, persist, run) {
   if (link !== publicMarker && link !== stagedMarker && !(intent !== undefined && checkoutMatches && tornBacklink(admin, publicMarker, stagedMarker)))
     return "retirement recovery has mismatched Git backlink";
   if (!publicExists && !stagedExists && intent?.checkout !== undefined) {
-    if (!rebuildStage(git, entry, intent, admin, staged, persist))
+    if (!rebuildStage(git, entry, intent, admin, staged, prepared, persist))
       return `restore the retained checkout at ${staged}: original Git index or private reservation cannot be verified`;
     return recoverStage(git, entry, common, persist, run);
   }

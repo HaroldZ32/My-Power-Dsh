@@ -28,7 +28,7 @@ export interface RetirementStage {
   readonly admin: string
   /** Identity of the original checkout directory, absent for a missing checkout. */
   readonly checkout?: string
-  /** New private directory created for rollback after the original staged directory was removed. */
+  /** Identity authorized for promotion from the reserved recovery sibling to the staged and public paths. */
   recoveryCheckout?: string
   /** Identity of the inspected cache directory before acquiring its producer lock. */
   cache?: string

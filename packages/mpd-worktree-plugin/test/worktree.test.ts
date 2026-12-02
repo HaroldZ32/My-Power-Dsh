@@ -9,7 +9,7 @@
 // never-throwing member service (createForMember / cwdForMember), the cap, a detached main checkout,
 // and the idempotent reseed lookup.
 import { afterEach, describe, expect, test } from "bun:test"
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -190,6 +190,56 @@ async function reconcileFixture(fixture: ReturnType<typeof retirementFixture>, p
   const config = protect ? resolveConfig({ protectedBranches: [fixture.branch] }) : fixture.sandbox.config
   await createWorktreeService({ rootOf: () => fixture.sandbox.root, config, log: fixture.sandbox.deps.log })
     .retireTeamWorktrees({ workspace: fixture.sandbox.root, teamId: fixture.ref.teamId, decision: async () => async () => {} })
+}
+
+/** Kill an isolated retirement process immediately after a specific filesystem operation. */
+function interruptRetirement(fixture: ReturnType<typeof retirementFixture>, stop: "remove" | "prepare" | "journal" | "promote"): void {
+  /** Hook only the child's filesystem calls, leaving the same Git and index code in use. */
+  const script = `
+    import fs from "node:fs"
+    import { syncBuiltinESMExports } from "node:module"
+    import { basename, dirname } from "node:path"
+    const [module, workspace, teamId, file, publicPath, config, stop] = process.argv.slice(1)
+    const inStage = (path) => dirname(dirname(path)) === dirname(publicPath) && basename(dirname(path)).startsWith(".mpd-retire-")
+    const mk = fs.mkdirSync
+    const rm = fs.rmdirSync
+    const mv = fs.renameSync
+    const kill = () => process.kill(process.pid, "SIGKILL")
+    fs.rmdirSync = (path, ...args) => {
+      rm(path, ...args)
+      if (stop === "remove" && inStage(path) && basename(path) === "checkout") kill()
+    }
+    fs.mkdirSync = (path, ...args) => {
+      const result = mk(path, ...args)
+      if (stop === "prepare" && inStage(path) && ["checkout", "recovery-checkout"].includes(basename(path))) kill()
+      return result
+    }
+    fs.renameSync = (from, to) => {
+      mv(from, to)
+      if (stop === "journal" && to === file && JSON.parse(fs.readFileSync(file, "utf8")).worktrees[0]?.retirementStage?.recoveryCheckout) kill()
+      if (stop === "promote" && inStage(to) && basename(to) === "checkout") kill()
+    }
+    syncBuiltinESMExports()
+    const { createRetirement } = await import(module)
+    await createRetirement(JSON.parse(config), console.error)({ workspace, teamId, decision: async () => async () => {} })
+  `
+  /** Only the initial removal runs under the old policy. */
+  const config = { ...fixture.sandbox.config, protectedBranches: stop === "remove" ? [] : [fixture.branch] }
+  /** A signal proves the operation reached the intended boundary, even if the child would otherwise exit successfully. */
+  const child = spawnSync("node", ["--input-type=module", "-e", script,
+    new URL("../src/retirement.ts", import.meta.url).href, fixture.sandbox.root, fixture.ref.teamId, fixture.file,
+    fixture.path, JSON.stringify(config), stop], { encoding: "utf8", timeout: 10_000 })
+  expect(child.signal, `${stop}: ${child.stderr}`).toBe("SIGKILL")
+}
+
+/** Locate the original retirement's reserved paths without searching unrelated directories. */
+function recoveryPaths(fixture: ReturnType<typeof retirementFixture>): { staged: string; prepared: string } {
+  /** The first interruption must have left a durable stage intent. */
+  const intent = readIndex(fixture.file).worktrees[0]?.retirementStage
+  if (intent === undefined) throw new Error("fixture retirement intent missing")
+  /** Both entries are direct children of the reservation keyed by that intent. */
+  const dir = join(dirname(fixture.path), `.mpd-retire-${intent.token}`)
+  return { staged: join(dir, "checkout"), prepared: join(dir, "recovery-checkout") }
 }
 
 describe("PR124 worktree review", () => {
@@ -428,6 +478,90 @@ describe("PR124 worktree review", () => {
       expect(readIndex(fixture.file).worktrees[0]).toMatchObject({ status: "active", retirementReason: "branch is protected" })
       expect(readIndex(fixture.file).worktrees[0]?.retiringGitDir).toBeUndefined()
       expect(readIndex(fixture.file).worktrees[0]?.retired).toBeUndefined()
+    }
+  })
+
+  test("4763984480 restores a newly protected checkout after a second process dies before journaling", async () => {
+    /** The first stop leaves an authentic registration and original index after the checkout has been removed. */
+    const fixture = retirementFixture()
+    interruptRetirement(fixture, "remove")
+    /** The second stop leaves the new directory before its identity reaches the journal. */
+    const before = readFileSync(fixture.file, "utf8")
+    interruptRetirement(fixture, "prepare")
+    expect(readFileSync(fixture.file, "utf8")).toBe(before)
+    expect(existsSync(fixture.path)).toBe(false)
+    expect(existsSync(join(fixture.admin, "index"))).toBe(true)
+    await reconcileFixture(fixture, true)
+    expect(readIndex(fixture.file).worktrees[0]?.retirementReason).toBe("branch is protected")
+    expect(readIndex(fixture.file).worktrees[0]?.retirementStage).toBeUndefined()
+    expect(readFileSync(join(fixture.path, "a.txt"), "utf8")).toBe("one\n")
+    expect(git(fixture.path, ["branch", "--show-current"])).toBe(fixture.branch)
+  })
+
+  test("4763984480 resumes after journaling the replacement and again after promoting it", async () => {
+    /** Start with the same real removal stop, then interrupt two consecutive recovery processes. */
+    const fixture = retirementFixture()
+    interruptRetirement(fixture, "remove")
+    /** The staged path must remain vacant until the replacement identity is durable. */
+    const { staged, prepared } = recoveryPaths(fixture)
+    interruptRetirement(fixture, "journal")
+    /** Promotion changes only the placement of the recorded inode. */
+    const journal = readFileSync(fixture.file, "utf8")
+    /** The empty directory's identity must survive both private and public renames. */
+    const identity = directoryIdentity(prepared)
+    expect(identity).toBeDefined()
+    expect(readIndex(fixture.file).worktrees[0]?.retirementStage?.recoveryCheckout).toBe(identity)
+    expect(existsSync(staged)).toBe(false)
+    expect(existsSync(fixture.path)).toBe(false)
+    interruptRetirement(fixture, "promote")
+    expect(readFileSync(fixture.file, "utf8")).toBe(journal)
+    expect(existsSync(prepared)).toBe(false)
+    expect(directoryIdentity(staged)).toBe(identity)
+    expect(existsSync(fixture.path)).toBe(false)
+    await reconcileFixture(fixture, true)
+    expect(existsSync(dirname(staged))).toBe(false)
+    expect(directoryIdentity(fixture.path)).toBe(identity)
+    expect(readIndex(fixture.file).worktrees[0]?.retirementReason).toBe("branch is protected")
+    expect(readIndex(fixture.file).worktrees[0]?.retirementStage).toBeUndefined()
+    expect(readFileSync(join(fixture.path, "a.txt"), "utf8")).toBe("one\n")
+    expect(git(fixture.path, ["branch", "--show-current"])).toBe(fixture.branch)
+  })
+
+  test.each(["prepare", "journal"] as const)("4763984480 retains private data and the journal after a %s interruption with a foreign object", async (stop) => {
+    /** Before journaling, an unknown nonempty directory must survive. After journaling, even an empty substitute must be refused. */
+    const fixture = retirementFixture()
+    interruptRetirement(fixture, "remove")
+    interruptRetirement(fixture, stop)
+    /** The authenticated parent is intact in both refusal cases. */
+    const { staged, prepared } = recoveryPaths(fixture)
+    /** Keep the original inode alive for a true replacement with a distinct identity. */
+    const retained = stop === "prepare" ? prepared : join(dirname(prepared), "displaced")
+    if (stop === "journal") {
+      renameSync(prepared, retained)
+      mkdirSync(prepared, { mode: 0o700 })
+    }
+    /** The retry cannot remove or adopt the object occupying the reserved name. */
+    const replacement = directoryIdentity(prepared)
+    /** One existing file is enough to rule out empty-directory housekeeping. */
+    const data = join(retained, "keep.txt")
+    writeFileSync(data, "foreign data\n")
+    /** The original transaction must remain available for operator recovery. */
+    const original = readIndex(fixture.file).worktrees[0]?.retirementStage
+    /** Refusal cannot change the authentic Git index either. */
+    const originalIndex = readFileSync(join(fixture.admin, "index"))
+    expect(original).toBeDefined()
+    for (const attempt of [1, 2]) {
+      await reconcileFixture(fixture, true)
+      /** Reason reporting may change while the original recovery intent must survive. */
+      const row = readIndex(fixture.file).worktrees[0]
+      expect(row?.retirementReason, `retry ${attempt}`).toContain("cannot be verified")
+      expect(row?.retiringGitDir).toBe(fixture.admin)
+      expect(row?.retirementStage).toEqual(original)
+      expect(readFileSync(join(fixture.admin, "index"))).toEqual(originalIndex)
+      expect(readFileSync(data, "utf8")).toBe("foreign data\n")
+      expect(directoryIdentity(prepared)).toBe(replacement)
+      expect(existsSync(staged)).toBe(false)
+      expect(existsSync(fixture.path)).toBe(false)
     }
   })
 
