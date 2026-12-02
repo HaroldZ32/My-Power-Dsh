@@ -37,7 +37,7 @@ function fixture(): {
   submitted: unknown[]
   tool: (wake: unknown, signal?: AbortSignal) => Promise<unknown>
   call: (name: string, args: unknown, member?: boolean, signal?: AbortSignal) => Promise<unknown>
-  steer: (kind: string, options?: { target?: "step" | "turn"; other?: boolean }) => void
+  steer: (kind: string, options?: { target?: "step" | "turn"; other?: boolean; senderSessionId?: string; form?: string }) => void
   concluded: () => number
   listeners: () => number
   closeTask: (id: string, status: TaskStatus, at?: Date) => void
@@ -122,7 +122,7 @@ function fixture(): {
     tool: (wake: unknown, signal?: AbortSignal): Promise<unknown> => call("agent_teams_control", { action: "wake", wake }, false, signal),
     steer: (kind, options): void => {
       /** Only an event for the exact captain comes with a pending input on this inbox. */
-      const message = { role: "user", source: { kind } }
+      const message = { role: "user", source: { kind, senderSessionId: options?.senderSessionId, form: options?.form } }
       if (options?.other !== true) (options?.target === "turn" ? inbox.nextTurn : inbox.nextStep).push(message)
       emit("agent/inbox/inserted", { agent: options?.other === true ? member : captain, message })
     },
@@ -473,6 +473,57 @@ test.each(["step", "turn"] as const)("in-turn wait releases for exact human inpu
     expect(f.listeners()).toBe(count)
     expect(f.submitted).toEqual([])
   } finally { f.cleanup() }
+})
+
+/** Only attributed input on the original inbox may release an unfiltered in-turn mail wait. */
+test("unfiltered mail wait releases once on an authorized native relay", async () => {
+  /** Keep the same row, live recipient and durable member handle for all probes. */
+  const f = fixture()
+  try {
+    /** Cleanup must restore the permanent row's listener count. */
+    const count = f.listeners()
+    /** Observe native mail without permitting the tool to hang this test on regression. */
+    const waiting = f.tool({ action: "wait", event: "mail" }, AbortSignal.timeout(1_800))
+    f.closeTask("T1", "completed")
+    f.steer("agent-message", { senderSessionId: "foreign", form: "relay" })
+    f.steer("agent-message", { senderSessionId: "member", form: "notice" })
+    f.steer("agent-message", { senderSessionId: "member", form: "relay", other: true })
+    await settle()
+    expect(f.listeners()).toBeGreaterThan(count)
+    f.steer("agent-message", { senderSessionId: "member", form: "relay" })
+    f.steer("agent-message", { senderSessionId: "member", form: "relay" })
+    expect(await waiting).toMatchObject({ wait: { state: "native-input", reason: expect.stringContaining("agent-message") } })
+    expect(f.listeners()).toBe(count)
+    expect(f.concluded()).toBe(0)
+    expect(f.submitted).toEqual([])
+    expect(readMailbox(f.workspace).messages).toEqual([])
+  } finally { f.cleanup() }
+})
+
+/** A queued settlement crosses only the host's normal next-turn boundary. */
+test("queued native settlement leaves filtered waits on durable mail", async () => {
+  /** This fixture exposes a next-turn inbox but does not claim messages automatically. */
+  const f = fixture()
+  try {
+    f.steer("subagent-settled", { senderSessionId: "member", form: "notice", target: "turn" })
+    /** There is no durable match for the filtered wait yet. */
+    const filtered = f.tool({ action: "wait", event: "mail", from_member: "M1" }, AbortSignal.timeout(1_800))
+    f.injectMail(new Date())
+    expect(await filtered).toMatchObject({ wait: { state: "matched", match: { messageId: expect.any(String) } } })
+    /** The unread durable row still wins over a pending native notice. */
+    expect(await f.tool({ action: "wait", event: "mail" }, AbortSignal.timeout(1_800))).toMatchObject({ wait: { state: "matched" } })
+    expect(f.concluded()).toBe(0)
+  } finally { f.cleanup() }
+
+  /** A fresh board has only the queued native notice and no durable rows. */
+  const queued = fixture()
+  try {
+    queued.steer("subagent-settled", { senderSessionId: "member", form: "notice", target: "turn" })
+    expect(await queued.tool({ action: "wait", event: "mail" }, AbortSignal.timeout(1_800)))
+      .toMatchObject({ wait: { state: "native-input", reason: expect.stringContaining("subagent-settled") } })
+    expect(queued.concluded()).toBe(1)
+    expect(queued.submitted).toEqual([])
+  } finally { queued.cleanup() }
 })
 
 /** Abort, plugin disposal and unsupported synchronous calls are observable boundaries. */

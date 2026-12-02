@@ -1,0 +1,564 @@
+{
+  "base": "c3f0d0e0553ff29e4b79524274cdf93d9c776a9f",
+  "versions": {
+    "dsh": "0.2.2-rc.5",
+    "bun": "1.4.0 (34cbb9a40)",
+    "node": "v24.21.0"
+  },
+  "replaySha256": "522163cbd931d2179f4c860bdbce1993a4a71cfc30dede4a7cda2f245384737d",
+  "adapterDist": {
+    "baseline": "a771d89088804cde1638f1510ab2d9923df89297272ccc160a8cb19e163ebb07",
+    "candidate": "3ce1d7f8d89df6573521490ae85db84be8da170f7ec81ec6918242b5e8c72c31"
+  },
+  "cases": [
+    {
+      "lane": "red",
+      "exitCode": 1,
+      "failure": "Error: timed out awaiting original captain consumes the unique input and reads T1",
+      "sampledDist": [
+        {
+          "at": "2026-12-02T09:32:31.252Z",
+          "sha256": "9851b072533e8e53b54b88dc8973cbe5b3c825f63e80bbdfc482004babfbc7c7"
+        },
+        {
+          "at": "2026-12-02T09:32:45.938Z",
+          "sha256": "9851b072533e8e53b54b88dc8973cbe5b3c825f63e80bbdfc482004babfbc7c7"
+        }
+      ],
+      "isolation": true,
+      "promptCount": 1,
+      "captainId": "session-b3ac273f-0fee-404d-a3f4-e09b94a64061",
+      "memberSessionId": "12780dab-214e-4430-9fd4-10b28023f575",
+      "goal": "mpd goal: {\"id\":\"goal-f28d690d-a4c6-4122-a537-1087d93c55e1\",\"revision\":2,\"objective\":\"Deterministic QA\",\"phase\":\"complete\",\"maxGoalRounds\":32,\"roundsStarted\":0,\"activation\":\"disarmed\"} (enabled=true, autoAnchor=true)",
+      "wait": {
+        "name": "agent_teams_control",
+        "args": {
+          "action": "wake",
+          "wake": {
+            "action": "wait",
+            "event": "mail"
+          }
+        },
+        "seq": 74,
+        "turn": 1,
+        "at": 1796203960226
+      },
+      "completed": {
+        "name": "agent_teams_task",
+        "args": {
+          "action": "complete",
+          "task_id": "T1"
+        },
+        "seq": 42,
+        "turn": 2,
+        "at": 1796203961620,
+        "resultAt": 1796203961649,
+        "error": false,
+        "reply": "T1 -> completed (by owner, attempt 1)"
+      },
+      "sends": [
+        {
+          "name": "send_message",
+          "args": {
+            "agent": "lead",
+            "message": "QA_SYNTHETIC_HOST_MESSAGE"
+          },
+          "seq": 30,
+          "turn": 2,
+          "at": 1796203961482,
+          "resultAt": 1796203961500,
+          "error": false,
+          "reply": "message delivered to agent lead"
+        },
+        {
+          "name": "send_message",
+          "args": {
+            "agent": "lead",
+            "message": "QA_SECOND_HOST_MESSAGE"
+          },
+          "seq": 36,
+          "turn": 2,
+          "at": 1796203961552,
+          "resultAt": 1796203961569,
+          "error": false,
+          "reply": "message delivered to agent lead"
+        }
+      ],
+      "queue": [
+        {
+          "seq": 75,
+          "time": 1796203961492,
+          "target": "next-step",
+          "kind": "agent-message",
+          "senderSessionId": "12780dab-214e-4430-9fd4-10b28023f575",
+          "marker": true
+        },
+        {
+          "seq": 76,
+          "time": 1796203961561,
+          "target": "next-step",
+          "kind": "agent-message",
+          "senderSessionId": "12780dab-214e-4430-9fd4-10b28023f575",
+          "marker": true
+        }
+      ],
+      "consumed": [],
+      "syntheticInputs": 0,
+      "usefulRead": null,
+      "observation": {
+        "quietSince": 1796203960266,
+        "completionOnlyUntil": 1796203961476
+      },
+      "mailboxRows": 0,
+      "board": [
+        {
+          "id": "T1",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "lane": "active",
+      "exitCode": 0,
+      "failure": null,
+      "sampledDist": [
+        {
+          "at": "2026-12-02T09:29:15.353Z",
+          "sha256": "a9f04afa40e174cdd084883a72ab4a982087649ad71b42f17f3decc429e7809a"
+        },
+        {
+          "at": "2026-12-02T09:29:30.186Z",
+          "sha256": "a9f04afa40e174cdd084883a72ab4a982087649ad71b42f17f3decc429e7809a"
+        }
+      ],
+      "isolation": true,
+      "promptCount": 1,
+      "captainId": "session-5114abc9-7c49-48c2-a5fc-9802b51f4a8f",
+      "memberSessionId": "2c7f62a2-be22-4710-ac42-d5c646a8db42",
+      "goal": "mpd goal: {\"id\":\"goal-c8a3ac98-98bb-4498-b7d2-3405f0655eff\",\"revision\":2,\"objective\":\"Deterministic QA\",\"phase\":\"complete\",\"maxGoalRounds\":32,\"roundsStarted\":0,\"activation\":\"disarmed\"} (enabled=true, autoAnchor=true)",
+      "wait": {
+        "name": "agent_teams_control",
+        "args": {
+          "action": "wake",
+          "wake": {
+            "action": "wait",
+            "event": "mail"
+          }
+        },
+        "seq": 73,
+        "turn": 1,
+        "at": 1796203768578,
+        "resultAt": 1796203769853,
+        "error": false,
+        "reply": "wait · team team-20261202092927801-ziei-002 · native-input · host agent-message input is pending in the original captain inbox"
+      },
+      "completed": {
+        "name": "agent_teams_task",
+        "args": {
+          "action": "complete",
+          "task_id": "T1"
+        },
+        "seq": 42,
+        "turn": 2,
+        "at": 1796203770032,
+        "resultAt": 1796203770066,
+        "error": false,
+        "reply": "T1 -> completed (by owner, attempt 1)"
+      },
+      "sends": [
+        {
+          "name": "send_message",
+          "args": {
+            "agent": "lead",
+            "message": "QA_SYNTHETIC_HOST_MESSAGE"
+          },
+          "seq": 30,
+          "turn": 2,
+          "at": 1796203769831,
+          "resultAt": 1796203769854,
+          "error": false,
+          "reply": "message delivered to agent lead"
+        },
+        {
+          "name": "send_message",
+          "args": {
+            "agent": "lead",
+            "message": "QA_SECOND_HOST_MESSAGE"
+          },
+          "seq": 36,
+          "turn": 2,
+          "at": 1796203769960,
+          "resultAt": 1796203769973,
+          "error": false,
+          "reply": "message delivered to agent lead"
+        }
+      ],
+      "queue": [
+        {
+          "seq": 74,
+          "time": 1796203769843,
+          "target": "next-step",
+          "kind": "agent-message",
+          "senderSessionId": "2c7f62a2-be22-4710-ac42-d5c646a8db42",
+          "marker": true
+        },
+        {
+          "seq": 80,
+          "time": 1796203769971,
+          "target": "next-step",
+          "kind": "agent-message",
+          "senderSessionId": "2c7f62a2-be22-4710-ac42-d5c646a8db42",
+          "marker": true
+        }
+      ],
+      "consumed": [
+        {
+          "seq": 79,
+          "time": 1796203769920,
+          "kind": "agent-message",
+          "marker": true,
+          "senderSessionId": "2c7f62a2-be22-4710-ac42-d5c646a8db42"
+        }
+      ],
+      "syntheticInputs": 0,
+      "usefulRead": {
+        "name": "agent_teams_plan",
+        "args": {
+          "action": "status"
+        },
+        "seq": 83,
+        "turn": 1,
+        "at": 1796203770118,
+        "resultAt": 1796203770156,
+        "error": false,
+        "reply": "plan (none) · members 1 · tasks 1 · hold none\nmember id=M1 name=QA worker status=inactive\ntask id=T1 owner=QA worker status=completed kind=work blockedBy=- subject=\"Send native mail\""
+      },
+      "observation": {
+        "quietSince": 1796203768615,
+        "completionOnlyUntil": 1796203769824,
+        "markerVisible": 1796203769951
+      },
+      "mailboxRows": 0,
+      "board": [
+        {
+          "id": "T1",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "lane": "queued",
+      "exitCode": 0,
+      "failure": null,
+      "sampledDist": [
+        {
+          "at": "2026-12-02T09:29:33.181Z",
+          "sha256": "a9f04afa40e174cdd084883a72ab4a982087649ad71b42f17f3decc429e7809a"
+        },
+        {
+          "at": "2026-12-02T09:29:49.223Z",
+          "sha256": "a9f04afa40e174cdd084883a72ab4a982087649ad71b42f17f3decc429e7809a"
+        }
+      ],
+      "isolation": true,
+      "promptCount": 1,
+      "captainId": "session-acaf1386-3269-4900-bf6c-655b1c74592c",
+      "memberSessionId": "cf4d2e64-6c48-449a-9ccd-48419d3c60f1",
+      "goal": "mpd goal: {\"id\":\"goal-6c698e32-c153-40a4-b40c-5b43daf2dc97\",\"revision\":2,\"objective\":\"Deterministic QA\",\"phase\":\"complete\",\"maxGoalRounds\":32,\"roundsStarted\":0,\"activation\":\"disarmed\"} (enabled=true, autoAnchor=true)",
+      "wait": {
+        "name": "agent_teams_control",
+        "args": {
+          "action": "wake",
+          "wake": {
+            "action": "wait",
+            "event": "mail"
+          }
+        },
+        "seq": 72,
+        "turn": 1,
+        "at": 1796203788960,
+        "resultAt": 1796203788985,
+        "error": false,
+        "reply": "wait · team team-20261202092948144-6aur-002 · native-input · host agent-message input is pending in the original captain inbox"
+      },
+      "completed": {
+        "name": "agent_teams_task",
+        "args": {
+          "action": "complete",
+          "task_id": "T1"
+        },
+        "seq": 38,
+        "turn": 1,
+        "at": 1796203789021,
+        "resultAt": 1796203789055,
+        "error": false,
+        "reply": "T1 -> completed (by owner, attempt 1)"
+      },
+      "sends": [
+        {
+          "name": "send_message",
+          "args": {
+            "agent": "lead",
+            "message": "QA_SYNTHETIC_HOST_MESSAGE"
+          },
+          "seq": 26,
+          "turn": 1,
+          "at": 1796203788834,
+          "resultAt": 1796203788845,
+          "error": false,
+          "reply": "message delivered to agent lead"
+        },
+        {
+          "name": "send_message",
+          "args": {
+            "agent": "lead",
+            "message": "QA_SECOND_HOST_MESSAGE"
+          },
+          "seq": 32,
+          "turn": 1,
+          "at": 1796203788903,
+          "resultAt": 1796203788913,
+          "error": false,
+          "reply": "message delivered to agent lead"
+        }
+      ],
+      "queue": [
+        {
+          "seq": 68,
+          "time": 1796203788844,
+          "target": "next-step",
+          "kind": "agent-message",
+          "senderSessionId": "cf4d2e64-6c48-449a-9ccd-48419d3c60f1",
+          "marker": true
+        },
+        {
+          "seq": 69,
+          "time": 1796203788912,
+          "target": "next-step",
+          "kind": "agent-message",
+          "senderSessionId": "cf4d2e64-6c48-449a-9ccd-48419d3c60f1",
+          "marker": true
+        }
+      ],
+      "consumed": [
+        {
+          "seq": 77,
+          "time": 1796203789099,
+          "kind": "agent-message",
+          "marker": true,
+          "senderSessionId": "cf4d2e64-6c48-449a-9ccd-48419d3c60f1"
+        }
+      ],
+      "syntheticInputs": 0,
+      "usefulRead": {
+        "name": "agent_teams_plan",
+        "args": {
+          "action": "status"
+        },
+        "seq": 82,
+        "turn": 1,
+        "at": 1796203789138,
+        "resultAt": 1796203789171,
+        "error": false,
+        "reply": "plan (none) · members 1 · tasks 1 · hold none\nmember id=M1 name=QA worker status=inactive\ntask id=T1 owner=QA worker status=completed kind=work blockedBy=- subject=\"Send native mail\""
+      },
+      "observation": {
+        "markerVisible": 1796203789112
+      },
+      "mailboxRows": 0,
+      "board": [
+        {
+          "id": "T1",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "lane": "settlement",
+      "exitCode": 0,
+      "failure": null,
+      "sampledDist": [
+        {
+          "at": "2026-12-02T09:30:46.961Z",
+          "sha256": "a9f04afa40e174cdd084883a72ab4a982087649ad71b42f17f3decc429e7809a"
+        },
+        {
+          "at": "2026-12-02T09:31:01.132Z",
+          "sha256": "a9f04afa40e174cdd084883a72ab4a982087649ad71b42f17f3decc429e7809a"
+        }
+      ],
+      "isolation": true,
+      "promptCount": 1,
+      "captainId": "session-0f4a5d1a-f96b-417c-8cbc-034aae751b19",
+      "memberSessionId": "5d4d7aaf-6de5-4206-ae2c-ee09bac56d13",
+      "goal": "mpd goal: {\"id\":\"goal-b1a152a7-a373-4bc2-ac89-55d175f96510\",\"revision\":2,\"objective\":\"Deterministic QA\",\"phase\":\"complete\",\"maxGoalRounds\":32,\"roundsStarted\":0,\"activation\":\"disarmed\"} (enabled=true, autoAnchor=true)",
+      "wait": {
+        "name": "agent_teams_control",
+        "args": {
+          "action": "wake",
+          "wake": {
+            "action": "wait",
+            "event": "mail"
+          }
+        },
+        "seq": 74,
+        "turn": 1,
+        "at": 1796203859596,
+        "resultAt": 1796203861000,
+        "error": false,
+        "reply": "wait · team team-20261202093059047-s97f-002 · native-input · host subagent-settled input is pending in the original captain inbox"
+      },
+      "completed": {
+        "name": "agent_teams_task",
+        "args": {
+          "action": "complete",
+          "task_id": "T1"
+        },
+        "seq": 30,
+        "turn": 2,
+        "at": 1796203859659,
+        "resultAt": 1796203859690,
+        "error": false,
+        "reply": "T1 -> completed (by owner, attempt 1)"
+      },
+      "sends": [],
+      "queue": [
+        {
+          "seq": 75,
+          "time": 1796203860992,
+          "target": "next-step",
+          "kind": "subagent-settled",
+          "senderSessionId": "5d4d7aaf-6de5-4206-ae2c-ee09bac56d13",
+          "marker": true
+        }
+      ],
+      "consumed": [
+        {
+          "seq": 80,
+          "time": 1796203861044,
+          "kind": "subagent-settled",
+          "marker": true,
+          "senderSessionId": "5d4d7aaf-6de5-4206-ae2c-ee09bac56d13"
+        }
+      ],
+      "syntheticInputs": 0,
+      "usefulRead": {
+        "name": "agent_teams_plan",
+        "args": {
+          "action": "status"
+        },
+        "seq": 84,
+        "turn": 1,
+        "at": 1796203861058,
+        "resultAt": 1796203861085,
+        "error": false,
+        "reply": "plan (none) · members 1 · tasks 1 · hold none\nmember id=M1 name=QA worker status=inactive\ntask id=T1 owner=QA worker status=completed kind=work blockedBy=- subject=\"Send native mail\""
+      },
+      "observation": {
+        "quietSince": 1796203859722,
+        "completionOnlyUntil": 1796203860931,
+        "markerVisible": 1796203861053
+      },
+      "mailboxRows": 0,
+      "board": [
+        {
+          "id": "T1",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "lane": "human",
+      "exitCode": 0,
+      "failure": null,
+      "sampledDist": [
+        {
+          "at": "2026-12-02T09:30:05.150Z",
+          "sha256": "a9f04afa40e174cdd084883a72ab4a982087649ad71b42f17f3decc429e7809a"
+        },
+        {
+          "at": "2026-12-02T09:30:24.200Z",
+          "sha256": "a9f04afa40e174cdd084883a72ab4a982087649ad71b42f17f3decc429e7809a"
+        }
+      ],
+      "isolation": true,
+      "promptCount": 2,
+      "captainId": "session-c8096d5a-5163-43a5-85a0-2eee5c70bde9",
+      "memberSessionId": "fa4188de-bf42-412b-b886-0b6c1736fa9d",
+      "goal": "mpd goal: {\"id\":\"goal-215349f0-994e-4380-b08f-462a151bc0f4\",\"revision\":2,\"objective\":\"Deterministic QA\",\"phase\":\"complete\",\"maxGoalRounds\":32,\"roundsStarted\":0,\"activation\":\"disarmed\"} (enabled=true, autoAnchor=true)",
+      "wait": {
+        "name": "agent_teams_control",
+        "args": {
+          "action": "wake",
+          "wake": {
+            "action": "wait",
+            "event": "mail"
+          }
+        },
+        "seq": 73,
+        "turn": 1,
+        "at": 1796203822676,
+        "resultAt": 1796203824039,
+        "error": false,
+        "reply": "wait · team team-20261202093022135-9fuk-002 · steered · human input is pending in the original captain inbox"
+      },
+      "completed": {
+        "name": "agent_teams_task",
+        "args": {
+          "action": "complete",
+          "task_id": "T1"
+        },
+        "seq": 30,
+        "turn": 2,
+        "at": 1796203822745,
+        "resultAt": 1796203822773,
+        "error": false,
+        "reply": "T1 -> completed (by owner, attempt 1)"
+      },
+      "sends": [],
+      "queue": [
+        {
+          "seq": 74,
+          "time": 1796203824030,
+          "target": "next-turn",
+          "kind": "user",
+          "marker": true
+        }
+      ],
+      "consumed": [
+        {
+          "seq": 81,
+          "time": 1796203824101,
+          "kind": "user",
+          "marker": true
+        }
+      ],
+      "syntheticInputs": 0,
+      "usefulRead": {
+        "name": "agent_teams_plan",
+        "args": {
+          "action": "status"
+        },
+        "seq": 85,
+        "turn": 2,
+        "at": 1796203824117,
+        "resultAt": 1796203824144,
+        "error": false,
+        "reply": "plan (none) · members 1 · tasks 1 · hold none\nmember id=M1 name=QA worker status=inactive\ntask id=T1 owner=QA worker status=completed kind=work blockedBy=- subject=\"Send native mail\""
+      },
+      "observation": {
+        "quietSince": 1796203822818,
+        "completionOnlyUntil": 1796203824027,
+        "markerVisible": 1796203824113
+      },
+      "mailboxRows": 0,
+      "board": [
+        {
+          "id": "T1",
+          "status": "completed"
+        }
+      ]
+    }
+  ],
+  "limits": "The mounted Web host used a deterministic loopback provider and recorded real public tool calls. An older host and the published profile were outside this run."
+}

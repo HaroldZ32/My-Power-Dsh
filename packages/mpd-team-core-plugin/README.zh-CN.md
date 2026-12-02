@@ -85,9 +85,12 @@ Cellwork 规划席位和一次性咨询只服务于本次运行。已有固定�
 ```json
 {"action":"wake","wake":{"action":"wait","task_ids":["T2","T3"],"mode":"all"}}
 {"action":"wake","wake":{"action":"wait","event":"mail","from_member":"M1"}}
+{"action":"wake","wake":{"action":"wait","event":"mail"}}
 ```
 
-任务和邮箱筛选规则与 `arm` 相同。结果为 `wait: { state, teamId, match?, reason? }`。条件已成立时立即返回 `matched`。
+任务和持久邮箱的筛选规则与 `arm` 相同。结果为 `wait: { state, teamId, match?, reason? }`。条件已成立时立即返回 `matched`。
+未设置发送者筛选的邮件等待也会响应当前团队成员的原生 `send_message` 消息或子代理结束通知。原队长的宿主收件箱中有此类待处理输入时，
+工具返回 `native-input`，宿主会在正常的处理边界交付该输入。持久邮件匹配优先，且会返回邮箱消息 ID。看板任务的完成本身只满足任务等待。
 原队长收到人工输入时返回 `steered`，消息仍留在宿主收件箱。宿主能交付已中止的调用结果时返回 `cancelled`，宿主或插件卸载时
 返回 `disposed`。团队关闭时条件仍未满足则返回 `ended`。每个队长会话只能运行一个等待。开始等待前请取消挂起的持久登记。
 当前回合的等待没有持久登记，进程退出后无法恢复。

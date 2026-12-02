@@ -110,10 +110,15 @@ goal can continue normally after the call or turn ends.
 ```json
 {"action":"wake","wake":{"action":"wait","task_ids":["T2","T3"],"mode":"all"}}
 {"action":"wake","wake":{"action":"wait","event":"mail","from_member":"M1"}}
+{"action":"wake","wake":{"action":"wait","event":"mail"}}
 ```
 
-Task and mailbox filters match `arm`. The result is `wait: { state, teamId, match?, reason? }`.
-An already-true condition returns `matched` immediately. A scoped human message releases the call
+Task and durable mailbox filters match `arm`. The result is `wait: { state, teamId, match?, reason? }`.
+An already-true condition returns `matched` immediately. An unfiltered mail wait also returns
+`native-input` when the original captain has a pending native `send_message` relay or settlement
+notice from a current Team member. The host delivers that input from its own inbox at its normal
+boundary. Durable mailbox matches have priority and include the mailbox message ID. Completing a
+board task by itself satisfies task waits only. A scoped human message releases the call
 with `steered` and stays in the host inbox. An abort returns `cancelled` where the host delivers the
 result, and host or plugin teardown returns `disposed`. An unmatched team close returns `ended`.
 Only one wait can run per captain session. Cancel a pending durable registration before starting a

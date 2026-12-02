@@ -1,4 +1,4 @@
-import { isRecord, pendingHumanInput, type DshAdapter, type DshLiveAgent, type DshToolExec } from "../../mpd-dsh-adapter-plugin/src/index"
+import { isRecord, pendingHumanInput, type DshAdapter, type DshLiveAgent, type DshNativeMemberInput, type DshToolExec } from "../../mpd-dsh-adapter-plugin/src/index"
 import type { ChangeFeed } from "./change-feed.ts"
 import type { WakeCondition, WakeMatch, WakeScope } from "./captain-wake-store.ts"
 
@@ -10,7 +10,7 @@ export interface CaptainEventWaitResult {
   /** The exact team on which this wait was started. */
   readonly teamId: string
   /** Why the original call is continuing, with no durable wake side effect. */
-  readonly state: "matched" | "steered" | "cancelled" | "unsupported" | "ended" | "disposed" | "failed"
+  readonly state: "matched" | "steered" | "native-input" | "cancelled" | "unsupported" | "ended" | "disposed" | "failed"
   /** The matched task statuses or mail ID, with no mail or task prose. */
   readonly match?: WakeMatch
   /** Failure or release detail for the caller when the state alone is insufficient. */
@@ -41,7 +41,7 @@ interface CaptainEventWaitInput {
   /** Re-read and parse only after arming the listeners. */
   readonly prepare: () => PreparedWakeCondition
   /** Reconcile the predicate against the latest authoritative Team or mailbox record. */
-  readonly evaluate: (condition: WakeCondition) => WakeEvaluation
+  readonly evaluate: (condition: WakeCondition) => WakeEvaluation & { readonly nativeInput?: DshNativeMemberInput }
   /** Log bounded failures without sending another turn. */
   readonly warn: (message: string) => void
 }
@@ -75,7 +75,13 @@ export function awaitCaptainEvent(input: CaptainEventWaitInput): Promise<Captain
     const cancelled = (): void => { outcome("cancelled", { reason: "the original tool call was aborted" }) }
     /** A disposed row or scoped agent cannot continue the pending execution. */
     const disposed = (): void => { outcome("disposed", { reason: "the waiting captain or Team row was disposed" }) }
-    /** Evaluate real committed state and the host's pending human input, never event text. */
+    /** Keep a queued follow-up at the boundary where the host normally admits it. */
+    const concludeFor = (destination: "step" | "turn"): void => {
+      if (destination === "turn" && typeof input.exec.concludeTurn === "function") {
+        try { input.exec.concludeTurn() } catch (error) { input.warn(`captain event wait could not conclude turn: ${error instanceof Error ? error.message : String(error)}`) }
+      }
+    }
+    /** Evaluate committed state and pending input from the exact captain's inbox. */
     const check = (): void => {
       if (settled || prepared === undefined) return
       try {
@@ -85,10 +91,7 @@ export function awaitCaptainEvent(input: CaptainEventWaitInput): Promise<Captain
         /** Older hosts without these inbox snapshots can read an already-complete condition only. */
         const human = pendingHumanInput(input.agent)
         if (human === "step" || human === "turn") {
-          if (human === "turn" && typeof input.exec.concludeTurn === "function") {
-            // Keep next-turn input queued in the host. Its own turn boundary admits it.
-            try { input.exec.concludeTurn() } catch (error) { input.warn(`captain event wait could not conclude turn: ${error instanceof Error ? error.message : String(error)}`) }
-          }
+          concludeFor(human)
           outcome("steered", { reason: "human input is pending in the original captain inbox" })
           return
         }
@@ -98,6 +101,10 @@ export function awaitCaptainEvent(input: CaptainEventWaitInput): Promise<Captain
         const match = prepared.immediate ?? current.match
         if (match !== undefined) outcome("matched", { match })
         else if (current.reason !== undefined) outcome(current.ended === true ? "ended" : "failed", { reason: current.reason })
+        else if (current.nativeInput !== undefined) {
+          concludeFor(current.nativeInput.destination)
+          outcome("native-input", { reason: `host ${current.nativeInput.source} input is pending in the original captain inbox` })
+        }
       } catch (error) {
         outcome("failed", { reason: error instanceof Error ? error.message : String(error) })
       }

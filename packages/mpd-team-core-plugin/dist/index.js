@@ -409,9 +409,15 @@ function userMessage(input) {
 function canSubmitUserTurn(agent) {
   return typeof agent?.followup === "function";
 }
+function pendingInbox(agent) {
+  const inbox = isRecord(agent) ? agent.inbox : undefined;
+  if (!isRecord(inbox) || !Array.isArray(inbox.nextStep) || !Array.isArray(inbox.nextTurn))
+    return;
+  return { nextStep: inbox.nextStep, nextTurn: inbox.nextTurn };
+}
 function pendingHumanInput(agent) {
-  const inbox = agent?.inbox;
-  if (!Array.isArray(inbox?.nextStep) || !Array.isArray(inbox.nextTurn))
+  const inbox = pendingInbox(agent);
+  if (inbox === undefined)
     return;
   const isHuman = (message) => {
     const entry = message;
@@ -420,6 +426,26 @@ function pendingHumanInput(agent) {
   if (inbox.nextStep.some(isHuman))
     return "step";
   return inbox.nextTurn.some(isHuman) ? "turn" : "none";
+}
+function pendingNativeMemberInput(agent, isMember) {
+  const inbox = pendingInbox(agent);
+  if (inbox === undefined)
+    return;
+  const find = (messages) => {
+    for (const message of messages) {
+      if (!isRecord(message) || message.role !== "user" || !isRecord(message.source))
+        continue;
+      const { kind, form, senderSessionId } = message.source;
+      if ((kind === "agent-message" && form === "relay" || kind === "subagent-settled" && form === "notice") && typeof senderSessionId === "string" && isMember(senderSessionId))
+        return kind;
+    }
+    return;
+  };
+  const step = find(inbox.nextStep);
+  if (step !== undefined)
+    return { destination: "step", source: step };
+  const turn = find(inbox.nextTurn);
+  return turn === undefined ? undefined : { destination: "turn", source: turn };
 }
 function sessionCwdOf(agent) {
   try {
@@ -10685,6 +10711,15 @@ function awaitCaptainEvent(input) {
     const disposed = () => {
       outcome("disposed", { reason: "the waiting captain or Team row was disposed" });
     };
+    const concludeFor = (destination) => {
+      if (destination === "turn" && typeof input.exec.concludeTurn === "function") {
+        try {
+          input.exec.concludeTurn();
+        } catch (error) {
+          input.warn(`captain event wait could not conclude turn: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+    };
     const check2 = () => {
       if (settled || prepared === undefined)
         return;
@@ -10703,13 +10738,7 @@ function awaitCaptainEvent(input) {
         }
         const human = pendingHumanInput(input.agent);
         if (human === "step" || human === "turn") {
-          if (human === "turn" && typeof input.exec.concludeTurn === "function") {
-            try {
-              input.exec.concludeTurn();
-            } catch (error) {
-              input.warn(`captain event wait could not conclude turn: ${error instanceof Error ? error.message : String(error)}`);
-            }
-          }
+          concludeFor(human);
           outcome("steered", { reason: "human input is pending in the original captain inbox" });
           return;
         }
@@ -10719,6 +10748,10 @@ function awaitCaptainEvent(input) {
           outcome("matched", { match });
         else if (current.reason !== undefined)
           outcome(current.ended === true ? "ended" : "failed", { reason: current.reason });
+        else if (current.nativeInput !== undefined) {
+          concludeFor(current.nativeInput.destination);
+          outcome("native-input", { reason: `host ${current.nativeInput.source} input is pending in the original captain inbox` });
+        }
       } catch (error) {
         outcome("failed", { reason: error instanceof Error ? error.message : String(error) });
       }
@@ -11177,7 +11210,11 @@ class CaptainWakeController {
           const latest = readTeam(scope.workspace, team.teamId);
           if (latest === undefined || !recordNamesLead(latest, [scope.sessionId]))
             return { reason: "the original team or its captain binding is unavailable" };
-          return evaluate(scope, latest, condition);
+          const result = evaluate(scope, latest, condition);
+          if (condition.kind !== "mail" || condition.fromMember !== undefined || result.match !== undefined || result.reason !== undefined)
+            return result;
+          const nativeInput = pendingNativeMemberInput(agent, (sessionId) => sessionId !== scope.sessionId && latest.members.some((member) => member.executorRef === sessionId));
+          return { ...result, nativeInput };
         },
         warn: this.deps.warn
       }) };

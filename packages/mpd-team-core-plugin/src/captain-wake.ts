@@ -1,5 +1,5 @@
 import { resolve } from "node:path"
-import { canSubmitUserTurn, isRecord, userMessage, type DshAdapter, type DshLiveAgent, type DshToolExec } from "../../mpd-dsh-adapter-plugin/src/index"
+import { canSubmitUserTurn, isRecord, pendingNativeMemberInput, userMessage, type DshAdapter, type DshLiveAgent, type DshToolExec } from "../../mpd-dsh-adapter-plugin/src/index"
 import type { ChangeFeed } from "./change-feed.ts"
 import { awaitCaptainEvent, WAKE_RECHECK_MS, type CaptainEventWaitResult, type WakeEvaluation } from "./captain-event-wait.ts"
 import { readMailbox, type MailMessage } from "./mailbox-store.ts"
@@ -399,7 +399,13 @@ export class CaptainWakeController {
           /** Re-read the captured team after subscribing and after each matching event. */
           const latest = readTeam(scope.workspace, team.teamId)
           if (latest === undefined || !recordNamesLead(latest, [scope.sessionId])) return { reason: "the original team or its captain binding is unavailable" }
-          return evaluate(scope, latest, condition)
+          /** A durable match or team closure takes precedence over native inbox input. */
+          const result = evaluate(scope, latest, condition)
+          if (condition.kind !== "mail" || condition.fromMember !== undefined || result.match !== undefined || result.reason !== undefined) return result
+          /** Only the current executor handles on this board may release unfiltered mail waits. */
+          const nativeInput = pendingNativeMemberInput(agent, (sessionId) => sessionId !== scope.sessionId
+            && latest.members.some((member) => member.executorRef === sessionId))
+          return { ...result, nativeInput }
         },
         warn: this.deps.warn,
       }) }

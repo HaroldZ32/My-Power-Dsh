@@ -32,7 +32,7 @@ export type { DshHelperFiles } from "./scoped-helper"
 import { readFileSync } from "node:fs"
 import { userInfo } from "node:os"
 import { resolve, sep } from "node:path"
-import { errorMessage } from "./shared"
+import { errorMessage, isRecord } from "./shared"
 import type { DshGoCaps, DshGoStripValue, DshGoView } from "./dshgo-view"
 // R5: the ONE log sink every row routes its diagnostics through. The adapter is the sanctioned
 // contact surface (AGENTS.md §6) AND the owner of workspace-root resolution, so a row asks the
@@ -3107,11 +3107,19 @@ export function canSubmitUserTurn(agent: unknown): boolean {
   return typeof (agent as { followup?: unknown } | null | undefined)?.followup === "function"
 }
 
+/** Probe both observable inbox destinations without changing their contents. */
+function pendingInbox(agent: unknown): { readonly nextStep: readonly unknown[]; readonly nextTurn: readonly unknown[] } | undefined {
+  /** A missing destination makes responsive steering unprovable on this host. */
+  const inbox = isRecord(agent) ? agent.inbox : undefined
+  if (!isRecord(inbox) || !Array.isArray(inbox.nextStep) || !Array.isArray(inbox.nextTurn)) return undefined
+  return { nextStep: inbox.nextStep, nextTurn: inbox.nextTurn }
+}
+
 /** Inspect the exact agent's public inbox without removing a message or reading its body. */
 export function pendingHumanInput(agent: unknown): "step" | "turn" | "none" | undefined {
-  /** A missing destination makes responsive steering unprovable on this host. */
-  const inbox = (agent as { inbox?: { nextStep?: unknown; nextTurn?: unknown } } | null | undefined)?.inbox
-  if (!Array.isArray(inbox?.nextStep) || !Array.isArray(inbox.nextTurn)) return undefined
+  /** Older hosts may lack a reliable inbox snapshot. */
+  const inbox = pendingInbox(agent)
+  if (inbox === undefined) return undefined
   /** Follow the host job-tool convention. Goal and plugin producers use other source kinds. */
   const isHuman = (message: unknown): boolean => {
     /** Read only the host's role and producer marker, including optional legacy fields. */
@@ -3120,6 +3128,38 @@ export function pendingHumanInput(agent: unknown): "step" | "turn" | "none" | un
   }
   if (inbox.nextStep.some(isHuman)) return "step"
   return inbox.nextTurn.some(isHuman) ? "turn" : "none"
+}
+
+/** Public host attribution for a native relay or a child settlement notice. */
+export type DshNativeMemberInput = {
+  /** The normal loop boundary at which the host will admit this message. */
+  readonly destination: "step" | "turn"
+  /** The host producer, distinct from human input and durable Team mail. */
+  readonly source: "agent-message" | "subagent-settled"
+}
+
+/** Return an eligible pending native input without removing it or reading its body. */
+export function pendingNativeMemberInput(agent: unknown, isMember: (sessionId: string) => boolean): DshNativeMemberInput | undefined {
+  /** Only an exact session with observable inbox destinations can provide the signal. */
+  const inbox = pendingInbox(agent)
+  if (inbox === undefined) return undefined
+  /** Reject other host producers before asking the caller to authorize a sender. */
+  const find = (messages: readonly unknown[]): DshNativeMemberInput["source"] | undefined => {
+    for (const message of messages) {
+      if (!isRecord(message) || message.role !== "user" || !isRecord(message.source)) continue
+      /** The installed host pairs each producer kind with an explicit form and sender session. */
+      const { kind, form, senderSessionId } = message.source
+      if (((kind === "agent-message" && form === "relay") || (kind === "subagent-settled" && form === "notice"))
+        && typeof senderSessionId === "string" && isMember(senderSessionId)) return kind
+    }
+    return undefined
+  }
+  /** An eligible next-step item can continue the current turn directly. */
+  const step = find(inbox.nextStep)
+  if (step !== undefined) return { destination: "step", source: step }
+  /** A next-turn item must keep its original host admission boundary. */
+  const turn = find(inbox.nextTurn)
+  return turn === undefined ? undefined : { destination: "turn", source: turn }
 }
 
 // ── workspace root: the ONE resolution every mpd plugin (and only it) uses ────

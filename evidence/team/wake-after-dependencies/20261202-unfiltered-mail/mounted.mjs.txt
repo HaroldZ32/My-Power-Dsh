@@ -1,0 +1,263 @@
+// Run on DSH Web 0.2.2-rc.5. The model fixture and all messages are local and synthetic.
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createServer as createSocket } from 'node:net';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { setTimeout } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+
+const root = process.cwd();
+const qaModule = (file) => import(pathToFileURL(join(root, 'skills/dsh-qa/scripts/lib', file)));
+const { decodeSessionLog } = await qaModule('session-evidence.ts');
+const { sandboxWorkspace, assertSessionsSandboxed } = await qaModule('workspace-isolation.ts');
+const { messagesTextEvents, messagesToolUseEvents, readWireRequest, writeMessagesSse } = await qaModule('messages-sse.ts');
+const [mode, outputPath, mountedRoot = root] = process.argv.slice(2);
+const queued = mode === 'queued';
+const settlement = mode === 'settlement';
+const label = 'INDEPENDENT_QA_CAPTAIN';
+const genericText = 'QA_SYNTHETIC_HOST_MESSAGE';
+const secondText = 'QA_SECOND_HOST_MESSAGE';
+const settlementText = 'QA_NATIVE_SETTLEMENT';
+const humanText = 'QA_HUMAN_STEERING';
+const digest = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
+const dist = 'packages/mpd-team-core-plugin/dist/index.js';
+const wake = (action, condition = {}) => call('agent_teams_control', { action: 'wake', wake: { action, ...condition } });
+function call(name, args) { return { name, args }; }
+function plan(action, rest = {}) { return call('agent_teams_plan', { action, ...rest }); }
+function mail(action, rest = {}) { return call('agent_teams_mail', { action, ...rest }); }
+function eventsFor(records, types) { return records.filter(({ type }) => types.includes(type)); }
+function receipt(records, event) {
+  const args = typeof event.data.arguments === 'string' ? JSON.parse(event.data.arguments) : event.data.arguments;
+  const result = records.find(row => row.type === 'tool/result' && row.data.message.toolCallId === event.data.callId);
+  return { name: event.data.name, args, seq: event.seq, turn: event.data.turn, at: event.time, resultAt: result?.time,
+    error: result?.data.message.isError, reply: result?.data.message.content.map(block => block.text).join('').slice(0, 2400) };
+}
+function receipts(records) { return eventsFor(records, ['tool/call']).map(event => receipt(records, event)); }
+function userTexts(messages) {
+  return messages.filter(message => message.role === 'user').flatMap(message => typeof message.content === 'string'
+    ? [message.content] : (message.content ?? []).filter(block => block.type === 'text').map(block => block.text));
+}
+function wakeInputs(records) {
+  return eventsFor(records, ['user/message']).filter(event => event.data.source?.kind === 'mpd-team-wake');
+}
+if (mode === '--self-test') {
+  assert.deepEqual(wake('wait', { event: 'mail' }).args.wake, { action: 'wait', event: 'mail' });
+  assert.deepEqual(userTexts([{ role: 'user', content: [{ type: 'text', text: label }] }]), [label]);
+  assert.equal(wakeInputs([{ type: 'user/message', data: { source: { kind: 'goal' } } }]).length, 0);
+  process.exit(0);
+}
+assert(['active', 'queued', 'settlement', 'human'].includes(mode) && outputPath && !existsSync(outputPath));
+const sandbox = mkdtempSync(join(realpathSync(tmpdir()), '.qa-independent-wake-'));
+const workspace = sandboxWorkspace(sandbox);
+const home = join(sandbox, 'home');
+const dshHome = join(sandbox, 'dsh');
+const profile = join(dshHome, 'profiles', 'w');
+const linkedPackages = join(profile, 'node_modules', '@mpd-dsh');
+for (const path of [home, linkedPackages, join(workspace, '.mpd')]) mkdirSync(path, { recursive: true });
+symlinkSync(mountedRoot, join(linkedPackages, 'mpd'), 'dir');
+writeFileSync(join(profile, 'package.json'), JSON.stringify({ name: 'dsh-profile-w', private: true,
+  dependencies: { '@mpd-dsh/mpd': 'link:' + mountedRoot }, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@mpd-dsh/mpd'] } } }));
+writeFileSync(join(workspace, '.mpd/mpd.jsonc'), JSON.stringify({ team: { gate: 'off', reteam: { enabled: false } }, goal: { enabled: false, autoAnchor: false } }));
+const env = { PATH: process.env.PATH, HOME: home, DSH_HOME: dshHome, TMPDIR: sandbox, DEEPSEEK_API_KEY: 'loopback-only-fixture' };
+const version = spawnSync('dsh', ['--version'], { cwd: workspace, env, encoding: 'utf8' });
+assert.equal(version.stdout.trim(), '0.2.2-rc.5');
+const before = { at: Date.now(), sha256: digest(join(mountedRoot, dist)) };
+const mailboxPath = join(workspace, '.mpd/team/mailbox.jsonl');
+const mailbox = () => existsSync(mailboxPath) ? readFileSync(mailboxPath, 'utf8').trim().split('\n').filter(Boolean).map(row => JSON.parse(row)) : [];
+let captainId = '', workerId = '', boardPath = '', cookie = '', failure = '', providerFailure, hostExit;
+let captainStep = 0, promptCount = 0;
+const clock = {};
+const trace = [];
+const workerSteps = new Map();
+const workerParked = Promise.withResolvers();
+function records(id) {
+  const dir = join(dshHome, 'sessions');
+  if (!id || !existsSync(dir)) return [];
+  const path = readdirSync(dir, { recursive: true }).find(item => item.includes('/' + id + '/') && item.endsWith('.jsonl.zstd'));
+  return path ? decodeSessionLog(join(dir, path)).text.trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
+}
+function board() {
+  if (!boardPath) {
+    const dir = join(workspace, '.mpd/team/teams');
+    const entry = existsSync(dir) && readdirSync(dir).find(name => name.endsWith('.json'));
+    if (!entry) return undefined;
+    boardPath = join(dir, entry);
+  }
+  return JSON.parse(readFileSync(boardPath, 'utf8'));
+}
+function captainReceipts() { return receipts(records(captainId)); }
+async function until(what, predicate, ms = 7000) {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (hostExit || providerFailure) throw Error(`fixture failed while awaiting ${what}: ${providerFailure?.message ?? JSON.stringify(hostExit)}`);
+    const value = await predicate();
+    if (value) return value;
+    await setTimeout(35);
+  }
+  throw Error(`timed out awaiting ${what}`);
+}
+const wait = wake('wait', { event: 'mail' });
+const steps = [plan('create', { name: 'Native mail fixture', description: 'Deterministic QA' }),
+  plan('add_member', { member: { name: 'QA worker', prompt: 'Follow fixture model decisions.' } }),
+  plan('create_task', { task: { subject: 'Send native mail', description: 'Deterministic QA', owner: 'QA worker', blocked_by: [] } }),
+  plan('approve'), call('mpd_goal_finish', { outcome: 'complete' }), call('mpd_goal_status', {}),
+  call('agent_teams_dispatch', { action: 'run', limit: 1 }), wait];
+const waiting = () => captainReceipts().find(row => row.args.wake?.action === 'wait');
+const closed = () => receipts(records(workerId)).find(row => row.args.action === 'complete' && row.error === false);
+const sent = () => receipts(records(workerId)).filter(row => row.name === 'send_message' && row.error === false);
+const marker = mode === 'human' ? humanText : settlement ? settlementText : genericText;
+const maySend = Promise.withResolvers();
+const maySettle = Promise.withResolvers();
+let controlDone = false;
+async function captainTool(users) {
+  if (captainStep < steps.length) {
+    if (queued && steps[captainStep] === wait) await until('message queued before tool call', () => sent().length === 2);
+    return steps[captainStep++];
+  }
+  if (!controlDone && users.some(text => text.includes(marker))) {
+    controlDone = true;
+    clock.markerVisible = Date.now();
+    await until('T1 completion before captain reads it', () => closed());
+    return plan('status');
+  }
+}
+async function workerTool(task) {
+  if (task !== 'T1') return;
+  const count = workerSteps.get(task) ?? 0;
+  workerSteps.set(task, count + 1);
+  const nativeSend = !settlement && mode !== 'human';
+  if (nativeSend && count < 2) {
+    if (!queued) await maySend.promise;
+    return call('send_message', { agent: 'lead', message: count === 0 ? genericText : secondText });
+  }
+  if (count === (nativeSend ? 2 : 0)) return call('agent_teams_task', { action: 'complete', task_id: 'T1' });
+  if (settlement) { await maySettle.promise; return; }
+  await workerParked.promise;
+}
+const provider = createServer((request, response) => void (async () => {
+  let body = '';
+  for await (const part of request) body += part;
+  const wire = readWireRequest(body);
+  const users = userTexts(wire.messages);
+  const captain = users.includes(label);
+  const task = users.join('\n').match(/You have been assigned shared task (T\d+):/g)?.at(-1)?.match(/T\d+/)?.[0];
+  const tool = !wire.toolNames.length ? undefined : captain ? await captainTool(users) : await workerTool(task);
+  if (tool) assert(wire.toolNames.includes(tool.name), `${captain ? 'captain' : task} was not offered ${tool.name}`);
+  trace.push({ at: Date.now(), actor: captain ? 'captain' : task ?? 'boot', tool: tool?.name });
+  writeMessagesSse(response, tool ? messagesToolUseEvents('qa_independent_' + trace.length, tool.name, tool.args) : messagesTextEvents(!captain && settlement && task === 'T1' ? settlementText : 'QA fixture turn settled.'));
+})().catch(error => { providerFailure = error; response.writeHead(500); response.end(); }));
+await new Promise(resolve => provider.listen(0, '127.0.0.1', resolve));
+const overlay = join(sandbox, 'route.yml');
+writeFileSync(overlay, `- id: llm-deepseek\n  config:\n    baseURL: http://127.0.0.1:${provider.address().port}/v1\n    apiKeyEnv: DEEPSEEK_API_KEY\n`);
+const socket = createSocket();
+await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve));
+const port = socket.address().port;
+await new Promise(resolve => socket.close(resolve));
+const bootPath = join(sandbox, 'boot.log');
+const output = openSync(bootPath, 'w');
+const host = spawn('dsh', ['--profile', 'w', '--patch', overlay, '--port', String(port), '--no-open'], { cwd: workspace, env, stdio: ['ignore', output, output] });
+const exited = new Promise(resolve => host.on('exit', (code, signal) => { hostExit = { code, signal }; resolve(); }));
+async function rpc(method, request) {
+  const response = await fetch(`http://127.0.0.1:${port}/api/${method}`, { method: 'POST', headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({ type: 'client-request', rpcId: randomUUID(), method, payload: { args: { request } } }), signal: AbortSignal.timeout(8000) });
+  const value = await response.json();
+  assert(response.ok && !value.error && value.result?.ok !== false, `RPC ${method} failed`);
+  return value.result?.value ?? value.result;
+}
+function chronology(id) {
+  const rows = records(id);
+  return {
+    receipts: receipts(rows).filter(r => ['agent_teams_control', 'agent_teams_task', 'agent_teams_dispatch', 'mpd_goal_status', 'send_message'].includes(r.name) || (r.name === 'agent_teams_plan' && r.args.action === 'status')),
+    queue: eventsFor(rows, ['agent/inbox/spliced']).flatMap(({ seq, time, data }) => data.inserted.map(message => ({
+      seq, time, target: data.target, kind: message.source?.kind, senderSessionId: message.source?.senderSessionId,
+      marker: message.content?.some(block => typeof block.text === 'string' && [genericText, secondText, settlementText, humanText].includes(block.text)),
+    }))),
+    input: eventsFor(rows, ['user/message']).map(({ seq, time, data }) => ({ seq, time, kind: data.source?.kind,
+      marker: JSON.stringify(data).includes(marker), senderSessionId: data.source?.senderSessionId })),
+    turns: eventsFor(rows, ['turn/start', 'turn/end']).map(({ type, seq, time, data }) => ({ type, seq, time, turn: data.turn })),
+  };
+}
+try {
+  await until('mounted Web host', async () => {
+    const token = readFileSync(bootPath, 'utf8').match(/token=([A-Za-z0-9_-]+)/)?.[1];
+    if (!token) return false;
+    const response = await fetch(`http://127.0.0.1:${port}/?token=${token}`, { redirect: 'manual', signal: AbortSignal.timeout(1200) });
+    cookie = response.headers.getSetCookie().map(header => header.split(';')[0]).join('; ');
+    return cookie;
+  }, 20000);
+  captainId = (await rpc('session/create', { cwd: workspace, agentPreset: 'mpd' })).sessionId;
+  const prompt = async (text, mode = 'queue') => {
+    promptCount++;
+    await rpc('session/prompt', { requestId: randomUUID(), sessionId: captainId, mode, content: [{ type: 'text', text }] });
+  };
+  await prompt(label);
+  workerId = await until('assigned native member', () => board()?.members.find(member => member.name === 'QA worker')?.executorRef);
+  await until('original captain wait', () => waiting() && ((mode !== 'human' && !settlement) || closed()));
+  const goal = captainReceipts().find(r => r.name === 'mpd_goal_status' && r.error === false);
+  assert(goal && !goal.reply.includes('"phase":"active"') && !goal.reply.includes('"activation":"armed"'), goal?.reply);
+  assert.deepEqual(waiting().args, { action: 'wake', wake: { action: 'wait', event: 'mail' } });
+  if (!queued) {
+    assert.equal(waiting().resultAt, undefined);
+    clock.quietSince = Date.now();
+    await setTimeout(1200);
+    assert.equal(waiting().resultAt, undefined, 'a task-only close released a mail wait');
+    assert.equal(chronology(captainId).queue.filter(row => row.time >= waiting().at && (row.kind === 'agent-message' || row.kind === 'subagent-settled')).length, 0);
+    clock.completionOnlyUntil = Date.now();
+    if (mode === 'human') await prompt(humanText);
+    else if (settlement) maySettle.resolve();
+    else maySend.resolve();
+  }
+  if (mode !== 'human' && !settlement) {
+    await until('two successful native sends', () => sent().length === 2);
+    assert(sent().every(row => row.reply === 'message delivered to agent lead'));
+  }
+  const source = mode === 'human' ? 'user' : settlement ? 'subagent-settled' : 'agent-message';
+  const first = await until('native or human input admitted to original captain inbox', () => chronology(captainId).queue.find(row => row.marker && row.kind === source));
+  if (mode !== 'human') assert.equal(first.senderSessionId, workerId);
+  if (queued) assert(first.time <= waiting().at);
+  else assert(first.time >= waiting().at);
+  const useful = await until('original captain consumes the unique input and reads T1', () => captainReceipts().find(r => r.name === 'agent_teams_plan' && r.args.action === 'status' && r.error === false), 4200);
+  const listen = waiting();
+  const cap = chronology(captainId);
+  const seen = cap.input.find(row => row.kind === source && row.marker);
+  assert(seen && useful.seq > seen.seq && board().tasks[0].status === 'completed');
+  assert(listen.error === false && listen.reply.includes(mode === 'human' ? 'steered' : 'native-input'));
+  if (mode !== 'human') {
+    assert(listen.reply.includes(source) && !listen.reply.includes('messageId'));
+    assert.equal(useful.turn, listen.turn);
+  }
+  assert.equal(cap.input.filter(row => row.kind === 'user').length, mode === 'human' ? 2 : 1);
+  assert(!cap.input.some(row => row.kind === 'goal' || row.kind === 'mpd-team-wake'));
+  assert.equal(mailbox().filter(row => row.t === 'send').length, 0);
+} catch (error) { failure = error.stack; }
+finally {
+  const captain = chronology(captainId);
+  const worker = chronology(workerId);
+  const isolation = assertSessionsSandboxed(dshHome, sandbox);
+  const after = { at: Date.now(), sha256: digest(join(mountedRoot, dist)) };
+  if (before.sha256 !== after.sha256) failure = 'mounted dist changed during observation';
+  const result = { mode, failure, version: version.stdout.trim(), before, after, clock, promptCount, isolation: isolation.checked === 1,
+    captainId, workerId, captain, worker, mailboxRows: mailbox().length, board: board()?.tasks.map(({ id, status }) => ({ id, status })) };
+  try {
+    writeFileSync(outputPath, JSON.stringify(result, null, 2) + '\n', { flag: 'wx' });
+    console.log(JSON.stringify({ mode, failure, promptCount, isolation: result.isolation, board: result.board, sends: sent().length }));
+  } finally {
+    host.kill('SIGTERM');
+    maySend.resolve();
+    maySettle.resolve();
+    workerParked.resolve();
+    await Promise.race([exited, setTimeout(1200)]);
+    if (!hostExit) { host.kill('SIGKILL'); await exited; }
+    closeSync(output);
+    provider.closeAllConnections();
+    await new Promise(resolve => provider.close(resolve));
+    assert.equal(realpathSync(sandbox), sandbox);
+    assert(sandbox.startsWith(join(realpathSync(tmpdir()), '.qa-independent-wake-')));
+    rmSync(sandbox, { recursive: true, force: true });
+  }
+}
+process.exitCode = failure ? 1 : 0;
