@@ -1,0 +1,27 @@
+Base c3f0d0e0553ff29e4b79524274cdf93d9c776a9f
+Pinned toolchain DSH 0.2.2-rc.5, Bun 1.4.0 (34cbb9a40), Node v24.21.0
+
+Mounted replay, isolated Web host with loopback provider
+  --self-test (exit 0)
+  active, baseline dist (exit 1): two `message delivered to agent lead` receipts, two next-step agent-message admissions for the original captain, T1 completed, one human prompt, no wait result or useful read within 4.2s after delivery.
+  active, candidate dist (exit 0): same public calls, exact captain returns native-input, consumes the first unique relay and performs board status in turn 1 with one human prompt.
+  queued, candidate dist (exit 0): both native admissions precede the wait call, exact captain returns native-input and reads the board in turn 1 with one human prompt.
+  settlement, candidate dist (exit 0): T1 completed and wait remained parked through a 1.2s observation, then host subagent-settled notice released the tool and the original captain read the board in turn 1.
+  human, candidate dist (exit 0): explicitly queued second human prompt releases as steered, then the original captain reads the board in turn 2.
+  Candidate and baseline artifact hashes were stable across each observation. See result.json.
+
+Pinned bun test ./packages/mpd-team-core-plugin/test/captain-wake.test.ts (exit 0)
+  21 pass, 0 fail, 89 assertions.
+Pinned bun test (initial checkout, exit 1)
+  4453 pass, 6 skip, 2 fail. The checkout lacked its declared local dsh-better-sidebar dependency and the two sidebar mount tests failed.
+Pinned bun test (checkout with temporary link to repository dependencies, exit 0)
+  4455 pass, 6 skip, 0 fail. Ran 4461 tests across 295 files in 93.76s.
+Pinned bun run typecheck (exit 0): tsgo --noEmit.
+Pinned bun run verify:docs (exit 0): 61 pairs, zero violations or dead links.
+Pinned bun run verify:comments (exit 0): 712 TypeScript files, 63299 declarations, VERDICT: PASS.
+Pinned bun run verify:manifest (exit 0): 1326 packed files, zero required paths absent, zero runtime state files leaked.
+Node verify-dist-fresh.ts --quiet (exit 0): 35/35 fresh, each rebuilt twice and byte-identical. One separately pinned prebuilt artifact listed as uncovered.
+Pinned bun run verify:gates (exit 0): 11/11 green with the pinned DSH and DSH-Go kit.
+Pinned bun skills/dsh-qa/scripts/team-dispatch-guard.ts --out <fresh private path> (exit 0): all 21 checks passed.
+Pinned bun run test:qa (exit 0): 54 pass, 4 skip, 0 fail out of 58. The private checkout mirror outside .mpd meets the CodeGraph path precondition. It uses the checkout's read-only Git metadata and copies the historical fixture files required by the self-tests. The four skipped cases need a staged pack or an external TUI specification checkout.
+git diff --check (exit 0).

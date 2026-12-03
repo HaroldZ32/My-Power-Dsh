@@ -20,11 +20,11 @@
 // call), and the two store arms call `casCloseTask` straight, which is the pure decision the tool
 // delegates to. No arm restates the resolution rule — each one reads the board back from disk.
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { apply, TEAMS_SERVICE, type MpdTeamsService } from "../src/index.ts"
-import { activeTeamId, addTeamMember, addTeamTask, casCloseTask, createTeam, readTeam, settleMember, updateTeamMember, writeTeam } from "../src/team-store.ts"
+import { activeTeamId, addTeamMember, addTeamTask, casCloseTask, createTeam, readTeam, settleMember, teamRecordPath, updateTeamMember, writeTeam } from "../src/team-store.ts"
 import { ledgerKey, type DispatchLedger } from "../src/dispatch.ts"
 
 /** One captured tool registration, with `execute` kept so an arm can actually drive it. */
@@ -41,9 +41,14 @@ const LEAD = "lead-session-1"
 /** The instant the store arms stamp, so their fixtures are deterministic. */
 const NOW = new Date("2026-10-07T12:00:00.000Z")
 
-/** Every sandbox workspace these arms created, removed in one pass at the end of the module. */
+/** Every sandbox workspace these arms created, removed after each test. */
 const sandboxes: string[] = []
-afterEach(() => { for (const dir of sandboxes.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+/** Mounted rows must release host subscriptions and timers before their workspace is removed. */
+const mounts: Array<() => void> = []
+afterEach(() => {
+  for (const dispose of mounts.splice(0)) dispose()
+  for (const dir of sandboxes.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
 
 /** The harness one arm drives: the sandbox, the registered tools and the published service. */
 interface Harness {
@@ -76,7 +81,15 @@ interface Harness {
  * record then keeps as that member's `executorRef` — the very spelling the member's own session id is.
  * @returns the harness an arm drives.
  */
-function harness(): Harness {
+function harness(host?: {
+  readonly agents: Map<string, { id: string; status: string; session: { id: string; header: { cwd: string; origin?: string } } }>
+  readonly statuses: Set<(event: unknown) => unknown>
+  readonly deliveries: Array<{ caller: unknown; handle: string; content: string }>
+  readonly transport?: { started: () => void; release: Promise<void> }
+  readonly executorKind?: "native" | "official"
+  readonly beforeDelivery?: () => void
+  readonly afterDelivery?: () => void
+}): Harness {
   /** The sandbox workspace, which is also what `workspaceRoot` answers. */
   const workspace = mkdtempSync(join(tmpdir(), "mpd-member-close-"))
   sandboxes.push(workspace)
@@ -88,7 +101,7 @@ function harness(): Harness {
   const membershipAnswers: Array<{ role?: string; name?: string } | undefined> = []
   /** The stub backend: it raises any member and mints a handle derived from the member's name. */
   const executor = {
-    kind: "native",
+    kind: host?.executorKind ?? "native",
     reason: "the arm's own executor",
     providers: (): string[] => ["spawn"],
     /**
@@ -101,8 +114,13 @@ function harness(): Harness {
       handle: "child-" + String(request?.name ?? "").replace(/\s+/g, "-"),
       executor: "native",
     }),
-    /** Deliver nothing; no arm dispatches. */
-    send: async (): Promise<void> => {},
+    /** Observe delivery and the agent object the executor actually received. */
+    send: async (caller: unknown, handle: string, content: string): Promise<void> => {
+      host?.beforeDelivery?.()
+      host?.deliveries.push({ caller, handle, content })
+      host?.afterDelivery?.()
+      if (host?.transport !== undefined) { host.transport.started(); await host.transport.release }
+    },
     /** Interrupt nobody; no arm interrupts. */
     interrupt: async (): Promise<void> => {},
     /** The backend tracks no live identity — the same blindness as a dsh-tui boot. */
@@ -121,11 +139,18 @@ function harness(): Harness {
     teamListMembers: (): [] => [],
     teamListTasks: (): [] => [],
     capabilities: (): Record<string, never> => ({}),
+    liveAgents: () => [...(host?.agents.values() ?? [])],
+    liveAgent: (id: string) => host?.agents.get(id),
+    liveAgentExact: (id: string) => host?.agents.get(id),
+    onEvent: (name: string, listener: (event: unknown) => unknown): (() => void) => {
+      if (name === "agent/status") host?.statuses.add(listener)
+      return () => { host?.statuses.delete(listener) }
+    },
   }
   /** The minimal cordis context `apply` needs; `provide` captures the service it publishes. */
   const ctx = {
     get: (id: string) => (id === "mpdDsh" ? dsh : undefined),
-    on: (): void => {},
+    on: (event: string, listener: () => void): void => { if (event === "dispose") mounts.push(listener) },
     effect: (fn: () => unknown) => { try { return fn() ?? (() => {}) } catch { return () => {} } },
     provide: (id: string, value: unknown) => { if (id === TEAMS_SERVICE) service = value as MpdTeamsService },
     inject: (): void => {},
@@ -142,7 +167,7 @@ function harness(): Harness {
       const tool = tools.get(name)
       if (tool === undefined) throw new Error(`no tool ${name} (have ${[...tools.keys()].join(", ")})`)
       /** The calling agent in the shape `sessionIdOf` reads, with the title only when given. */
-      const agent = { session: { id: sessionId, ...(title === undefined ? {} : { header: { title } }) } }
+      const agent = host?.agents.get(sessionId) ?? { session: { id: sessionId, ...(title === undefined ? {} : { header: { title } }) } }
       return tool.execute(args, { agent, signal: undefined })
     },
   }
@@ -156,18 +181,274 @@ function harness(): Harness {
  * @param h - the harness to approve in.
  * @returns the approved team's id.
  */
-async function approveTeam(h: Harness): Promise<string> {
+async function approveTeam(h: Harness, withJoin: boolean = false, withOccupancy: boolean = false): Promise<string> {
   await h.call("agent_teams_plan", { action: "create", name: "the wave", description: "one wave" }, LEAD)
   await h.call("agent_teams_plan", { action: "add_member", member: { name: "Senior Engineer", description: "implements", prompt: "You implement." } }, LEAD)
   await h.call("agent_teams_plan", { action: "add_member", member: { name: "Reviewer", description: "judges", prompt: "You review." } }, LEAD)
   await h.call("agent_teams_plan", { action: "create_task", task: { subject: "the lane work", description: "own the record", owner: "Senior Engineer", blocked_by: [] } }, LEAD)
   await h.call("agent_teams_plan", { action: "create_task", task: { subject: "the review", description: "judge it", owner: "Reviewer", blocked_by: [] } }, LEAD)
+  if (withJoin) {
+    if (withOccupancy) {
+      await h.call("agent_teams_plan", { action: "create_task", task: { subject: "the free owner's join", description: "verify both predecessors", owner: "Senior Engineer", blocked_by: ["T1", "T2"] } }, LEAD)
+    }
+    await h.call("agent_teams_plan", { action: "create_task", task: { subject: "the downstream join", description: "verify both predecessors", owner: "Reviewer", blocked_by: ["T1", "T2"] } }, LEAD)
+    await h.call("agent_teams_plan", { action: "create_task", task: { subject: "an unrelated root", description: "stays pending unless explicitly claimed", owner: withOccupancy ? "Reviewer" : "Senior Engineer", blocked_by: [] } }, LEAD)
+  }
   await h.call("agent_teams_plan", { action: "approve" }, LEAD)
   /** The team the approval bound to the Lead session. */
   const teamId = activeTeamId(h.workspace, LEAD)
   if (teamId === undefined) throw new Error("the approval bound no team to the lead session")
   return teamId
 }
+
+/** Drive joined dependencies and the dispatch guard through the registered public tools. */
+test.each(["yield", "halt", "fence", "end", "manual", "concurrent"] as const)("dependent dispatch preserves %s behavior after a member closes the join", async (scenario) => {
+  /** Notify the concurrent case when the automatic pass has started transport. */
+  const started = Promise.withResolvers<void>()
+  /** Hold that transport until after a second caller attempts manual dispatch. */
+  const release = Promise.withResolvers<void>()
+  /** Track the executor boundary and the exact registered agent objects. */
+  const host: NonNullable<Parameters<typeof harness>[0]> = {
+    agents: new Map(), statuses: new Set(), deliveries: [],
+    ...(scenario === "concurrent" ? { transport: { started: started.resolve, release: release.promise } } : {}),
+  }
+  /** The public tool registry and the team's on-disk state. */
+  const h = harness(host)
+  /** Keep the original captain separate from the child that closes the task. */
+  const captain = { id: LEAD, status: "idle", session: { id: LEAD, header: { cwd: h.workspace } } }
+  /** The two members remain live while executing their own close calls. */
+  const children = ["child-Senior-Engineer", "child-Reviewer"].map((id) => ({ id, status: "running", session: { id, header: { cwd: h.workspace, origin: "subagent" } } }))
+  for (const agent of [captain, ...children]) host.agents.set(agent.id, agent)
+  /** Drive the same plan creation and approval used by ordinary Team clients. */
+  const teamId = await approveTeam(h, true)
+  /** The Reviewer is the second predecessor's owner and the join's declared owner. */
+  const reviewer = host.agents.get("child-Reviewer")
+  if (reviewer === undefined) throw new Error("missing Reviewer agent")
+  await h.call("agent_teams_task", { action: "claim", task_id: "T1" }, "child-Senior-Engineer")
+  await h.call("agent_teams_task", { action: "claim", task_id: "T2" }, reviewer.id)
+  expect(await h.call("agent_teams_task", { action: "complete", task_id: "T1" }, "child-Senior-Engineer")).toMatchObject({ status: "completed", dependents: [] })
+  await Bun.sleep(75)
+  expect(host.deliveries).toEqual([])
+  if (scenario === "halt") await h.call("agent_teams_control", { action: "halt", reason: "QA hold" }, LEAD)
+  if (scenario === "fence") await h.call("agent_teams_control", { action: "fence", member: "Reviewer", reason: "QA fence" }, LEAD)
+  expect(await h.call("agent_teams_task", { action: "fail", task_id: "T2" }, reviewer.id)).toMatchObject({ status: "failed", dependents: [{ id: "T3", became: "released-by-failure" }] })
+  await Bun.sleep(75)
+  expect(host.deliveries).toEqual([])
+  if (scenario === "end") await h.call("agent_teams_control", { action: "end", reason: "QA end" }, LEAD)
+  if (scenario === "manual") await h.call("agent_teams_dispatch", { action: "run", limit: 1 }, LEAD)
+  /** Repeated notifications must neither add a second assignment nor launch the unrelated root. */
+  const idle = (): void => { for (const listener of host.statuses) listener({ agent: reviewer, status: "idle" }) }
+  reviewer.status = "idle"
+  idle()
+  idle()
+  if (scenario === "concurrent") {
+    try {
+      await Promise.race([started.promise, Bun.sleep(800).then(() => { throw new Error("automatic dispatch never reached the executor") })])
+      await expect(h.call("agent_teams_dispatch", { action: "run", limit: 1 }, "child-Senior-Engineer")).rejects.toThrow("a dispatch pass for this team is already running")
+    } finally { release.resolve() }
+  }
+  if (scenario === "halt" || scenario === "fence") {
+    await Bun.sleep(75)
+    expect(host.deliveries).toEqual([])
+    if (scenario === "halt") await h.call("agent_teams_control", { action: "resume" }, LEAD)
+    else await h.call("agent_teams_control", { action: "unfence", member: "Reviewer" }, LEAD)
+    idle()
+  }
+  if (scenario === "end") {
+    await Bun.sleep(100)
+    expect(host.deliveries).toEqual([])
+    return
+  }
+  await until(() => host.deliveries.length > 0 && statusOnDisk(h.workspace, teamId, "T3") === "in_progress", "automatic T3 delivery and claim")
+  expect(host.deliveries).toEqual([{ caller: captain, handle: reviewer.id, content: expect.stringContaining("T3") }])
+  expect(host.deliveries[0]?.caller).toBe(captain)
+  expect(readTeam(h.workspace, teamId)?.tasks).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: "T3", status: "in_progress", owner: "Reviewer" }),
+    expect.objectContaining({ id: "T4", status: "pending" }),
+  ]))
+  // Nudge the scheduler after the claim and observe a separate window for stray deliveries.
+  idle()
+  await Bun.sleep(100)
+  expect(host.deliveries).toHaveLength(1)
+  expect(statusOnDisk(h.workspace, teamId, "T4")).toBe("pending")
+})
+
+/** Wait for observable delivery and its board write, with a deadline on regression. */
+async function until(condition: () => boolean, description: string): Promise<void> {
+  /** Monotonic deadline covering a deferred queue pass. */
+  const deadline = performance.now() + 1_800
+  while (!condition()) {
+    if (performance.now() >= deadline) throw new Error(`Timed out waiting for ${description}`)
+    await Bun.sleep(10)
+  }
+}
+
+/** The programmable executor and registry used by the public-handler dispatch fixtures. */
+type DispatchHost = NonNullable<Parameters<typeof harness>[0]>
+
+/** A native executor with a live captain and cold members isolates durable seat occupancy. */
+function coldDispatchFixture(transport?: DispatchHost["transport"]): { h: Harness; host: DispatchHost; nudge: () => void } {
+  /** Registry and delivery log available to the executor. */
+  const host: DispatchHost = { agents: new Map(), statuses: new Set(), deliveries: [], ...(transport === undefined ? {} : { transport }) }
+  /** The registered production handlers and fresh workspace. */
+  const h = harness(host)
+  /** The sole resident who can authorize an automatic pass. */
+  const captain = { id: LEAD, status: "idle", session: { id: LEAD, header: { cwd: h.workspace } } }
+  host.agents.set(LEAD, captain)
+  return { h, host, nudge: (): void => { for (const listener of host.statuses) listener({ agent: captain, status: "idle" }) } }
+}
+
+/** A public captain claim occupies the same seat regardless of the stored owner spelling. */
+test.each(["M2", "project", "reviewer", "child-Reviewer", "pre-send"] as const)("dependency dispatch honors %s board occupancy", async (spelling) => {
+  /** Signal that the first transport entered the race window. */
+  const started = Promise.withResolvers<void>()
+  /** Release the first send after the competing claim commits. */
+  const finish = Promise.withResolvers<void>()
+  /** Observe deliveries and trigger a normal status edge when needed. */
+  const { h, host, nudge } = coldDispatchFixture(spelling === "pre-send" ? { started: started.resolve, release: finish.promise } : undefined)
+  /** Pin the approved board so each assertion reads the same row. */
+  const teamId = await approveTeam(h, true, true)
+  /** Select the persisted claimant spelling for this arm. */
+  const claimant = spelling === "project" ? readTeam(h.workspace, teamId)?.members.find((member) => member.id === "M2")?.projectMemberId : spelling === "pre-send" ? "M2" : spelling
+  if (claimant === undefined) throw new Error("the approved Reviewer has no project identity")
+  /** Occupy the Reviewer using the public captain claim. */
+  const claim = async (): Promise<void> => {
+    expect(await h.call("agent_teams_task", { action: "claim", task_id: "T5", claimant }, LEAD)).toMatchObject({ task: { owner: claimant, status: "in_progress" } })
+  }
+  await h.call("agent_teams_task", { action: "claim", task_id: "T1" }, "child-Senior-Engineer")
+  await h.call("agent_teams_task", { action: "claim", task_id: "T2" }, "child-Reviewer")
+  await h.call("agent_teams_task", { action: "complete", task_id: "T1" }, "child-Senior-Engineer")
+  await Bun.sleep(75)
+  expect(host.deliveries).toEqual([])
+  if (spelling !== "pre-send") await claim()
+  await h.call("agent_teams_task", { action: "complete", task_id: "T2" }, "child-Reviewer")
+  if (spelling === "pre-send") {
+    try {
+      // T3 must already be in transport, so T4 was planned before the new public claim.
+      await until(() => host.deliveries.length > 0, "first planned dispatch entering transport")
+      await started.promise
+      await claim()
+    } finally { finish.resolve() }
+  }
+  await until(() => statusOnDisk(h.workspace, teamId, "T3") === "in_progress", "the unoccupied member's claim")
+  await Bun.sleep(75)
+  expect(host.deliveries.map(({ handle }) => handle)).toEqual(["child-Senior-Engineer"])
+  expect(statusOnDisk(h.workspace, teamId, "T4")).toBe("pending")
+  await h.call("agent_teams_task", { action: "release", task_id: "T5" }, LEAD)
+  expect(statusOnDisk(h.workspace, teamId, "T5")).toBe("pending")
+  nudge()
+  await until(() => host.deliveries.length > 1 && statusOnDisk(h.workspace, teamId, "T4") === "in_progress", "the Reviewer's dispatch after release")
+  nudge()
+  await Bun.sleep(75)
+  expect(host.deliveries.map(({ handle }) => handle)).toEqual(["child-Senior-Engineer", "child-Reviewer"])
+  expect(host.deliveries[1]?.content).toContain("T4")
+  expect(statusOnDisk(h.workspace, teamId, "T5")).toBe("pending")
+})
+
+/** The public closure reports the synchronous storage error at either write boundary. */
+test.each(["ledger", "board"] as const)("dependency dispatch on public fail with a %s write error", async (stage) => {
+  /** Observe deliveries and trigger a normal status edge when needed. */
+  const { h, host, nudge } = coldDispatchFixture()
+  /** Pin the approved board so each assertion reads the same row. */
+  const teamId = await approveTeam(h, true)
+  await h.call("agent_teams_task", { action: "claim", task_id: "T1" }, "child-Senior-Engineer")
+  await h.call("agent_teams_dispatch", { action: "run", limit: 1 }, LEAD)
+  expect(ledgerOnDisk(h.workspace)[ledgerKey(teamId, "T2")]).toBeDefined()
+  await h.call("agent_teams_task", { action: "complete", task_id: "T1" }, "child-Senior-Engineer")
+  host.deliveries.length = 0
+  // A directory at this store's temp path rejects the write even under an elevated account.
+  const destination = stage === "ledger" ? join(h.workspace, ".mpd", "team", "dispatch.json") : teamRecordPath(h.workspace, teamId)
+  /** Obstruct only the selected atomic write. */
+  const failure = `${destination}.tmp-${process.pid}`
+  mkdirSync(failure)
+  try {
+    await expect(h.call("agent_teams_task", { action: "fail", task_id: "T2" }, "child-Reviewer")).rejects.toThrow("EISDIR")
+    expect(statusOnDisk(h.workspace, teamId, "T2")).toBe(stage === "ledger" ? "failed" : "in_progress")
+  } finally { rmdirSync(failure) }
+  if (stage === "board") {
+    nudge()
+    await Bun.sleep(75)
+    expect(host.deliveries).toEqual([])
+    expect(statusOnDisk(h.workspace, teamId, "T3")).toBe("pending")
+    return
+  }
+  await until(() => host.deliveries.length > 0 && statusOnDisk(h.workspace, teamId, "T3") === "in_progress", "the dependent after a committed failure")
+  nudge()
+  await Bun.sleep(75)
+  expect(host.deliveries.map(({ handle }) => handle)).toEqual(["child-Reviewer"])
+  expect(host.deliveries[0]?.content).toContain("T3")
+  expect(statusOnDisk(h.workspace, teamId, "T4")).toBe("pending")
+})
+
+/** The native host's structured capacity refusal observed through send_message. */
+class SubagentError extends Error {
+  /** The host's exact pre-admission refusal code. */
+  readonly code = "ACTIVATION_LIMIT_REACHED"
+  /** Keep the error name on the instance, as the pinned host does. */
+  override name = "SubagentError"
+}
+
+/** Exercise a true native refusal, a misleading post-admission failure, and the fallback executor. */
+test.each(["capacity", "uncertain", "fallback"] as const)("dependent transport outcome: %s", async (scenario) => {
+  /** Observe the first attempt separately from inbox acceptance. */
+  const firstAttempt = Promise.withResolvers<void>()
+  /** Resolve only when the transport admits an assignment. */
+  const accepted = Promise.withResolvers<void>()
+  /** Native capacity stays occupied until the test releases it. */
+  let full = true
+  /** Count refused attempts and accepted transport invocations separately. */
+  let attempts = 0
+  /** Observe the transport from the actual registered Team tools. */
+  const host: NonNullable<Parameters<typeof harness>[0]> = {
+    agents: new Map(), statuses: new Set(), deliveries: [],
+    executorKind: scenario === "fallback" ? "official" : "native",
+    beforeDelivery: () => {
+      attempts++
+      firstAttempt.resolve()
+      if (scenario !== "uncertain" && full) throw new SubagentError("capacity occupied")
+    },
+    afterDelivery: () => {
+      accepted.resolve()
+      if (scenario === "uncertain") {
+        throw Object.assign(new Error("receipt missing after send (ACTIVATION_LIMIT_REACHED)"), { code: "ACTIVATION_LIMIT_REACHED" })
+      }
+    },
+  }
+  /** The isolated public tool fixture and its exact live captain. */
+  const h = harness(host)
+  /** The transport must use this original captain object. */
+  const captain = { id: LEAD, status: "idle", session: { id: LEAD, header: { cwd: h.workspace } } }
+  host.agents.set(LEAD, captain)
+  /** The join is assigned to a cold reviewer and has two predecessors. */
+  const teamId = await approveTeam(h, true)
+  await h.call("agent_teams_task", { action: "claim", task_id: "T1" }, "child-Senior-Engineer")
+  await h.call("agent_teams_task", { action: "claim", task_id: "T2" }, "child-Reviewer")
+  await h.call("agent_teams_task", { action: "complete", task_id: "T1" }, "child-Senior-Engineer")
+  await h.call("agent_teams_task", { action: "complete", task_id: "T2" }, "child-Reviewer")
+  await Promise.race([firstAttempt.promise, Bun.sleep(800).then(() => { throw new Error("automatic dispatch did not attempt the join") })])
+  expect(statusOnDisk(h.workspace, teamId, "T3")).toBe("pending")
+  // Busy host activity must not trigger a tight send loop while the pool is full.
+  for (let edge = 0; edge < 4; edge++) {
+    for (const listener of host.statuses) listener({ agent: captain, status: "idle" })
+    await Bun.sleep(20)
+  }
+  expect(attempts).toBe(1)
+  full = false
+  if (scenario === "capacity") {
+    expect(host.deliveries).toEqual([])
+    await Promise.race([accepted.promise, Bun.sleep(2800).then(() => { throw new Error("automatic dispatch did not retry after capacity returned") })])
+    await until(() => statusOnDisk(h.workspace, teamId, "T3") === "in_progress", "the T3 claim after capacity returned")
+    expect(attempts).toBe(2)
+    expect(host.deliveries).toEqual([{ caller: captain, handle: "child-Reviewer", content: expect.stringContaining("T3") }])
+    expect(statusOnDisk(h.workspace, teamId, "T3")).toBe("in_progress")
+  } else {
+    await Bun.sleep(1100)
+    expect(attempts).toBe(1)
+    expect(host.deliveries).toHaveLength(scenario === "uncertain" ? 1 : 0)
+    expect(statusOnDisk(h.workspace, teamId, "T3")).toBe("pending")
+  }
+  expect(statusOnDisk(h.workspace, teamId, "T4")).toBe("pending")
+})
 
 /**
  * The executor handle the record kept for one member — which is that member's OWN session id.

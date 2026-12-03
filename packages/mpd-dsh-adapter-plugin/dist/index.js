@@ -459,9 +459,15 @@ var decision = {
 function canSubmitUserTurn(agent) {
   return typeof agent?.followup === "function";
 }
+function pendingInbox(agent) {
+  const inbox = isRecord(agent) ? agent.inbox : undefined;
+  if (!isRecord(inbox) || !Array.isArray(inbox.nextStep) || !Array.isArray(inbox.nextTurn))
+    return;
+  return { nextStep: inbox.nextStep, nextTurn: inbox.nextTurn };
+}
 function pendingHumanInput(agent) {
-  const inbox = agent?.inbox;
-  if (!Array.isArray(inbox?.nextStep) || !Array.isArray(inbox.nextTurn))
+  const inbox = pendingInbox(agent);
+  if (inbox === undefined)
     return;
   const isHuman = (message) => {
     const entry = message;
@@ -470,6 +476,26 @@ function pendingHumanInput(agent) {
   if (inbox.nextStep.some(isHuman))
     return "step";
   return inbox.nextTurn.some(isHuman) ? "turn" : "none";
+}
+function pendingNativeMemberInput(agent, isMember) {
+  const inbox = pendingInbox(agent);
+  if (inbox === undefined)
+    return;
+  const find = (messages) => {
+    for (const message of messages) {
+      if (!isRecord(message) || message.role !== "user" || !isRecord(message.source))
+        continue;
+      const { kind, form, senderSessionId } = message.source;
+      if ((kind === "agent-message" && form === "relay" || kind === "subagent-settled" && form === "notice") && typeof senderSessionId === "string" && isMember(senderSessionId))
+        return kind;
+    }
+    return;
+  };
+  const step = find(inbox.nextStep);
+  if (step !== undefined)
+    return { destination: "step", source: step };
+  const turn = find(inbox.nextTurn);
+  return turn === undefined ? undefined : { destination: "turn", source: turn };
 }
 function sessionCwdOf(agent) {
   try {
@@ -2969,6 +2995,7 @@ export {
   modelDeclaresNoEffort,
   name,
   pendingHumanInput,
+  pendingNativeMemberInput,
   realUserHome,
   resolveDshAdapter,
   resolveRunRoute,

@@ -1,0 +1,126 @@
+{
+  "mode": "silent",
+  "failure": "",
+  "version": "0.2.2-rc.5",
+  "isolation": true,
+  "captainId": "session-9f1f6af8-8cea-4b21-8c14-8de2885125ae",
+  "distSha256": "502beeec653feb9f8aebaf7684d9a963e7556ac13f84d34424f5edd631e1dfad",
+  "promptCount": 1,
+  "finalBoard": [
+    {
+      "id": "T1",
+      "status": "completed"
+    },
+    {
+      "id": "T2",
+      "status": "pending"
+    },
+    {
+      "id": "T3",
+      "status": "pending"
+    }
+  ],
+  "wakeNotices": [],
+  "originalCaptainTurns": [
+    {
+      "type": "turn/start",
+      "time": 1796197799207,
+      "turn": 1
+    },
+    {
+      "type": "turn/end",
+      "time": 1796197800943,
+      "turn": 1
+    }
+  ],
+  "inputSources": [
+    {
+      "seq": 8,
+      "kind": "user"
+    },
+    {
+      "seq": 9,
+      "kind": "agent-instructions"
+    },
+    {
+      "seq": 10,
+      "kind": "runtime-context"
+    },
+    {
+      "seq": 11,
+      "kind": "skill-catalog"
+    },
+    {
+      "seq": 12,
+      "kind": "time-context"
+    }
+  ],
+  "goalChanges": 0,
+  "usefulReceipts": [
+    {
+      "name": "agent_teams_plan",
+      "id": "qa_dag_3",
+      "seq": 27,
+      "turn": 1,
+      "args": {
+        "action": "status"
+      },
+      "error": false,
+      "replyAt": 1796197800832,
+      "reply": "plan (none) · members 0 · tasks 3 · hold none\ntask id=T1 owner=- status=completed kind=work blockedBy=- subject=\"predecessor\"\ntask id=T2 owner=- status=pending kind=work blockedBy=- subject=\"dependent\"\ntask id=T3 owner=- status=pending kind=work blockedBy=- subject=\"unrelated root\""
+    }
+  ],
+  "captainReceipts": [
+    {
+      "name": "agent_teams_control",
+      "id": "qa_dag_2",
+      "seq": 21,
+      "turn": 1,
+      "args": {
+        "action": "wake",
+        "wake": {
+          "action": "wait",
+          "task_ids": [
+            "T1"
+          ]
+        }
+      },
+      "error": false,
+      "replyAt": 1796197800680,
+      "reply": "wait · team team-20261202074957214-rlcv-001 · matched · {\"tasks\":{\"T1\":\"completed\"}}"
+    },
+    {
+      "name": "agent_teams_plan",
+      "id": "qa_dag_3",
+      "seq": 27,
+      "turn": 1,
+      "args": {
+        "action": "status"
+      },
+      "error": false,
+      "replyAt": 1796197800832,
+      "reply": "plan (none) · members 0 · tasks 3 · hold none\ntask id=T1 owner=- status=completed kind=work blockedBy=- subject=\"predecessor\"\ntask id=T2 owner=- status=pending kind=work blockedBy=- subject=\"dependent\"\ntask id=T3 owner=- status=pending kind=work blockedBy=- subject=\"unrelated root\""
+    }
+  ],
+  "workerReceipts": [],
+  "trace": [
+    {
+      "at": 1796197799454,
+      "actor": "worker boot"
+    },
+    {
+      "at": 1796197799611,
+      "actor": "captain",
+      "tool": "agent_teams_control"
+    },
+    {
+      "at": 1796197800761,
+      "actor": "captain",
+      "tool": "agent_teams_plan"
+    },
+    {
+      "at": 1796197800918,
+      "actor": "captain"
+    }
+  ]
+}

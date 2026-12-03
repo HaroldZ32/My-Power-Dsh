@@ -99,6 +99,7 @@ import { GraphModels } from "./graph-model"
 import type { GraphModel } from "../../mpd-graph-core/src/index.ts"
 import { ChangeFeed } from "./change-feed"
 import { captainWakeScope, installCaptainWake, renderCaptainWake } from "./captain-wake.ts"
+import { installDependentDispatch } from "./dependent-dispatch.ts"
 import {
   activeTeamId,
   addTeamMember,
@@ -1746,6 +1747,9 @@ export function apply(ctx: any): void {
     assertPlanGraph,
     assertScopesOrdered,
   }
+  /** Automatic dependency releases reuse the normal dispatch action under the lead's identity. */
+  const dependentDispatch = installDependentDispatch(dsh, teamActionsDeps)
+  disposers.push(dependentDispatch.dispose)
 
   /**
    * The live agent that serves ONE SESSION, not merely the agent whose own id is that string.
@@ -2946,6 +2950,8 @@ export function apply(ctx: any): void {
           if (ownerHandle !== undefined && ownerHandle !== "") next = settleMember(outcome.record, ownerHandle, now())
         }
         writeTeam(workspace, withDerivedPhase(next))
+        // The board commit authorizes dispatch even if the optional ledger cleanup throws.
+        dependentDispatch.enqueue(workspace, next, new Set(outcome.dependents.map((dependent) => dependent.id)))
         // A FAILED ROW IS RELEASED FROM THE DISPATCH LEDGER, so the repair can be dispatched again on the
         // next pass: the pairing is what makes a member look busy, and a closed row must not hold one.
         // TEAM-SCOPED: only this team's row is freed, never a same-named task of another team.

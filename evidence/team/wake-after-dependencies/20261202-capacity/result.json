@@ -1,0 +1,45 @@
+{
+  "base": "3d18afdc0c3cb2f6fc03aeacd726d11a94157f2d",
+  "branch": "fix/wake-after-dependencies",
+  "toolchain": { "dsh": "0.2.2-rc.5", "bun": "1.4.0", "node": "24.21.0" },
+  "hostError": { "name": "SubagentError", "code": "ACTIVATION_LIMIT_REACHED" },
+  "mounted": {
+    "baseline": { "exit": 1, "acceptedAssignments": 0, "dependentFinalStatus": "pending", "receipt": "mounted-red.json" },
+    "candidate": { "exit": 0, "acceptedAssignments": 1, "dependentFinalStatus": "completed", "receipt": "mounted-green.json" },
+    "unrelatedRootFinalStatus": "pending",
+    "manualDispatchCalls": 1,
+    "sessionIsolation": true,
+    "originalNativeAndSilent": { "nativeExit": 0, "silentExit": 0 },
+    "fixtureSelfTestExit": 0
+  },
+  "gates": {
+    "focusedRed": { "exit": 1, "pass": 2, "fail": 1 },
+    "focusedGreen": { "exit": 0, "pass": 43, "fail": 0 },
+    "initialRootTests": { "exit": 1, "pass": 4400, "skip": 6, "fail": 1, "failure": "Cellwork A19 observed a transient unreadable record" },
+    "cellworkA19Control": { "exit": 0, "pass": 1, "fail": 0 },
+    "serialRootTests": { "exit": 0, "pass": 4401, "skip": 6, "fail": 0 },
+    "nestedQaSelfTests": { "exit": 1, "pass": 53, "skip": 4, "fail": 1, "failure": "CodeGraph fixture refuses a project path containing .mpd" },
+    "privateArchiveQaSelfTests": { "exit": 0, "pass": 54, "skip": 4, "fail": 0 },
+    "teamDispatchGuard": { "exit": 0, "pass": 21, "fail": 0 },
+    "pinnedTeamBuildExit": 0,
+    "typecheckExit": 0,
+    "commentsExit": 0,
+    "docsExit": 0,
+    "manifestExit": 0,
+    "distFreshness": { "exit": 0, "fresh": 35, "notCoveredPrebuilt": 1 },
+    "diffCheckExit": 0
+  },
+  "sha256": {
+    "baselineTeamDist": "502beeec653feb9f8aebaf7684d9a963e7556ac13f84d34424f5edd631e1dfad",
+    "packages/mpd-team-core-plugin/dist/index.js": "c11dae7e1d350ff28b85f7f8bb6985a9f63490318ff2589ecdd1525021921f00",
+    "packages/mpd-team-core-plugin/src/dependent-dispatch.ts": "6feb2191ec9f86c50d9eecb0a1e256b970153c38fa3406a34d31ea1e0e33fe60",
+    "packages/mpd-team-core-plugin/src/team-actions.ts": "88943d2592064d41775674a52b0cb29f5633e83c8a0810e78ba3c20429846650",
+    "packages/mpd-team-core-plugin/test/member-close.test.ts": "bd7cc4c28d191f328e3f5346f4f240c4416f06ff67038d4c59e2bb60c38da649",
+    "mounted.mjs.txt": "64fa32ed299b389e6210f726abca96026029214c41b790fe543d07cc634fe88a"
+  },
+  "limits": [
+    "Writer-run evidence. A separate verifier must issue its own verdict.",
+    "Mounted coverage uses the pinned DSH release and an offline loopback provider. Unknown delivery and official fallback are exercised through public Team tool tests.",
+    "The retry authorization is process-local. The mounted baseline observation is bounded to four seconds after the blocker ends."
+  ]
+}
