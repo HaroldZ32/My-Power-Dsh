@@ -1318,6 +1318,33 @@ function capLine(body, maxLineBytes) {
   return kept + truncationMarker(Buffer.byteLength(body, "utf8") - Buffer.byteLength(kept, "utf8"));
 }
 // packages/mpd-dsh-adapter-plugin/src/index.ts
+var DSH_SEAM_WEB_SERVER = "webServer";
+function hostWebRequestRejection(ctx, request) {
+  try {
+    const connection = ctx?.get?.("connection", false);
+    if (!connection)
+      return 401;
+    const req = request;
+    const headers = typeof req?.headers === "object" && req.headers !== null ? req.headers : {};
+    if (typeof connection.requestRejection === "function")
+      return connection.requestRejection({ headers }) ?? undefined;
+    const server = ctx.get?.(DSH_SEAM_WEB_SERVER, false);
+    if (!server || typeof ctx.bail !== "function")
+      return 401;
+    const admission = ctx.bail(server, "webserver/authorize", {
+      headers,
+      method: req.method,
+      url: new URL(req.url ?? "/", "http://x"),
+      transport: "http",
+      socket: req.socket
+    }, "required");
+    if (admission?.kind === "allow" && admission.peer?.signal?.aborted === false)
+      return;
+    return admission?.kind === "deny" && admission.status === 403 ? 403 : 401;
+  } catch {
+    return 401;
+  }
+}
 var OBJECT_SCHEMA = { type: "object", properties: {} };
 var DEFAULT_TOOL_TIMEOUT_MS = 120000;
 var TEAM_TASK_METHODS = ["createTask", "getTask", "listTasks", "updateTask"];
@@ -2648,7 +2675,7 @@ function createDshAdapter(ctx, config = {}) {
   }
   function toolRegistrySpeaksBatch(registry) {
     const candidate = registry;
-    return typeof candidate?.executable === "function" || typeof candidate?.resolve === "function";
+    return typeof candidate?.setRoot === "function" || typeof candidate?.executable === "function" || typeof candidate?.resolve === "function";
   }
   async function executeToolCall(registry, input) {
     const rawArguments = input.arguments === undefined ? "{}" : typeof input.arguments === "string" ? input.arguments : JSON.stringify(input.arguments);
@@ -2833,17 +2860,7 @@ function createDshAdapter(ctx, config = {}) {
       }
     },
     webRequestRejection(request) {
-      try {
-        if (typeof ctx?.get !== "function")
-          return 401;
-        const connection = ctx.get("connection", false);
-        if (connection === undefined || typeof connection.requestRejection !== "function")
-          return 401;
-        const headers = request?.headers;
-        return connection.requestRejection({ headers: typeof headers === "object" && headers !== null ? headers : {} }) ?? undefined;
-      } catch {
-        return 401;
-      }
+      return hostWebRequestRejection(ctx, request);
     },
     async goalControl(input) {
       if (input === null || typeof input !== "object" || typeof input.action !== "string") {
@@ -3768,9 +3785,46 @@ function createLog(logger, prefix, env = process.env, sink) {
 }
 
 // packages/mpd-tui-adapter-plugin/src/index.ts
-import { appendFileSync, mkdirSync as mkdirSync2, readdirSync, readFileSync as readFileSync2, statSync as statSync2, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync as mkdirSync2, readdirSync as readdirSync2, readFileSync as readFileSync3, statSync as statSync2, writeFileSync } from "node:fs";
+
+// packages/mpd-tui-adapter-plugin/src/host-module.ts
+import { existsSync, readFileSync as readFileSync2, readdirSync } from "node:fs";
+import { join as join3 } from "node:path";
+var layouts = new Map;
+function resolveTuiModule(root, moduleName, source = moduleName) {
+  const legacy = join3(root, "lib", "types", moduleName + ".js");
+  const bundle = join3(root, "lib", "bundle");
+  if (existsSync(legacy) || !existsSync(bundle))
+    return legacy;
+  const entry = join3(bundle, moduleName + ".js");
+  if (existsSync(entry))
+    return entry;
+  let paths = layouts.get(root);
+  if (paths === undefined) {
+    paths = new Map;
+    const directory = join3(bundle, "chunks");
+    if (!existsSync(directory))
+      return legacy;
+    for (const file of readdirSync(directory, { withFileTypes: true })) {
+      if (!file.isFile() || !file.name.endsWith(".js"))
+        continue;
+      const path = join3(directory, file.name);
+      for (const match of readFileSync2(path, "utf8").matchAll(/^\/\/ src\/([\w./-]+)\.tsx?$/gmu)) {
+        const key = match[1];
+        paths.set(key, paths.has(key) && paths.get(key) !== path ? null : path);
+      }
+    }
+    layouts.set(root, paths);
+  }
+  return paths.get(source) ?? legacy;
+}
+function readPanelOrder(file) {
+  return /^(?:export )?(?:var|const) DEFAULT_SIDE_PANEL_IDS\s*=\s*['"]([\w,-]+)['"]/mu.exec(readFileSync2(file, "utf8"))?.[1];
+}
+
+// packages/mpd-tui-adapter-plugin/src/index.ts
 import { homedir as homedir2 } from "node:os";
-import { dirname as dirname2, join as join3 } from "node:path";
+import { dirname as dirname2, join as join4, relative as relative3 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 var TUI_SEAMS = {
   scenes: "tuiScenes",
@@ -3844,7 +3898,7 @@ function createFileSink(options) {
       return defaultLogRoot();
     }
   };
-  const pathOf = () => join3(rootOf(), ".mpd", "logs", fileName);
+  const pathOf = () => join4(rootOf(), ".mpd", "logs", fileName);
   return {
     path: pathOf,
     write(line) {
@@ -3853,7 +3907,7 @@ function createFileSink(options) {
         mkdirSync2(dirname2(file), { recursive: true });
         try {
           if (statSync2(file).size > cap) {
-            const existing = readFileSync2(file, "utf8");
+            const existing = readFileSync3(file, "utf8");
             writeFileSync(file, existing.slice(Math.floor(existing.length / 2)), "utf8");
           }
         } catch {}
@@ -3910,7 +3964,7 @@ function hostRootCandidates(env = process.env, home = homedir2()) {
   for (const anchor of anchors) {
     let dir = anchor;
     for (let level = 0;level < HOST_ANCHOR_LEVELS; level += 1) {
-      roots.push(join3(dir, ...HOST_PACKAGE_PATH));
+      roots.push(join4(dir, ...HOST_PACKAGE_PATH));
       const parent = dirname2(dir);
       if (parent === dir)
         break;
@@ -3921,17 +3975,17 @@ function hostRootCandidates(env = process.env, home = homedir2()) {
   if (typeof env.DSH_HOME === "string" && env.DSH_HOME.length > 0)
     homes.push(env.DSH_HOME);
   for (const name of HOST_HOME_DIRS)
-    homes.push(join3(home, name));
+    homes.push(join4(home, name));
   for (const root of homes) {
     let entries = [];
     try {
-      entries = readdirSync(join3(root, "profiles"), { withFileTypes: true });
+      entries = readdirSync2(join4(root, "profiles"), { withFileTypes: true });
     } catch {
       entries = [];
     }
     for (const entry of entries) {
       if (entry.isDirectory())
-        roots.push(join3(root, "profiles", entry.name, ...HOST_PACKAGE_PATH));
+        roots.push(join4(root, "profiles", entry.name, ...HOST_PACKAGE_PATH));
     }
   }
   return [...new Set(roots)];
@@ -3941,8 +3995,9 @@ async function probeHostInput(candidates) {
   if (candidates.length === 0)
     return { detail: `no candidate host root (no DSH profile carries ${HOST_PACKAGE_PATH.join("/")})` };
   for (const root of candidates) {
-    const file = join3(root, HOST_UI_MODULE);
+    let file;
     try {
+      file = resolveTuiModule(root, "ui");
       if (!statSync2(file).isFile())
         continue;
     } catch {
@@ -3950,17 +4005,17 @@ async function probeHostInput(candidates) {
     }
     try {
       const mod = await import(pathToFileURL(file).href);
-      const hook = mod.useStdin;
+      const hook = mod.useStdin ?? mod.ui_exports?.useStdin;
       if (typeof hook !== "function") {
         skew = `${file} carries no useStdin export`;
         continue;
       }
-      return { input: { useStdin: () => hook() }, root };
+      return { input: { useStdin: () => hook() }, root, modulePath: relative3(root, file).split("\\").join("/") };
     } catch (error) {
       skew = `${file}: ${String(error?.message ?? error)}`;
     }
   }
-  return { detail: skew.length > 0 ? skew : `no candidate carried a readable ${HOST_UI_MODULE} (${candidates.length} probed)` };
+  return { detail: skew.length > 0 ? skew : `no candidate carried a readable ${HOST_UI_MODULE} or bundled UI (${candidates.length} probed)` };
 }
 function defaultHostInputLog(line) {
   try {
@@ -3973,8 +4028,9 @@ async function probeHostPrefs(candidates) {
   if (candidates.length === 0)
     return { detail: `no candidate host root (no DSH profile carries ${HOST_PACKAGE_PATH.join("/")})` };
   for (const root of candidates) {
-    const file = join3(root, HOST_PREFS_MODULE);
+    let file;
     try {
+      file = resolveTuiModule(root, "tuiDisplayPrefs");
       if (!statSync2(file).isFile())
         continue;
     } catch {
@@ -3989,7 +4045,7 @@ async function probeHostPrefs(candidates) {
       const read = mod.getSidePanelPanels;
       const write = mod.applySidePanelPanels;
       const feed = typeof mod.subscribeSidePanelPanels === "function" ? mod.subscribeSidePanelPanels : undefined;
-      const hostDefault = normalizePanelCsv(typeof mod.DEFAULT_SIDE_PANEL_IDS === "string" ? mod.DEFAULT_SIDE_PANEL_IDS : "");
+      const hostDefault = normalizePanelCsv(typeof mod.DEFAULT_SIDE_PANEL_IDS === "string" ? mod.DEFAULT_SIDE_PANEL_IDS : file === join4(root, HOST_PREFS_MODULE) ? "" : readPanelOrder(file) ?? "");
       return {
         prefs: {
           getSidePanelPanels: () => read(),
@@ -4004,7 +4060,7 @@ async function probeHostPrefs(candidates) {
       skew = `${file}: ${String(error?.message ?? error)}`;
     }
   }
-  return { detail: skew.length > 0 ? skew : `no candidate carried a readable ${HOST_PREFS_MODULE} (${candidates.length} probed)` };
+  return { detail: skew.length > 0 ? skew : `no candidate carried a readable ${HOST_PREFS_MODULE} or bundled preferences (${candidates.length} probed)` };
 }
 function panelSlugOf(id) {
   const at = id.indexOf(":");
@@ -4363,7 +4419,7 @@ function defaultPanelKeeperSchedule(run, delayMs) {
 var PANEL_IDS_RECORD_NAME = "mpd-tui-panels.json";
 function readHostPackageVersion(root) {
   try {
-    const manifest = JSON.parse(readFileSync2(join3(root, "package.json"), "utf8"));
+    const manifest = JSON.parse(readFileSync3(join4(root, "package.json"), "utf8"));
     return typeof manifest.version === "string" ? manifest.version : "";
   } catch {
     return "";
@@ -4392,8 +4448,8 @@ function stringIdsOf(value) {
 }
 function readPanelIdRecordPast(root = defaultLogRoot()) {
   try {
-    const file = join3(root, ".mpd", "logs", PANEL_IDS_RECORD_NAME);
-    const parsed = JSON.parse(readFileSync2(file, "utf8"));
+    const file = join4(root, ".mpd", "logs", PANEL_IDS_RECORD_NAME);
+    const parsed = JSON.parse(readFileSync3(file, "utf8"));
     const ids = stringIdsOf(parsed.panelIds);
     if (ids.length === 0)
       return [];
@@ -4411,7 +4467,7 @@ function recordPanelIds(outcome, host, readBack) {
   if ("refused" in proved)
     return;
   try {
-    const file = join3(defaultLogRoot(), ".mpd", "logs", PANEL_IDS_RECORD_NAME);
+    const file = join4(defaultLogRoot(), ".mpd", "logs", PANEL_IDS_RECORD_NAME);
     mkdirSync2(dirname2(file), { recursive: true });
     const record = {
       version: 3,
@@ -4575,7 +4631,7 @@ function createTuiAdapter(ctx, options = {}) {
     hostState = result.input === undefined ? { state: "absent", ...result.root === undefined ? {} : { root: result.root }, detail: result.detail ?? "the installed DSH-TUI was not reachable" } : { state: "bound", kit: "probed", ...result.root === undefined ? {} : { root: result.root }, detail: "the host's own useStdin was loaded by file URL" };
     wakeHostWaiters();
     try {
-      (options.hostInputLog ?? defaultHostInputLog)(result.input === undefined ? `[mpd-tui-adapter] host contact ABSENT: ${hostState.detail ?? ""} — the surfaces that need it stay inactive` : `[mpd-tui-adapter] host contact bound: ${hostState.root ?? "?"} (${HOST_UI_MODULE})`);
+      (options.hostInputLog ?? defaultHostInputLog)(result.input === undefined ? `[mpd-tui-adapter] host contact ABSENT: ${hostState.detail ?? ""} — the surfaces that need it stay inactive` : `[mpd-tui-adapter] host contact bound: ${hostState.root ?? "?"} (${result.modulePath ?? HOST_UI_MODULE})`);
     } catch {}
   };
   if (options.hostInput === undefined && options.probeHostContact === true) {
@@ -4934,8 +4990,8 @@ function createTuiAdapter(ctx, options = {}) {
           handle.record({ state: "refused", detail: `${TUI_SEAMS.panels}.register is missing` });
           return;
         }
-        const before = new Set((typeof registry.list === "function" ? registry.list() ?? [] : []).map((row) => row.id));
         try {
+          const before = new Set((typeof registry.list === "function" ? registry.list() ?? [] : []).map((row) => row.id));
           const disposer = registry.register(descriptor, scope);
           if (typeof disposer === "function") {
             release = disposer;
@@ -5110,9 +5166,9 @@ function createTuiAdapter(ctx, options = {}) {
   return adapter;
 }
 var SERVICE_NAME = "mpdTui";
-function resolveTuiAdapter(ctx) {
+function resolveTuiAdapter(ctx, options = {}) {
   const get = ctx !== undefined && ctx !== null && typeof ctx.get === "function" ? ctx.get : undefined;
-  if (get !== undefined) {
+  if (!options.activationLocal && get !== undefined) {
     try {
       const mounted = get.call(ctx, SERVICE_NAME);
       if (mounted !== undefined && mounted !== null)
@@ -5123,9 +5179,9 @@ function resolveTuiAdapter(ctx) {
 }
 
 // packages/mpd-tui-plugin/src/state.ts
-import { readFileSync as readFileSync3, readdirSync as readdirSync2 } from "node:fs";
+import { readFileSync as readFileSync4, readdirSync as readdirSync3 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
-import { join as join4 } from "node:path";
+import { join as join5 } from "node:path";
 
 // packages/mpd-tui-plugin/src/sanitize.ts
 var CONTROL = /[\u0000-\u001f\u007f-\u009f]/gu;
@@ -6010,7 +6066,7 @@ function problemNote(section, error) {
   return `${section}: ${raw.slice(0, MAX_PROBLEM_CHARS)}`;
 }
 function readJson(path) {
-  return JSON.parse(readFileSync3(path, "utf8"));
+  return JSON.parse(readFileSync4(path, "utf8"));
 }
 function asArray(value) {
   return Array.isArray(value) ? value : [];
@@ -6104,7 +6160,7 @@ function readRecordTeam(record) {
   };
 }
 function readBoulder(root, problems) {
-  const path = join4(root, ".mpd", "boulder.json");
+  const path = join5(root, ".mpd", "boulder.json");
   let document;
   try {
     document = readJson(path);
@@ -6138,9 +6194,9 @@ function readBoulder(root, problems) {
   return summary;
 }
 function readPlans(root, problems) {
-  const dir = join4(root, ".mpd", "plans");
+  const dir = join5(root, ".mpd", "plans");
   try {
-    const names = readdirSync2(dir).filter((name) => name.endsWith(".md")).sort();
+    const names = readdirSync3(dir).filter((name) => name.endsWith(".md")).sort();
     return { count: names.length, newest: scalarText(names[names.length - 1], 120) };
   } catch (error) {
     if (!isMissing(error))
@@ -6149,13 +6205,13 @@ function readPlans(root, problems) {
   }
 }
 function readWorkmates(home, problems) {
-  const dir = join4(home, ".mpd", "workmate");
+  const dir = join5(home, ".mpd", "workmate");
   try {
-    const names = readdirSync2(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith(".")).map((entry) => entry.name).slice(0, MAX_WORKMATES);
+    const names = readdirSync3(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith(".")).map((entry) => entry.name).slice(0, MAX_WORKMATES);
     const present = [];
     for (const name of names) {
       try {
-        const meta = readJson(join4(dir, name, "meta.json"));
+        const meta = readJson(join5(dir, name, "meta.json"));
         const label = isRecord(meta) ? scalarText(meta.name ?? name, 60) : undefined;
         present.push(label ?? scalarText(name, 60) ?? "?");
       } catch (error) {
@@ -8898,9 +8954,9 @@ function registerStatus(ctx, tui, log, workspaceRoot, home, intervalMs, bridgeNo
 }
 // packages/mpd-tui-plugin/src/registration.ts
 import { createRequire } from "node:module";
-import { readdirSync as readdirSync3 } from "node:fs";
+import { readdirSync as readdirSync4 } from "node:fs";
 import { homedir as homedir4 } from "node:os";
-import { join as join5 } from "node:path";
+import { join as join6 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 var BOARD_OPENED_EVENT = "mpd-tui/board-opened";
 function candidateAnchors(env = process.env, home = homedir4()) {
@@ -8914,13 +8970,13 @@ function candidateAnchors(env = process.env, home = homedir4()) {
   const homes = [];
   if (typeof env.DSH_HOME === "string" && env.DSH_HOME.length > 0)
     homes.push(env.DSH_HOME);
-  homes.push(join5(home, ".dsh"), join5(home, ".dsh-tui"));
+  homes.push(join6(home, ".dsh"), join6(home, ".dsh-tui"));
   for (const root of homes) {
-    const profiles = join5(root, "profiles");
+    const profiles = join6(root, "profiles");
     try {
-      for (const entry of readdirSync3(profiles, { withFileTypes: true })) {
+      for (const entry of readdirSync4(profiles, { withFileTypes: true })) {
         if (entry.isDirectory())
-          anchors.push(join5(profiles, entry.name, "package.json"));
+          anchors.push(join6(profiles, entry.name, "package.json"));
       }
     } catch {}
   }
@@ -10684,8 +10740,8 @@ function panelStatusLine(outcome, id) {
 }
 
 // packages/mpd-tui-plugin/src/panel-workmate.ts
-import { lstatSync, readdirSync as readdirSync4, readFileSync as readFileSync4 } from "node:fs";
-import { join as join6 } from "node:path";
+import { lstatSync, readdirSync as readdirSync5, readFileSync as readFileSync5 } from "node:fs";
+import { join as join7 } from "node:path";
 var WORKMATE_PANEL_ID = WORKMATE_PANEL_SLUG;
 var WORKMATE_PANEL_TITLE = "MPD workmate";
 var WORKMATE_PANEL_ICON = "⬢";
@@ -10713,7 +10769,7 @@ var MAX_ENTRIES = 200;
 var NOTE_CELLS = 120;
 function readJsonObject(path) {
   try {
-    const parsed = JSON.parse(readFileSync4(path, "utf8"));
+    const parsed = JSON.parse(readFileSync5(path, "utf8"));
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
       return;
     return parsed;
@@ -10723,7 +10779,7 @@ function readJsonObject(path) {
 }
 function readFirstLine(path) {
   try {
-    const lines = readFileSync4(path, "utf8").split(`
+    const lines = readFileSync5(path, "utf8").split(`
 `);
     for (const line of lines) {
       const bare = line.replace(/^[#>\s*-]+/u, "").trim();
@@ -10739,16 +10795,16 @@ function readFirstLine(path) {
   }
 }
 function readEntry(root, key) {
-  const dir = join6(root, key);
+  const dir = join7(root, key);
   try {
     lstatSync(dir);
   } catch {
     return;
   }
-  const meta = readJsonObject(join6(dir, "meta.json"));
+  const meta = readJsonObject(join7(dir, "meta.json"));
   if (meta === undefined)
     return;
-  const note = readFirstLine(join6(dir, "note.md"));
+  const note = readFirstLine(join7(dir, "note.md"));
   const shownKey = panelField(key, 60) ?? key;
   const name = panelField(meta.name, 60) ?? shownKey;
   const base = panelField(meta.baseName, 60);
@@ -10770,11 +10826,11 @@ function readEntry(root, key) {
   };
 }
 function readWorkmateLibrary(home) {
-  const root = join6(panelField(home, 400) ?? "", ".mpd", "workmate");
+  const root = join7(panelField(home, 400) ?? "", ".mpd", "workmate");
   const problems = [];
   let keys = [];
   try {
-    keys = readdirSync4(root, { withFileTypes: true }).filter((entry) => (entry.isDirectory() || entry.isSymbolicLink()) && !entry.name.startsWith(".")).map((entry) => entry.name);
+    keys = readdirSync5(root, { withFileTypes: true }).filter((entry) => (entry.isDirectory() || entry.isSymbolicLink()) && !entry.name.startsWith(".")).map((entry) => entry.name);
   } catch {
     return { entries: [], archived: 0, root, problems };
   }
@@ -10801,7 +10857,7 @@ function readWorkmateLibrary(home) {
   });
   let archived = 0;
   try {
-    archived = readdirSync4(join6(root, ARCHIVE_DIR), { withFileTypes: true }).filter((entry) => entry.isDirectory()).length;
+    archived = readdirSync5(join7(root, ARCHIVE_DIR), { withFileTypes: true }).filter((entry) => entry.isDirectory()).length;
   } catch {
     archived = 0;
   }
@@ -13244,7 +13300,7 @@ function homeDir() {
 function apply(ctx, config = {}) {
   const resolved = resolveConfig(config);
   const adapter = resolveAdapter(ctx);
-  const tui = resolveTuiAdapter(ctx);
+  const tui = resolveTuiAdapter(ctx, { activationLocal: true });
   const workspaceRoot = workspaceResolver(ctx, adapter);
   const log = createLog(ctx?.logger, resolved.logPrefix, process.env, () => tui.diagnosticSink({ root: workspaceRoot }));
   const home = () => homeDir();

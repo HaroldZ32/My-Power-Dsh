@@ -64,22 +64,15 @@ INSTALL_SPEC="${MPD_E2E_INSTALL_SPEC:-.}"
 ONE_CLICK_SRC="${MPD_E2E_ONECLICK_SRC:-/opt/oneclick-src}"
 ONE_CLICK_REPO="${MPD_E2E_ONECLICK_REPO:-/opt/oneclick.git}"
 
-NODE_VERSION="${MPD_E2E_NODE_VERSION:-24.19.0}"
-# The harness pin. 0.2.2-rc.5 is the bundle's baseline; the older 0.2.2-rc releases and 0.2.1-rc.5
+NODE_VERSION="${MPD_E2E_NODE_VERSION:-24.22.3}"
+# The harness pin. 0.3.0-alpha.1 is the bundle's baseline; the older 0.2.2-rc releases and 0.2.1-rc.5
 # stay supported, and the separate backward-compatibility boot installs 0.2.2-rc.1 to exercise the older
 # team-row generation. The `mpd` preset declares rows that exist only in harness 0.2.1, so a 0.2.0
 # harness cannot mount it — keep this in step with the compose default.
-DSH_VERSION="${MPD_E2E_DSH_VERSION:-0.2.2-rc.5}"
+DSH_VERSION="${MPD_E2E_DSH_VERSION:-0.3.0-alpha.1}"
 PNPM_VERSION="${MPD_E2E_PNPM_VERSION:-11.23.0}"
-# The DSH-TUI host. 0.20.2 is the dsh-tui release this bundle targets: 37 of its 40 peers are
-# `@deepseek-ai/dsh-*` and every one of those 37 admits the 0.2.2-rc.5 pin (0.20.2 appended 0.2.2-rc.4
-# and rc.5 to the chain) while keeping 0.2.1-rc.4/rc.5, so one pin serves BOTH the current baseline and
-# the older-host arm. 0.18.0 through 0.20.2 stay ADMITTED hosts
-# (specs/tui-hosts.json); 0.18.0's bands stop at 0.2.1-rc.5, and a
-# `dsh plugin --profile dsh-tui add` whose peer range excludes the harness pin is REFUSED on peer ranges,
-# the same failure mode measured 2026-09-29 on the 0.11.1/0.2.0-rc.1 pair (which aborted this lane,
-# evidence/docker/client-install/2026-09-29T07-07-01Z) and again 2026-10-17 on 0.15.0/0.2.1-rc.2.
-TUI_VERSION="${MPD_E2E_TUI_VERSION:-0.20.2}"
+# TUI 0.21.0 admits DSH 0.3.0-alpha.1 and 0.2.2-rc.5. Its peers exclude 0.3.0-rc.1.
+TUI_VERSION="${MPD_E2E_TUI_VERSION:-0.21.0}"
 export TUI_VERSION
 # ── THE LIVE TEAM PROJECT: one small engineering task, built by a REAL team, on each UI plane ──
 # WHY THIS KNOB EXISTS. Every live arm above its own block proves ONE tool call. That answers "is the
@@ -339,7 +332,7 @@ log "app dir      : $APP_DIR   (copy of $SRC_DIR)"
 log "HOME         : $HOME"
 log "DSH_HOME     : $DSH_HOME"
 # `nodePin`, NOT `node`: this line prints the TARBALL route's pin, and in image mode the node that
-# actually runs is the `node:24-bookworm` one (measured 2026-10-02: the label read `node=24.19.0` while
+# actually runs is the `node:24.22.3-bookworm` one (measured 2026-10-02: the label read `node=24.19.0` while
 # the container ran v24.21.0). The effective version is recorded by `fact node` in BOTH routes below.
 log "pins         : nodePin=$NODE_VERSION dsh=$DSH_VERSION pnpm=$PNPM_VERSION"
 
@@ -564,7 +557,7 @@ case "$(dpkg --print-architecture)" in
 esac
 fact nodeArch "$(dpkg --print-architecture) -> linux-$NODE_ARCH"
 # ── THE PREINSTALLED NODE IS ASSERTED, NOT RE-FETCHED (default) ───────────────
-# The image carries node from the OFFICIAL `node:24-bookworm` image (docker/Dockerfile), because the
+# The image carries node from the OFFICIAL `node:24.22.3-bookworm` image (docker/Dockerfile), because the
 # nodejs.org tarball path — the FIRST hard dependency of this run — died on this environment's network
 # three times in a row even with `--retry 8 --retry-all-errors`. That path is NOT deleted: set
 # `MPD_E2E_NODE_SOURCE=tarball` and the original install runs exactly as it did, so a machine whose
@@ -601,13 +594,13 @@ else
   # call instead of here where the cause is legible.
   NODE_V="$(node -v 2>/dev/null || true)"
   NPM_V="$(npm -v 2>/dev/null || true)"
-  fact nodeSource "image (node:24-bookworm /usr/local)"
+  fact nodeSource "image (node:24.22.3-bookworm /usr/local)"
   # The EFFECTIVE version is recorded in the image route too, exactly as the tarball route does it: the
   # `pins` line above holds the tarball pin, so without this fact an image-mode result.json states no
   # node version at all (measured 2026-10-02 on the first green run of the multi-stage Dockerfile).
   fact node "$NODE_V (npm $NPM_V)"
   case "$NODE_V" in
-    "v${NODE_VERSION%%.*}"*) [ -n "$NPM_V" ] && record toolchain.node true "node $NODE_V and npm $NPM_V come from the OFFICIAL node:24-bookworm image (docker/Dockerfile stage), so this lane no longer depends on nodejs.org" "$NODE_V npm=$NPM_V" || record toolchain.node false "node runs but npm does not — the copied /usr/local is incomplete" "node=$NODE_V npm=missing" ;;
+    "v${NODE_VERSION%%.*}"*) [ -n "$NPM_V" ] && record toolchain.node true "node $NODE_V and npm $NPM_V come from the OFFICIAL node:24.22.3-bookworm image (docker/Dockerfile stage), so this lane no longer depends on nodejs.org" "$NODE_V npm=$NPM_V" || record toolchain.node false "node runs but npm does not — the copied /usr/local is incomplete" "node=$NODE_V npm=missing" ;;
     *) record toolchain.node false "the image's node is not the pinned major v${NODE_VERSION}" "$NODE_V" ;;
   esac
 fi
@@ -1583,7 +1576,7 @@ fact bootAgentTeamToolsScoped "${AGENT_TOOL_RAW:-<no agent-scoped line>}"
 if [ -n "$AGENT_TOOL_COUNTS" ] && [ "$AGENT_TOOL_PRESENT" = "$AGENT_TOOL_TOTAL" ] \
   && { [ "$AGENT_TOOL_GENERATION" = "roster-capable" ] || [ "$AGENT_TOOL_GENERATION" = "task-board-only" ]; } \
   && ! printf '%s' "$AGENT_TOOL_RAW" | grep -q 'MISSING='; then
-  record boot.agentTeamTools true "every official agent-team tool for THIS host generation answered from an EXACT AGENT SCOPE after session creation — graded set: $( [ "$AGENT_TOOL_GENERATION" = "roster-capable" ] && printf '9 roster/mailbox tools (0.2.2-rc.1 lineage)' || printf '4 team_task_* tools (0.2.2-rc.2 lineage)' )" "$AGENT_TOOL_RAW"
+  record boot.agentTeamTools true "every official agent-team tool for THIS host generation answered from an EXACT AGENT SCOPE after session creation with Team mode enabled — graded set: $( [ "$AGENT_TOOL_GENERATION" = "roster-capable" ] && printf '9 roster/mailbox tools (0.2.2-rc.1 lineage)' || printf '4 team_task_* tools (0.2.2-rc.2 lineage)' )" "$AGENT_TOOL_RAW"
 else
   record boot.agentTeamTools false "the official agent-team tools were not visible in an agent scope for a KNOWN generation (graded=${AGENT_TOOL_COUNTS:-<none>} generation=${AGENT_TOOL_GENERATION:-<none>}; an 'absent' line is NOT a pass)" "${AGENT_TOOL_RAW:-[docker-probe] AGENT_TEAM_TOOLS=<no line>} root-plane=$(grep -m1 -oE 'TEAM_TOOLS_ROOT=([0-9]+/[0-9]+|absent)' "$BOOT_LOG" 2>/dev/null || echo 'n/a')"
 fi

@@ -1,5 +1,5 @@
 // mpd-dsh-adapter SHAPE-ADAPTATION tests: harness 0.2.1 took `ToolsService.execute(single call)` and
-// harness 0.2.2 replaced it with `execute({ calls: [...] })`. These arms pin BOTH sides against fake
+// harness 0.2.2 replaced it with `execute({ calls: [...] })`, retained by 0.3.0. Pin both shapes against fake
 // registries: the payload the adapter BUILDS for each shape, the result it projects from each answer,
 // the agent passthrough, and that a genuine tool error still surfaces — the shim never discovers a
 // shape by throwing, so no real error can be swallowed as a mismatch.
@@ -53,6 +53,20 @@ function singleCallRegistry(answer: unknown): { service: Record<string, unknown>
 }
 
 describe("ToolsService.execute shape adaptation", () => {
+  test("0.3.0 root registries keep batch execution after dropping executable and resolve", async () => {
+    /** The registry records every attempt so a retry in the legacy shape is observable. */
+    const fake = singleCallRegistry({ results: [{ callId: "root", result: { value: 17 } }] })
+    /** A root registry can select tools without exposing either 0.2.2 method. */
+    const tools = { ...fake.service, getAll: () => [], setRoot: () => { throw new Error("probe must not change the root") } }
+    /** The agent whose tool scope the batch must preserve. */
+    const agent = {}
+    expect(await createDshAdapter(ctxWith(tools)).executeTool({ name: "read", agent, callId: "root" }))
+      .toMatchObject({ ok: true, value: 17 })
+    expect(fake.payloads).toHaveLength(1)
+    expect(fake.payloads[0]!.agent).toBe(agent)
+    expect(fake.payloads[0]!.calls).toEqual([{ type: "tool-call", id: "root", name: "read", arguments: "{}" }])
+  })
+
   test("a BATCH registry is asked with { calls: [...] } carrying a RAW JSON STRING, and results[0].result is projected", async () => {
     /** The batch-shaped fake and its recorded payloads. */
     const fake = batchRegistry({ results: [{ callId: "call-1", result: { isError: false, value: { echo: { a: 1 } }, content: [] } }] })

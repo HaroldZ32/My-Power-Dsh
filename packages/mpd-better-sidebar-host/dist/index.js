@@ -203,6 +203,32 @@ function capLine(body, maxLineBytes) {
 var DSH_SEAM_TOOLS = "tools";
 var DSH_SEAM_SESSIONS = "sessions";
 var DSH_SEAM_WEB_SERVER = "webServer";
+function hostWebRequestRejection(ctx, request) {
+  try {
+    const connection = ctx?.get?.("connection", false);
+    if (!connection)
+      return 401;
+    const req = request;
+    const headers = typeof req?.headers === "object" && req.headers !== null ? req.headers : {};
+    if (typeof connection.requestRejection === "function")
+      return connection.requestRejection({ headers }) ?? undefined;
+    const server = ctx.get?.(DSH_SEAM_WEB_SERVER, false);
+    if (!server || typeof ctx.bail !== "function")
+      return 401;
+    const admission = ctx.bail(server, "webserver/authorize", {
+      headers,
+      method: req.method,
+      url: new URL(req.url ?? "/", "http://x"),
+      transport: "http",
+      socket: req.socket
+    }, "required");
+    if (admission?.kind === "allow" && admission.peer?.signal?.aborted === false)
+      return;
+    return admission?.kind === "deny" && admission.status === 403 ? 403 : 401;
+  } catch {
+    return 401;
+  }
+}
 function sessionCwdOf(agent) {
   try {
     const cwd = agent?.session?.header?.cwd;
@@ -258,7 +284,7 @@ function probeSidebarSeam(ctx) {
   return {
     armed: "connection",
     service: connection,
-    detail: `${DSH_SEAM_CONNECTION}=${hasFence ? "present with requestRejection()" : "present without requestRejection() — the 0.28 host calls it, so its apply will report the failure"}`
+    detail: `${DSH_SEAM_CONNECTION}=${hasFence ? "present with requestRejection()" : "present without requestRejection() — using the adapter for required webserver/authorize admission"}`
   };
 }
 function softProbe(ctx, name) {
@@ -305,7 +331,14 @@ function messageOf(error) {
 }
 async function mountHost(host, scoped, config) {
   try {
-    await host.apply(scoped, config);
+    const context = typeof softProbe(scoped, DSH_SEAM_CONNECTION)?.requestRejection === "function" ? scoped : new Proxy(scoped, {
+      get(target, key) {
+        if (key === DSH_SEAM_CONNECTION)
+          return { requestRejection: (req) => hostWebRequestRejection(target, req) };
+        return Reflect.get(target, key, target);
+      }
+    });
+    await host.apply(context, config);
     say(scoped, "info", "seam MOUNTED: the sidebar host applied inside the injected scope");
   } catch (error) {
     say(scoped, "warn", "seam NOT mounted: the sidebar host apply failed: " + messageOf(error));

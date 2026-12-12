@@ -22,6 +22,7 @@
 //      through.
 // An unresolvable launcher THROWS, naming every path it tried: a skip would be a vacuous pass on the
 // one clause these arms exist for.
+import { resolveTuiModule } from "../../../mpd-tui-adapter-plugin/src/host-module"
 import { existsSync } from "node:fs"
 import { dirname, join } from "node:path"
 
@@ -40,7 +41,7 @@ const HOST_WALK_LEVELS = 8
  * @returns true when the host's display-preferences module is present below it.
  */
 function isHostPackage(dir: string): boolean {
-  return existsSync(join(dir, HOST_PROBE_FILE))
+  return existsSync(join(dir, HOST_PROBE_FILE)) || existsSync(join(dir, "lib", "bundle", "panels.js"))
 }
 
 /**
@@ -78,4 +79,11 @@ export function installedHostRoot(launcher: string): string {
     tried.push(candidate)
   }
   throw new Error(`dsh-tui launcher ${launcher}: no @deepseek-harness-tui/dsh-tui package carrying ${HOST_PROBE_FILE} at ${tried.join(", ")}`)
+}
+
+/** Bundled UI and Ink share the host's UI namespace, including its own React context. */
+export async function hostSurface(root: string, source: "ui" | "ink/root"): Promise<Record<string, unknown>> {
+  /** Module used by the installed renderer, without creating a second copy. */
+  const module = await import(resolveTuiModule(root, source))
+  return module.ui_exports ?? module
 }

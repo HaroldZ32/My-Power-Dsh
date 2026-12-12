@@ -374,7 +374,7 @@ test("mpd_roles_list returns the full roster summary", async () => {
 
 test("read-only deny list covers every write-capable tool (no shell/AST/LSP write bypass)", async () => {
   /** The write-capable tool names the deny list must cover, bash included. */
-  const writeTools = ["write", "edit", "mpd_hashline_edit", "bash", "mcp__ast_grep__rewrite", "mcp__ast_grep__scan", "mcp__lsp__rename_symbol", "mcp__lsp__rename_symbol_strict"]
+  const writeTools = ["write", "edit", "apply_patch", "mpd_hashline_edit", "bash", "mcp__ast_grep__rewrite", "mcp__ast_grep__scan", "mcp__lsp__rename_symbol", "mcp__lsp__rename_symbol_strict"]
   for (const t of writeTools) expect(READONLY_DENY).toContain(t)
   /** A fresh apply whose recorded toolFilter is compared with the constant. */
   const { tools, spawned, exec } = makePlugin()
@@ -387,12 +387,10 @@ test("read-only deny list covers every write-capable tool (no shell/AST/LSP writ
 })
 
 /**
- * The harness validates the WHOLE deny list at spawn time and rejects the child when a single name is
- * unknown, so one dead entry breaks every read-only spawn. These two names are exactly that defect and
- * must never come back. They are assembled from fragments so this guard does not itself re-introduce
- * the literals it forbids.
+ * Keep the retired editor out of the deny list. The patch tool now ships
+ * in the standard 0.3.0 filesystem row and is covered by the write test above.
  */
-const DEAD_TOOL_NAMES = ["str_replace" + "_editor", "apply" + "_patch"]
+const DEAD_TOOL_NAMES = ["str_replace" + "_editor"]
 
 test("read-only deny list carries no dead tool name (the defect that broke every read-only spawn)", () => {
   for (const dead of DEAD_TOOL_NAMES) expect(READONLY_DENY).not.toContain(dead)

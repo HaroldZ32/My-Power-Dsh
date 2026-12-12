@@ -25,16 +25,16 @@
 // INSTALLED host's own branch instead of a version literal: the 0.17.0-and-later arms branch on the
 // presence of the consolidated panel-CSV API (`parseSidePanelPanels` + `resolveSidePanelIds`), which
 // `docs/tui.md` §11.10 records as 0.17.0's "two host panel-CSV helpers consolidated"; the older arms
-// keep the 0.15.0 union and the 0.14 append, byte for byte. The admitted band is 0.18.0 through 0.20.2
-// (five releases, `dsh-plugin.json` `compat.hosts`), so every admitted host takes that consolidated-API
-// branch; the arms judge whichever host `dsh-tui` on `PATH` actually resolves to.
+// keep the 0.15.0 union and the 0.14 append, byte for byte. All hosts in `specs/tui-hosts.json` use
+// the consolidated API. The arms judge whichever host `dsh-tui` on `PATH` actually resolves to.
 import { describe, expect, test } from "bun:test"
+import { resolveTuiModule, readPanelOrder } from "../../mpd-tui-adapter-plugin/src/host-module"
 import { readFileSync } from "node:fs"
 import { EventEmitter } from "node:events"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { installedHostRoot } from "./lib/host-root"
+import { installedHostRoot, hostSurface } from "./lib/host-root"
 
 import { PANEL_KEEPER_LADDER_MS, createPanelEnableKeeper, hostOwnsPanelCsv, hostSelfHealsPanelCsv, probeHostPrefs, readHostPackageVersion, type TuiHostPrefsLike } from "../../mpd-tui-adapter-plugin/src/index.js"
 import {
@@ -75,19 +75,19 @@ function hostRoot(): string {
 const HOST = hostRoot()
 
 /** The host's display-preferences module, whose live settings own the panel CSV. */
-const PREFS_PATH = join(HOST, "lib", "types", "tuiDisplayPrefs.js")
+const PREFS_PATH = resolveTuiModule(HOST, "tuiDisplayPrefs")
 
 /** The host's side-panel geometry module: the split thresholds, as pure functions. */
-const DIMENSIONS_PATH = join(HOST, "lib", "types", "components", "sidePanel", "dimensions.js")
+const DIMENSIONS_PATH = resolveTuiModule(HOST, "components/sidePanel/dimensions")
 
 /** The host's panels adapter, which owns the register -> enable wiring. */
-const PANELS_PATH = join(HOST, "lib", "types", "dsh-adapter", "panels.js")
+const PANELS_PATH = resolveTuiModule(HOST, "dsh-adapter/panels")
 
 /** The host's settings adapter, which re-applies the configured CSV. */
-const PLUGIN_PATH = join(HOST, "lib", "types", "dsh-adapter", "plugin.js")
+const PLUGIN_PATH = resolveTuiModule(HOST, "dsh-adapter/plugin")
 
 /** The host's config-schema module, which owns the `sidePanel.panels` default. */
-const ADAPTER_INDEX_PATH = join(HOST, "lib", "types", "dsh-adapter", "index.js")
+const ADAPTER_INDEX_PATH = resolveTuiModule(HOST, "dsh-adapter/index")
 
 /**
  * The installed host's strict parse of one `sidePanel.panels` value (0.17.0's settings-save gate).
@@ -102,7 +102,9 @@ type HostPanelParse =
   | { mode: "list"; ids: string[] }
 
 /** The host's live-setting factories and panel-CSV rules, across the two host API eras. */
-const prefs = await import(PREFS_PATH) as {
+const prefsModule = await import(PREFS_PATH)
+/** The ordering CSV is private in the bundled layout. */
+const prefs = { ...prefsModule, DEFAULT_SIDE_PANEL_IDS: prefsModule.DEFAULT_SIDE_PANEL_IDS ?? readPanelOrder(PREFS_PATH) } as {
   DEFAULT_SIDE_PANEL_IDS: string
   SIDE_PANEL_ID_PATTERN: RegExp
   normalizeSidePanelPanels(value: unknown): string
@@ -132,7 +134,18 @@ function hostHasDerivedPanelCsv(): boolean {
 }
 
 /** The host's split geometry, as pure functions of the content width. */
-const dimensions = await import(DIMENSIONS_PATH) as {
+const dimensionsModule = await import(DIMENSIONS_PATH)
+/** Read a geometry constant from its original declaration when the chunk keeps it private. */
+function dimension(name: string): number {
+  return dimensionsModule[name] ?? Number(new RegExp("var " + name + " = ([0-9]+);").exec(readFileSync(DIMENSIONS_PATH, "utf8"))?.[1])
+}
+/** The host's geometry rules plus their declared boundary values. */
+const dimensions = {
+  ...dimensionsModule,
+  CHAT_MIN_COLUMNS: dimension("CHAT_MIN_COLUMNS"),
+  PANEL_MIN_COLUMNS: dimension("PANEL_MIN_COLUMNS"),
+  DIVIDER_COLUMNS: dimension("DIVIDER_COLUMNS"),
+} as {
   CHAT_MIN_COLUMNS: number
   PANEL_MIN_COLUMNS: number
   DIVIDER_COLUMNS: number
@@ -163,11 +176,11 @@ function ourPanelSlugs(): string[] {
  */
 async function hostBuiltinPanelIds(): Promise<Set<string>> {
   /** The host's panel registry, loaded from the installed package. */
-  const registry = (await import(join(HOST, "lib", "types", "components", "sidePanel", "PanelStore.js"))) as {
+  const registry = (await import(resolveTuiModule(HOST, "components/sidePanel/PanelStore"))) as {
     panelStore: { list(): readonly { readonly definition: { readonly id: string; readonly source?: string } }[] }
   }
   /** The host's own builtin registration, called so the registry is populated before it is read. */
-  const builtins = (await import(join(HOST, "lib", "types", "components", "sidePanel", "builtinPanels.js"))) as { registerBuiltinPanels(): void }
+  const builtins = (await import(resolveTuiModule(HOST, "components/sidePanel/builtinPanels"))) as { registerBuiltinPanels(): void }
   builtins.registerBuiltinPanels()
   /** The ids the registry carries under the builtin source. */
   const ids = new Set<string>()
@@ -271,7 +284,7 @@ describe("R13 · the host's panel enablement rule (read from the installed host)
       // of ours for the host to drop — which is why this bundle's keeper stands down on this host.
       expect(source).not.toContain("enablePanelIdInStore")
       expect(source).not.toContain("applySidePanelPanels")
-      expect(prefsSource).toContain("export function resolveSidePanelIds(")
+      expect(prefsSource).toContain("function resolveSidePanelIds(")
     } else {
       // LEGACY ERA: the append itself, as the adapter writes it — read the CSV, push the id, apply it back.
       expect(source).toContain("enablePanelIdInStore")
@@ -310,7 +323,7 @@ describe("R13 · the host's panel enablement rule (read from the installed host)
       // THE SCHEMA DEFAULT IS THE SENTINEL — read from the host's own config schema, not restated.
       /** The host's config-schema module, which owns the `sidePanel.panels` default. */
       const schemaSource = readFileSync(ADAPTER_INDEX_PATH, "utf8")
-      expect(schemaSource).toContain("panels: Schema.transform(Schema.string().default(ALL_SIDE_PANELS)")
+      expect(schemaSource).toMatch(/panels: Schema\.transform\(\s*Schema\.string\(\)\.default\(ALL_SIDE_PANELS\)/u)
     } else if (hostSelfHealsPanelCsv(version)) {
       // A SELF-HEALING HOST (0.15.x-0.16.x): the mirror apply runs through the union helper, and a
       // `/settings` edit records removals session-wide — the disappearance now lasts only when the
@@ -419,14 +432,14 @@ describe("R13b · the composed panel id (read from the installed host)", () => {
     /** The panels adapter's source, where the composition lives. */
     const source = readFileSync(PANELS_PATH, "utf8")
     // The final id is the host's own construction, not something a caller may spell.
-    expect(source).toContain("const finalId = pluginId + ':' + d.id")
+    expect(source).toMatch(/const finalId = pluginId \+ ['"]:['"] \+ d\.id/u)
     // The prefix is the identity's componentId ONLY when a Component identity exists …
     expect(source).toMatch(/function pluginIdFor\(caller, owner\)[\s\S]{0,400}identity\.componentId/u)
     if (hostHasDerivedPanelCsv()) {
       // 0.17.0 ERA: the fallback is NAMESPACED — `session:act<N>` — because an anonymous activation is
       // now run-local (`isTemporarySidePanelId`) and a bare `actN:` address is never honoured. The
       // prefix is still the host's own minted identity, never a caller-spelled plugin name.
-      expect(source).toContain("fallback = 'session:act' + String(fallbackSeq)")
+      expect(source).toMatch(/fallback = ['"]session:act['"] \+ String\(fallbackSeq\)/u)
     } else {
       // … and otherwise the host mints its own `act<N>` — the branch a loader row took before 0.17.0.
       expect(source).toContain("fallback = 'act' + String(fallbackSeq)")
@@ -435,10 +448,10 @@ describe("R13b · the composed panel id (read from the installed host)", () => {
 
   test("a Component identity exists only for an ADMITTED Component, which a patch row never is", () => {
     /** The host's Component-identity module, which owns the WeakMap `pluginIdFor` reads. */
-    const identitySource = readFileSync(join(HOST, "lib", "types", "dsh-adapter", "component-identity.js"), "utf8")
+    const identitySource = readFileSync(resolveTuiModule(HOST, "dsh-adapter/component-identity"), "utf8")
     // The id the host would use is the projection's NAME, written only by the admission function …
     expect(identitySource).toContain("componentId: projection.metadata.name")
-    expect(identitySource).toContain("export function bindComponentIdentity(")
+    expect(identitySource).toContain("function bindComponentIdentity(")
     // … so a caller the admission never ran for has NO identity, and `pluginIdFor` falls through to
     // `act<N>`. THIS bundle's TUI row is mounted by `cordis.patch.yml` as a plain row, which is the
     // loader path, not the plugin-admission path — hence the measured `act1:*` ids.
@@ -1138,10 +1151,10 @@ function fakeClock(): {
 // host's expansion control, and declaring the field would change nothing but the size of the lie.
 
 /** The host's own panel-bar module: where the seven built-in tabs and their icons live. */
-const BUILTIN_PANELS_PATH = join(HOST, "lib", "types", "components", "sidePanel", "builtinPanels.js")
+const BUILTIN_PANELS_PATH = resolveTuiModule(HOST, "components/sidePanel/builtinPanels")
 
 /** The host's own panels adapter: where the one-cell icon rule and the frozen definition live. */
-const PANELS_ADAPTER_PATH = join(HOST, "lib", "types", "dsh-adapter", "panels.js")
+const PANELS_ADAPTER_PATH = resolveTuiModule(HOST, "dsh-adapter/panels")
 
 /**
  * The host's OWN cell measure, resolved the way the host itself resolves it.
@@ -1163,7 +1176,7 @@ function hostStringWidth(): (value: string) => number {
 
 /** The icons the host's own panel bar draws, read from its source. */
 function hostBuiltinIcons(): string[] {
-  return [...readFileSync(BUILTIN_PANELS_PATH, "utf8").matchAll(/icon:\s*'([^']+)'/gu)].map((match) => match[1])
+  return [...readFileSync(BUILTIN_PANELS_PATH, "utf8").matchAll(/icon:\s*['"]([^'"]+)['"]/gu)].map((match) => match[1].replace(/\\u([0-9a-f]{4})/giu, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))))
 }
 
 describe("AC8 · each MPD page carries its OWN one-cell icon, and none borrows the host's", () => {
@@ -1222,7 +1235,7 @@ describe("AC8 · each MPD page carries its OWN one-cell icon, and none borrows t
     // …and the host's expansion gate really does read the dropped field: the source of the rule is the
     // claim, and the plugin-side arm below is that no descriptor supplies it.
     /** The side-panel column, where `canExpand` lives. */
-    const column = readFileSync(join(HOST, "lib", "types", "components", "sidePanel", "SidePanelColumn.js"), "utf8")
+    const column = readFileSync((PLUGIN_PATH === join(HOST, "lib", "bundle", "dsh-adapter", "plugin.js") ? PLUGIN_PATH : resolveTuiModule(HOST, "components/sidePanel/SidePanelColumn")), "utf8")
     expect(column).toContain("definition.capabilities?.fullscreen === true")
     // EVERY SURVIVING descriptor — two of them after the clause C3 merge — declines the field.
     for (const descriptor of [PANEL_DESCRIPTOR_FROZEN, WORKMATE_PANEL_DESCRIPTOR_FROZEN]) {
@@ -1571,13 +1584,13 @@ class InkStdout extends EventEmitter {
 }
 
 /** The host's React, themed components and ink root, loaded from the installed package. */
-const hostReact = createRequire(join(HOST, "lib", "types", "ui.js"))("react") as {
+const hostReact = createRequire(join(HOST, "package.json"))("react") as {
   createElement(type: unknown, props?: Record<string, unknown> | null, ...children: unknown[]): unknown
 }
 /** The host's own rendering surface, exactly the objects its panel adapter hands a plugin. */
-const hostUi = (await import(join(HOST, "lib", "types", "ui.js"))) as { Box: unknown; Text: unknown; ThemeProvider: unknown }
+const hostUi = (await hostSurface(HOST, "ui")) as { Box: unknown; Text: unknown; ThemeProvider: unknown }
 /** The host's ink root, whose `createRoot` accepts a managed stdout. */
-const hostInk = (await import(join(HOST, "lib", "types", "ink", "root.js"))) as {
+const hostInk = (await hostSurface(HOST, "ink/root")) as {
   createRoot(options: Record<string, unknown>): Promise<{ render(node: unknown): void; unmount(): void }>
 }
 

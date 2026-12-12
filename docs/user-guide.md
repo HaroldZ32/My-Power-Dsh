@@ -40,7 +40,7 @@ If `node-gyp` is unavailable,
 scripts, only the sidebar's terminal panel degrades. (The transitive `node-pty` this flag was needed
 for is gone since `0.24.1`, measured 2026-10-02; `0.28.0` ships no install script either, measured
 2026-10-21.) `dsh-better-sidebar@0.28.0` requires harness **DSH 0.2.1-rc.1 or newer**; this bundle
-is built and verified against `0.2.2-rc.5` and keeps `0.2.2-rc.3`, `0.2.2-rc.2`, `0.2.2-rc.1` and
+targets `0.3.0-alpha.1` and keeps `0.2.2-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.2`, `0.2.2-rc.1` and
 `0.2.1-rc.5` working, so any of those hosts installs it. A
 packed install needs no extra step: pnpm
 installs the declared dependencies for you (see *Packed package* below).
@@ -1258,7 +1258,7 @@ dsh plugin --profile web add @dsh-std/adapter-dsh
 ```
 
 This bundle does not ship it because the adapter's peers pin the `@deepseek-ai/dsh-*` `0.1.2-alpha` host
-line while this bundle's baseline is dsh `0.2.2-rc.5`, so the exemption is the profile owner's explicit
+line while this example uses dsh `0.2.2-rc.5`, so the exemption is the profile owner's explicit
 risk decision about their own profile, and shipping it is not a neutral alternative either: the
 plugin manager checks compatibility twice at install time, with a preflight over the explicitly named
 install specs before `pnpm` runs, then a post-install pass over the profile's installed direct

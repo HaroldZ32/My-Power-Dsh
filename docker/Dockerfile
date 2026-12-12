@@ -13,7 +13,7 @@
 # REDDENS A LANE WHOSE SUBJECT IS THIS BUNDLE, which is the same reading the bun fallback took: the
 # toolchain is a MEANS, not the thing under test.
 #
-# So node now arrives from the OFFICIAL `node:24-bookworm` image at BUILD time, through a multi-stage
+# So node now arrives from the OFFICIAL `node:24.22.3-bookworm` image at BUILD time, through a multi-stage
 # COPY of `/usr/local`. The RUNTIME image stays `ubuntu:24.04` — the lane still asks its question of a
 # bare Ubuntu — and the Docker Hub registry is the one host this environment reaches reliably.
 #
@@ -32,7 +32,7 @@
 # the tree under test: a repository copy can supply its own plugins, never its own verdict. The
 # apparatus is TypeScript and is executed by the Node 24 the entrypoint installs, so the image needs
 # no build step of its own.
-FROM node:24-bookworm AS node-runtime
+FROM node:24.22.3-bookworm AS node-runtime
 FROM ubuntu:24.04
 # The official Node image's `/usr/local` carries node, npm and npx with their module tree intact, so
 # nothing has to be re-linked. See the WHY above for what this costs the lane's claim.

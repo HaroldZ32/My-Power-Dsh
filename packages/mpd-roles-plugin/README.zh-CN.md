@@ -91,14 +91,14 @@
 
 ### 只读 teammate 会被机械地拒绝
 
-那十个名称的拒绝清单在**两条**路径上生效，且共用**同一个**导出常量（`READONLY_DENY`），因此二者永远不会漂移：
+含十一个名称的拒绝清单在**两条**路径上生效，且共用**同一个**导出常量（`READONLY_DENY`），因此二者永远不会漂移：
 
 - **单次咨询路径** —— `mpd_role_spawn` 传入 `toolFilter: { deny: READONLY_DENY }`（保持不变）；
 - **team 路径** —— 一道 tool guard 经适配器解析**调用方** agent 的团队身份（`dsh.teamMembership(exec.agent)`）：当身份为 `teammate`，且其面向模型的名号经归一化（小写、每段非字母数字 → `-`，可选一个尾部 `-<数字>` 团队唯一后缀）后命中某个**只读**名册成员时，清单中的任何工具名都会被拒绝。拒绝信息会点名该成员与规则，并指向 Lead 或某个 worker 成员。Lead、worker 成员、非团队 agent 以及无法解析的身份一律放行；该 guard 从不抛错、从不改动状态、也从不放宽。
 
 这修掉了已退役、由 profile 携带 `toolDeny` 的实测缺陷：以 "Explorer" 身份 stage 却未带过滤器的 teammate 会保留 `write`/`edit`/`bash`。
 
-**拒绝清单由 Harness 自己在 spawn 之前裁定一次。** 只要其中一个名字未在本 profile 注册，`tools.restrict()` 就会拒绝**整份**清单，因此一个未注册条目（无 `cclsp` 主机上的两个 `mcp__lsp__*` 名称）会让名册与 workmate 库的**每一次**只读 spawn 全部失败 —— 2026-10-10 实测，而正是这扇被砖死的正门把 captain 推向了 Harness 自带的 `subagent` 工具。适配器的 `restrictToolsTolerant` 把**规范**清单应用到调用方自己的 scope 并在同一同步轮次内释放，因此唯一裁定者是 Harness 自己：它报告为未知的名字会被剪除，**只允许一次**重试，第二次失败一律抛出。`READONLY_DENY` 本身未变，两个包的清单保持完全一致（由 `roles.test.ts` 断言），且该清单**绝不**用 `hasTool` 预过滤（AGENTS.md §13）。被剪除的名字会在该行日志中报告一次。
+DSH 0.3.0 默认同时启用 `apply_patch` 和 `edit`，只读角色和 workmate 均禁用这两个工具。DSH 0.3.0 接受尚未注册的拒绝项。如果旧版注册表拒绝未知名称，适配器只记录并移除宿主指出的名称，重试一次。子代理保留生效的限制，第二次失败会写入插件日志。
 
 ### 委派闸门与侦察 guard（2026-10-20 恢复）
 
@@ -113,7 +113,7 @@
 诊断依据是 boot 行 —— 恢复的 guard 报 **mode**，撤销的那个报 absent：
 
 ```
-[mpd-roles] team plane: readOnlyGuard=installed deny=10 \
+[mpd-roles] team plane: readOnlyGuard=installed deny=11 \
   captainInvestigation=deny \
   delegationGate=deny \
   verifyGate=absent reason=withdrawn:2026-10-17-user-ruling(verify.mode) \

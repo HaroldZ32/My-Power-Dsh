@@ -36,15 +36,13 @@ export const NOTE_CAP = 1536
 /** The score below which a match is NOT forced and a new workmate must be initialized instead. */
 export const MATCH_THRESHOLD = 0.35
 
-/** Read-only spawns are guarded by a tool-filter deny list. Every entry must be a tool this profile
- * actually registers: the harness validates the WHOLE list at spawn time and rejects the child when
- * any single name is unknown, so one dead entry breaks EVERY read-only spawn. `bash` is denied on
- * purpose — a shell can write files, so it is part of the read-only guarantee, not an oversight.
- * Kept exactly equal to the roles plugin's list (captain decision A2); the two exported arrays are
- * asserted equal by packages/mpd-roles-plugin/test/roles.test.ts. */
+/** The role and workmate rows deny the same writes and delegation. DSH 0.3.0
+ * enables apply_patch beside edit by default. Older registries reject unknown
+ * names, which the shared restriction applier prunes before its one retry. */
 export const READONLY_DENY = [
   "write",
   "edit",
+  "apply_patch",
   "mpd_hashline_edit",
   "bash",
   "mcp__ast_grep__rewrite",
@@ -67,7 +65,7 @@ export const READONLY_DENY = [
  * write-capable role.
  *
  * It is a SEPARATE list from {@link READONLY_DENY} on purpose: that list is the read-only guarantee, exactly
- * ten names and asserted equal to the roles plugin's copy; this one applies to EVERY child. The roles row
+ * eleven names and asserted equal to the roles plugin's copy; this one applies to EVERY child. The roles row
  * keeps its own copy (no runtime cross-package import) and `test/leaf-boundary.test.ts` pins the two equal.
  */
 export const LEAF_SPAWN_DENY: readonly string[] = ["mpd_role_spawn", "mpd_role_spawn_async", "mpd_role_consult", "mpd_workmate_spawn"]
@@ -1665,7 +1663,7 @@ export function apply(ctx: Ctx): void {
     // APPLY FOR REAL, AND NEVER PRUNE HERE. `validatedReadonlyDeny` is a PROBE that applies each
     // attempt and RELEASES it (so a real deny routed through it denied nothing), and it also PRUNES
     // names the agent's surface does not yet show — inside `agent/created` a child's surface may
-    // still be empty, collapsing the canonical eight names to `[]`, and `restrict({deny: []})`
+    // still be empty, collapsing the canonical names to `[]`, and `restrict({deny: []})`
     // succeeds while restricting NOTHING. The canonical list is applied verbatim instead.
     restrictReadonly: (agent) => { applyChildReadonlyDeny(agent) },
     warn: (line) => reportPrunedNames(line),

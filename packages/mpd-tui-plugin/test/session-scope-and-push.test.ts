@@ -25,7 +25,7 @@ import { EventEmitter } from "node:events"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { installedHostRoot } from "./lib/host-root"
+import { installedHostRoot, hostSurface } from "./lib/host-root"
 
 import { apply } from "../src/index"
 import { createDagPanelComponent } from "../src/panel-dag"
@@ -181,15 +181,15 @@ function hostRoot(): string {
 const HOST = hostRoot()
 
 /** The host's React, whose hooks and `createElement` a surface receives as its kit. */
-const hostReact = createRequire(join(HOST, "lib", "types", "ui.js"))("react") as Record<string, unknown> & {
+const hostReact = createRequire(join(HOST, "package.json"))("react") as Record<string, unknown> & {
   createElement(type: unknown, props?: Record<string, unknown> | null, ...children: unknown[]): unknown
 }
 
 /** The host's own rendering surface: the themed components a surface draws with. */
-const hostUi = (await import(join(HOST, "lib", "types", "ui.js"))) as { Box: unknown; Text: unknown; ThemeProvider: unknown }
+const hostUi = (await hostSurface(HOST, "ui")) as { Box: unknown; Text: unknown; ThemeProvider: unknown }
 
 /** The host's ink root, whose `createRoot` accepts a managed stdout — the same call the host makes. */
-const hostInk = (await import(join(HOST, "lib", "types", "ink", "root.js"))) as {
+const hostInk = (await hostSurface(HOST, "ink/root")) as {
   createRoot(options: Record<string, unknown>): Promise<{ render(node: unknown): unknown; unmount(): void }>
 }
 

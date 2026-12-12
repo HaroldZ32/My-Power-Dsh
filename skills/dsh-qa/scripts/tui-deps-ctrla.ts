@@ -25,7 +25,7 @@
 //
 // The arms are read from ONE lifecycle, so they cannot disagree about which revision ran.
 //
-// PREREQ: absent-dsh-binary dsh-tui "npm i -g @deepseek-harness-tui/dsh-tui@0.20.2"
+// PREREQ: absent-dsh-binary dsh-tui "npm i -g @deepseek-harness-tui/dsh-tui@0.21.0"
 // PREREQ: absent-runtime tmux "install tmux; the TUI requires a real TTY"
 // PREREQ: absent-fixture tui profile in the sandbox root "bun skills/dsh-qa/scripts/tui-mount.ts --sandbox-root <root> --install"
 //
@@ -107,7 +107,7 @@ export const PANEL_OTHER_OUTCOMES: readonly RegExp[] = [/侧栏面板：宿主�
  * running TUI itself imported, so the lane requires the bound root to be the SANDBOX PROFILE's own
  * copy — a lane that only proved "a panel opened" could not tell the right copy from a stale one.
  */
-export const HOST_CONTACT_LINE: RegExp = /\[mpd-tui-adapter\] host contact bound: (\S+) \(lib\/types\/ui\.js\)/
+export const HOST_CONTACT_LINE: RegExp = /\[mpd-tui-adapter\] host contact bound: (\S+) \(lib\/(?:types\/ui|bundle\/chunks\/[\w-]+)\.js\)/
 
 /**
  * THE ARROW CELL: one terminal row whose visible content is ONLY vertical connectors and arrowheads.

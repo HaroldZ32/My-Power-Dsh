@@ -11,7 +11,7 @@
 //   • `commands` — the LIVE `commands` service, listed for the session's own agent on the first
 //     `agent/pre-step`. Reading the registry (not a source grep, not `--dump-config`) is what makes
 //     a command assertion evidence; the per-agent view is where the preset's rows appear.
-//   • `tools` — `tools.schemas()` names, the registrations a row can be witnessed by.
+//   • `tools` — `tools.getAll()` or legacy `tools.schemas()` names, the registrations a row can be witnessed by.
 //   • `services` — optional reads of the bundle's own service ids, so a row that provides a service
 //     instead of a tool still has a registration witness available to the case.
 //
@@ -168,9 +168,11 @@ function readLoaderRows(ctx: ProbeContext, problems: string[]): LoaderRow[] {
 function readToolNames(ctx: ProbeContext, problems: string[]): string[] {
   try {
     /** The tool registry, read without an inject dependency so a missing seam cannot block the mount. */
-    const tools = ctx.get?.("tools", false) as { schemas?: () => Array<{ name?: unknown }> } | undefined
-    if (tools?.schemas === undefined) { problems.push("tools.schemas() is not reachable from this boot"); return [] }
-    return (tools.schemas() ?? []).map((schema) => String(schema?.name ?? "")).filter((entry) => entry !== "")
+    const tools = ctx.get?.("tools", false) as { schemas?: () => readonly { name?: unknown }[]; getAll?: () => readonly { name?: unknown }[] } | undefined
+    /** DSH 0.3 exposes root definitions directly. Older hosts project them as schemas. */
+    const entries = tools?.getAll?.() ?? tools?.schemas?.()
+    if (!entries) { problems.push("tools.getAll() and tools.schemas() are unavailable"); return [] }
+    return entries.map((schema) => String(schema?.name ?? "")).filter((entry) => entry !== "")
   } catch (error) {
     problems.push("reading the tool registry threw: " + String((error as { message?: unknown } | null)?.message ?? error))
     return []

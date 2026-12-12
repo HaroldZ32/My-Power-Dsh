@@ -93,7 +93,7 @@ Chromium 驱动真实应用截取；终端图把**真实 TUI 在真实 PTY 上�
 
 ## 安装
 
-需要 **Node.js ≥ 24.9.0**、`PATH` 上的 `pnpm`，以及兼容的 **DSH**。TUI profile 还需要
+DSH 0.3 需要 **Node.js ^24.22.3 或 ≥26.13.1**（MPD 自身最低要求为 24.9.0）、`PATH` 上的 `pnpm`，以及兼容的 **DSH**。TUI profile 还需要
 [DSH-TUI 宿主](./docs/tui.zh-CN.md)。请在 DSH 中配置模型凭据。
 
 ```bash
@@ -141,7 +141,7 @@ dsh plugin --profile web add .
 [`packages/mpd-tui-plugin/dsh-plugin.json`](./packages/mpd-tui-plugin/dsh-plugin.json)
 中的 `compat.hosts` 列出套件接纳的 TUI 宿主。请将两个宿主都钉定到对应发布行的版本。
 
-**首行列出本次发布的宿主组合。其余各行保留早期版本的宿主版本记录。**
+下表记录已发布版本，当前开发分支使用表格下方说明的组合。
 
 | `@mpd-dsh/mpd` | DeepSeek Harness | DSH-TUI | 说明 |
 |---|---|---|---|
@@ -167,11 +167,9 @@ dsh plugin --profile web add .
 | 0.15.0 | 0.2.1-rc.2 | 0.16.1 | `previous` |
 | 0.14.0 | 0.2.1-rc.2 | 0.16.1 | `previous`（harness 0.2.1 适配发布） |
 
-`0.21.1` 搭配 harness `0.2.2-rc.5` 和 DSH-TUI `0.20.2`。在 harness `0.2.2-rc.5` 上使用 DSH-TUI 时，
-请使用 TUI `0.20.2`。旧宿主在各自声明的 peer 依赖范围内仍受支持。
-`engines.dsh` 覆盖 `>=0.2.1-rc.5 <0.3.0-0`，harness `0.2.2-rc.3`、`0.2.2-rc.2`、`0.2.2-rc.1` 与 `0.2.1-rc.5` 仍可安装并运行，
-`compat.hosts` 波段在新宿主 `0.20.2` 之外保留 DSH-TUI `0.18.0`、`0.19.0`、`0.20.0` 与 `0.20.1`。harness `0.2.2-rc.4` 被该
-`engines.dsh` 范围接纳，但本发布**没有单独声明也没有单独测量**它。完整矩阵见
+当前源码搭配 **DSH 0.3.0-alpha.1** 和 **DSH-TUI 0.21.0**。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。仅使用 Web 时也可以选 DSH `0.3.0-rc.1`。该版本的插件管理器会拒绝安装 TUI `0.21.0`，因为 TUI 的 peer 依赖范围只到 `0.3.0-alpha.1`。旧版组合仍可用 DSH `0.2.2-rc.5` 和 TUI `0.20.2`。
+
+完整矩阵见
 [`docs/compatibility.zh-CN.md`](./docs/compatibility.zh-CN.md)。
 
 ## 快速上手

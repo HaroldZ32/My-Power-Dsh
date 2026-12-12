@@ -40,6 +40,7 @@ import {
   describeOutcome,
   hostRootCandidates,
   probeHostInput,
+  probeHostPrefs,
   readHostStdinValue,
   reportOutcomes,
   resolveTuiAdapter,
@@ -360,6 +361,10 @@ describe("resolution and diagnostics", () => {
     /** A ctx whose `get` answers `mpdTui` with that instance. */
     const ctxWithService = { get: (name: string) => (name === SERVICE_NAME ? mounted : undefined) }
     expect(resolveTuiAdapter(ctxWithService as never)).toBe(mounted)
+    /** A registering row needs its own activation, even if the sibling already bound a scene. */
+    const local = resolveTuiAdapter(ctxWithService as never, { activationLocal: true })
+    expect(local).not.toBe(mounted)
+    expect(local.capabilities().bound).toBe(0)
     /** A ctx that cannot answer (the standalone unit-test shape). */
     const bare = { get: () => undefined }
     /** The fallback adapter. */
@@ -458,6 +463,35 @@ describe("host contact resolver", () => {
       // The wrapper calls the module's own export, which is what keeps the host's React context
       // object reachable from a component the host renders.
       expect((found.input?.useStdin() as { internal_eventEmitter?: { marker?: string } } | undefined)?.internal_eventEmitter?.marker).toBe("host")
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test("0.21 labels select the actual UI and preferences chunks and refuse ambiguous candidates", async () => {
+    /** Two payloads with unrelated content hashes and no legacy JavaScript. */
+    const root = tempRoot("mpd-host-chunks-")
+    try {
+      /** Standalone root with exactly one labelled UI module. */
+      const chunks = join(root, "lib", "bundle", "chunks")
+      mkdirSync(chunks, { recursive: true })
+      writeFileSync(join(chunks, "chunk-A.js"), "// src/ui.ts\nexport const ui_exports = { useStdin: () => 'same-context' }")
+      writeFileSync(join(chunks, "chunk-B.js"), "// src/tuiDisplayPrefs.ts\nvar DEFAULT_SIDE_PANEL_IDS = 'jobs,plugins';\nexport const getSidePanelPanels = () => '*', applySidePanelPanels = () => {}")
+      writeFileSync(join(chunks, "chunk-C.js"), "throw new Error('unrelated module evaluated')")
+      /** One probe must bind the actual selected UI namespace. */
+      const input = await probeHostInput([root])
+      expect(input.input?.useStdin()).toBe("same-context")
+      expect(input.modulePath).toBe("lib/bundle/chunks/chunk-A.js")
+      expect((await probeHostPrefs([root])).defaultIds).toBe("jobs,plugins")
+      /** An ambiguous host must degrade, even when either chunk has a plausible export. */
+      const ambiguous = join(root, "ambiguous")
+      for (const name of ["chunk-X.js", "chunk-Y.js"]) {
+        /** Both source labels refer to the same module on distinct chunks. */
+        const directory = join(ambiguous, "lib", "bundle", "chunks")
+        mkdirSync(directory, { recursive: true })
+        writeFileSync(join(directory, name), "// src/ui.ts\nexport const ui_exports = { useStdin: () => 'wrong-host' }")
+      }
+      expect((await probeHostInput([ambiguous])).input).toBeUndefined()
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

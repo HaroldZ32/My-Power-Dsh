@@ -1,0 +1,8 @@
+{
+  "basis": ["AGENTS.md sections 4, 5 and 7", "docs/development.md", "agent-references/verification-flow.md"],
+  "revision": "09b62af38 plus candidate changes through 2026-12-12T16:25Z",
+  "verdict": "FAIL",
+  "scope": "Preliminary compatibility check, before repair",
+  "runtime": "Node 24.22.3, Bun 1.4.0, DSH 0.3.0-alpha.1, TUI 0.21.0",
+  "issues": ["TUI status line absent", "QA scratch checkout lacks Git metadata and isolated credential fixture"]
+}

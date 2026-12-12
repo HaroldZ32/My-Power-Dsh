@@ -34,7 +34,7 @@ required measurement. Use `node scripts/docker-e2e.ts --help` for the underlying
 4. `pnpm` (`npm i -g pnpm@…`). Not decoration: `dsh plugin <args>` forwards to `pnpm` in the profile
    directory, and the harness prints `pnpm was not found; install pnpm and make it available on PATH`
    when it is missing. A machine without pnpm cannot install a bundle.
-5. `npm i -g @deepseek-ai/dsh@0.2.2-rc.5` (the default pin — override it with
+5. `npm i -g @deepseek-ai/dsh@0.3.0-alpha.1` (the default pin — override it with
    `MPD_E2E_DSH_VERSION=<version>`, which `docker/docker-compose.yml` forwards and
    `docker/entrypoint.sh` reads), then asserts that `dsh --version` prints **exactly** that string.
    `0.2.2-rc.3`, `0.2.2-rc.2`, `0.2.2-rc.1` and `0.2.1-rc.5` stay supported; the separate
@@ -98,18 +98,7 @@ required measurement. Use `node scripts/docker-e2e.ts --help` for the underlying
 14. Records `boot.llmTurn` as **`null` with a reason** — see below.
 15. **Runs the DSH-TUI edition** (`docker/tui-lane.sh`) — the one profile a developer host cannot
     exercise, because the TUI host must be installed from npm into a writable global prefix and booted
-    on a real PTY. It installs `@deepseek-harness-tui/dsh-tui@0.20.2` — the dsh-tui release this
-    bundle now targets. Its `@deepseek-ai/dsh-*` peer chains all append harness `0.2.2-rc.4` and
-    `0.2.2-rc.5` (the release exists precisely to raise that ceiling) while keeping `0.2.2-rc.3`,
-    `0.2.2-rc.2`, `0.2.2-rc.1` and `0.2.1-rc.4`/`rc.5`, so one pin serves the current baseline AND the
-    older-host arm; `0.20.1`, `0.20.0`, `0.19.0` and `0.18.0` stay admitted hosts (`0.18.0` accepts only the `0.2.1`
-    wave), `0.17.0`'s peers stop at `0.2.1-rc.3`,
-    `0.16.1` declared those bands only up to `0.2.1-rc.2`, `0.15.0` covered only up to `0.2.0-rc.2`, and
-    `0.11.2` stops at `0.2.0-rc.1`, where `dsh plugin --profile dsh-tui add` is REFUSED on peer
-    ranges — the lane then reddens at that step and its `tui-logs/add-host.log` capture quotes the
-    host's own refusal, rather than passing green on an apology.
-    `0.20.1`, `0.20.0`, `0.19.0`, `0.18.0`, `0.16.1`, `0.15.0`, `0.14.0`, `0.13.0` and `0.12.0` were the pins
-    before it. This list records the pin history.
+    on a real PTY. This checkout pairs **DSH 0.3.0-alpha.1** with **DSH-TUI 0.21.0**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`. For Web only, MPD also supports DSH `0.3.0-rc.1`. Its plugin manager rejects TUI `0.21.0` because the TUI peer ranges stop at `0.3.0-alpha.1`. For the earlier pair, use DSH `0.2.2-rc.5` with TUI `0.20.2`.
     Override it
     with `MPD_E2E_TUI_VERSION`, and keep it in step with `MPD_E2E_DSH_VERSION`. It installs THIS bundle
     into the `dsh-tui` profile as the third
@@ -287,7 +276,7 @@ private writable temp directory for every docker child (the caller's own value w
 the end; the rootless docker context in the real `~/.docker` is still used, and **no credential file is
 copied anywhere**. By hand, `export BUILDX_CONFIG=$(mktemp -d)` before invoking compose.
 
-The build ALSO needs the **daemon** (not the driver) to resolve the two base images — `node:24-bookworm`
+The build ALSO needs the **daemon** (not the driver) to resolve the two base images — `node:24.22.3-bookworm`
 and `ubuntu:24.04` — from Docker Hub, and an empty local image store makes that a hard prerequisite
 rather than a cache hit: when the route is broken the run dies in buildx's `load metadata` step, before
 any layer is built. Measured 2026-10-02 on a host whose IPv6 egress resets every connection while IPv4
@@ -300,8 +289,8 @@ and re-tag them to the canonical names the Dockerfile's `FROM` lines use:
 # measured against docker.m.daocloud.io; any IPv4-only mirror serves the same purpose
 docker pull docker.m.daocloud.io/library/ubuntu:24.04
 docker tag  docker.m.daocloud.io/library/ubuntu:24.04 ubuntu:24.04
-docker pull docker.m.daocloud.io/library/node:24-bookworm
-docker tag  docker.m.daocloud.io/library/node:24-bookworm node:24-bookworm
+docker pull docker.m.daocloud.io/library/node:24.22.3-bookworm
+docker tag  docker.m.daocloud.io/library/node:24.22.3-bookworm node:24.22.3-bookworm
 ```
 
 `docker compose build` then resolves both `FROM` stages from the local store, and the lane runs

@@ -386,22 +386,21 @@ export async function apply(ctx: { agentPresets: unknown; get?: (k: string) => a
   // `name:type=null` — the same signal the 2026-09-14 harness rejection named (`got 'type: null'`).
   const describeType = (t: unknown): string => t === undefined ? "null" : JSON.stringify(t)
   try {
-    // The registry read for the SCHEMA projection: `schemas()` is the model-facing view (the one the
-    // 2026-09-14 defect reached), `get()` the fallback for a service that exposes only lookups.
+    // DSH 0.3.0 replaces schemas() with getAll() on the selected root registry.
     const tools = (ctx as {
       tools?: {
         schemas?: () => Array<{ name?: unknown; parameters?: { type?: unknown } }>
+        getAll?: () => readonly { name?: unknown; parameters?: { type?: unknown } }[]
         get?: (n: string) => { name?: unknown; parameters?: { type?: unknown } } | undefined
       }
     }).tools
     // Primary source is the model-facing projection; the fallback covers a tools
     // service that exposes only get(), using the names this probe already polls.
-    const own = typeof tools?.schemas === "function"
-      ? tools.schemas().filter((s) => ownNamespace.test(String(s?.name)))
-      : [...LIVE_TOOLS, ...COMPACT_TOOLS]
+    const all = tools?.schemas?.() ?? tools?.getAll?.() ?? [...LIVE_TOOLS, ...COMPACT_TOOLS]
         .map((n) => tools?.get?.(n))
         .filter((s): s is { name?: unknown; parameters?: { type?: unknown } } => s !== undefined)
-        .filter((s) => ownNamespace.test(String(s?.name)))
+    // Exclude unrelated third-party definitions on every registry generation.
+    const own = all.filter((s) => ownNamespace.test(String(s?.name)))
     // Own-namespace tools whose declared ROOT type is not `object` — the exact class that made every
     // model request of a session mounting the row fail on 2026-09-14.
     const bad = own.filter((s) => s?.parameters?.type !== "object")

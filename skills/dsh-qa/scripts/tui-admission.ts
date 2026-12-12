@@ -65,7 +65,7 @@
 // string (`0.15`) is the dsh-ecosystem-spec number, UNRELATED to the dsh-tui 0.15.0
 // release this lane's carriers pin — it is recorded verbatim and never "adapted".
 //
-// PREREQ: absent-dsh-binary dsh-tui "npm i -g @deepseek-harness-tui/dsh-tui@0.20.2"
+// PREREQ: absent-dsh-binary dsh-tui "npm i -g @deepseek-harness-tui/dsh-tui@0.21.0"
 // PREREQ: absent-runtime tmux "install tmux; the TUI requires a real TTY"
 // PREREQ: absent-fixture tui profile in the sandbox root "bun skills/dsh-qa/scripts/tui-mount.ts --sandbox-root <root> --install"
 // (Those three are the codes `tuiPrereqs` in `lib/tui-lane.ts` actually gates: `absent-dsh-binary` probes the
@@ -93,6 +93,7 @@
 // exit when no host resolves (a skip is never a pass). THIS case stays the instrument: the static grant
 // arms, the three live boots and the ledger attribution, which need a real TTY. A green run here is not
 // the gate and a green gate is not this case's live evidence.
+import { resolveTuiModule } from "../../../packages/mpd-tui-adapter-plugin/src/host-module.ts"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join, resolve, sep } from "node:path"
 import { tmpdir } from "node:os"
@@ -609,9 +610,9 @@ async function loadHostAdmission(): Promise<HostAdmission> {
   // `lib/index.js` + `lib/index.d.ts` and no `.ts` at this path.
   const { parseManifest, projectManifest } = await import(url("node_modules/@dsh-std/manifest/lib/index.js"))
   /** The host's own spec-data loader and registry driver set. */
-  const { loadSpecData, registryEntries } = await import(url("lib/types/adapter/standard/registry.js"))
+  const { loadSpecData, registryEntries } = await import(pathToFileURL(resolveTuiModule(hostRoot, "adapter/standard/registry")).href)
   /** The host's own contract index, validator and five-state negotiation. */
-  const { createContractIndex, validatePlugin, negotiate } = await import(url("lib/types/adapter/standard/admission.js"))
+  const { createContractIndex, validatePlugin, negotiate } = await import(pathToFileURL(resolveTuiModule(hostRoot, "adapter/standard/admission", "adapter/standard/negotiate")).href)
   return { ok: true, hostRoot, spec, parseManifest, projectManifest, loadSpecData, registryEntries, createContractIndex, validatePlugin, negotiate }
 }
 

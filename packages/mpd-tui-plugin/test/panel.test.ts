@@ -441,6 +441,19 @@ function drawnRowTexts(tree: unknown): string[] {
 
 // ── the frozen descriptor + the discovered id ────────────────────────────────
 describe("the panel registration (frozen descriptor, discovered id)", () => {
+  test("a refused initial panel read-back cannot abort the rest of the TUI row", () => {
+    /** A live host can deny a list call before the first registration. */
+    const host = hostDouble()
+    if (!host.panels) throw new Error("missing panel seam")
+    host.panels.list = () => { throw new Error("requires a live Cordis activation context") }
+    /** The adapter must turn that exception into the affected seam's own refusal. */
+    const tui = createTuiAdapter(host.ctx as never)
+    /** The panel remains unregistered while the row stays usable. */
+    const surface = registerPanelSurface(tui as never, panelDeps().deps)
+    expect(surface.outcome().state).toBe("refused")
+    expect(rawDescriptors(host)).toHaveLength(0)
+  })
+
   test("registers ONE panel with the frozen descriptor and the host's own read-back id", () => {
     /** A host that composes the panel seam. */
     const host = hostDouble()

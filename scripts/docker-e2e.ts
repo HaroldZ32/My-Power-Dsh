@@ -964,7 +964,7 @@ function selfTest(): void {
   check("the live prompt is forwarded only for a live run with a non-empty value", livePromptOverride(true, "write a snake game") && !livePromptOverride(true, "") && !livePromptOverride(true, undefined) && !livePromptOverride(false, "write a snake game"))
 
   // 6. Dockerfile base image + context copy. The RUNTIME image is the LAST stage, never the FIRST
-  //    `FROM` line: node arrives from the official `node:24-bookworm` image through a multi-stage COPY,
+  //    `FROM` line: node arrives from the official `node:24.22.3-bookworm` image through a multi-stage COPY,
   //    so the first FROM names the helper stage. This arm used to read the first line and reddened on a
   //    CORRECT Dockerfile while the lane it guards was green (measured 2026-10-02, HEAD db80fe4e).
   /** The Dockerfile text, scanned for its stages and its context COPY. */
@@ -972,7 +972,7 @@ function selfTest(): void {
   /** Every stage's `FROM` line in file order; the LAST one is the image the lane actually runs. */
   const fromLines = dockerfile.split("\n").filter((line: string) => /^FROM\s/.test(line))
   check("Dockerfile's runtime stage is FROM ubuntu:24.04", fromLines[fromLines.length - 1] === "FROM ubuntu:24.04", JSON.stringify(fromLines))
-  check("Dockerfile declares exactly the node-runtime + ubuntu stages, node first", fromLines.length === 2 && fromLines[0] === "FROM node:24-bookworm AS node-runtime", JSON.stringify(fromLines))
+  check("Dockerfile declares exactly the node-runtime + ubuntu stages, node first", fromLines.length === 2 && fromLines[0] === "FROM node:24.22.3-bookworm AS node-runtime", JSON.stringify(fromLines))
   check("Dockerfile hands node over with COPY --from (never a bind mount)", dockerfile.includes("COPY --from=node-runtime /usr/local /usr/local"))
   check("Dockerfile copies the context (never a bind mount)", dockerfile.includes("COPY . /src/"))
 

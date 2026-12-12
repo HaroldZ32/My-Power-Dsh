@@ -218,7 +218,7 @@ the provider cannot accept — while a model that declares efforts keeps the con
 
 ### A read-only teammate is denied mechanically
 
-The ten-name deny list is enforced on BOTH paths, from ONE exported constant
+The eleven-name deny list is enforced on BOTH paths, from ONE exported constant
 (`READONLY_DENY`), so the two can never drift:
 
 - **single-call consult** — `mpd_role_spawn` passes `toolFilter: { deny: READONLY_DENY }` (unchanged);
@@ -233,16 +233,10 @@ The ten-name deny list is enforced on BOTH paths, from ONE exported constant
 This closes the measured defect of the retired profile-carried `toolDeny`: a teammate staged
 as "Explorer" without the filter kept `write`/`edit`/`bash`.
 
-**The deny list is pruned by the HARNESS, once, before the spawn.** `tools.restrict()` rejects the
-WHOLE list when a single name is not registered in the profile, so one unregistered entry (the two
-`mcp__lsp__*` names on a host without `cclsp`) killed EVERY read-only spawn of both the roster and the
-workmate library — measured 2026-10-10, and that broken front door is what pushed the captain onto the
-harness's generic `subagent` tool. The adapter's `restrictToolsTolerant` applies the CANONICAL list to
-the calling agent's own scope and releases it in the same synchronous turn, so the harness's own
-verdict is the only pruner: the names it reports as unknown are pruned, exactly ONE retry is allowed,
-and any second failure is rethrown. `READONLY_DENY` itself is unchanged, the two packages' lists stay
-identical (asserted by `roles.test.ts`), and the list is still NEVER pre-filtered with a `hasTool`
-probe (AGENTS.md §13). A pruned name is reported once on the row's log.
+DSH 0.3.0 enables `apply_patch` alongside `edit` by default. Read-only roles and workmates
+deny both. DSH 0.3.0 accepts deny entries before a tool is registered. Where an older registry
+rejects unknown names, the adapter logs and removes only those names and retries once.
+The child retains the resulting restriction. A second failure surfaces in the row log.
 
 ### The delegation gate and the reconnaissance guard (RESTORED 2026-10-20)
 
@@ -290,7 +284,7 @@ agent's recorded verdict, which is a discipline, not a hook.
 The diagnostic is the boot line — the restored guards report their MODE, the withdrawn one its absence:
 
 ```
-[mpd-roles] team plane: readOnlyGuard=installed deny=10   captainInvestigation=deny   delegationGate=deny   verifyGate=absent reason=withdrawn:2026-10-17-user-ruling(verify.mode)   askUserQuestion=installed rosterSection=agent-scoped order=605 sessionGate=mechanical
+[mpd-roles] team plane: readOnlyGuard=installed deny=11   captainInvestigation=deny   delegationGate=deny   verifyGate=absent reason=withdrawn:2026-10-17-user-ruling(verify.mode)   askUserQuestion=installed rosterSection=agent-scoped order=605 sessionGate=mechanical
 ```
 
 The restore is recorded in `.mpd/plans/restore-guard-discipline.md`; the QA cases that assert it are
