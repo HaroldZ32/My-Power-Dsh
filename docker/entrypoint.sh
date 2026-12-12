@@ -1555,21 +1555,17 @@ fi
 # THE AGENT-SCOPED TEAM TOOLS, GRADED PER GENERATION. The official tool plugin registers its names into
 # ONE EXACT AGENT SCOPE, and WHICH names depends on the host generation: the 0.2.2-rc.1 lineage ships
 # spawn_teammate / send_message / list_agents / wait_agent / interrupt_agent / team_task_*, the
-# 0.2.2-rc.2 lineage ONLY the four team_task_*. The probe prints one line per agent it sees (existing
-# and created) and that line carries the `generation=` it graded against, so this row grades the tool
-# plane of THIS host — never a set hard-coded from the other one, and never `absent` as a pass.
-AGENT_TOOL_LINE=""
+# 0.2.2-rc.2 lineage ONLY the four team_task_*. Only the scratch session uses the graded prefix.
+# Its first observation is final, including a failed restoration or an unreadable registry.
+AGENT_TOOL_RAW=""
 AGENT_TOOL_DEADLINE=$(( $(date +%s) + 45 ))
 while [ "$(date +%s)" -lt "$AGENT_TOOL_DEADLINE" ]; do
-  # The WAIT accepts any READABLE line (a numeric count or `absent`) and skips `unreadable`/`fail:`
-  # ones, which a later agent's line may well repair. The grading below is what decides pass/fail.
-  AGENT_TOOL_LINE="$(grep -m1 -oE '\[docker-probe\] AGENT_TEAM_TOOLS=([0-9]+/[0-9]+|absent) agent=[^ ]+' "$BOOT_LOG" 2>/dev/null || true)"
-  [ -n "$AGENT_TOOL_LINE" ] && break
+  AGENT_TOOL_RAW="$(grep -m1 -oE '\[docker-probe\] AGENT_TEAM_TOOLS=.*' "$BOOT_LOG" 2>/dev/null || true)"
+  [ -n "$AGENT_TOOL_RAW" ] && break
   sleep 2
 done
-AGENT_TOOL_RAW="$(grep -m1 -oE '\[docker-probe\] AGENT_TEAM_TOOLS=([0-9]+/[0-9]+|absent) agent=[^ ]+.*' "$BOOT_LOG" 2>/dev/null || true)"
 AGENT_TOOL_GENERATION="$(printf '%s' "$AGENT_TOOL_RAW" | grep -m1 -oE 'generation=[a-z-]+' | cut -d= -f2 || true)"
-AGENT_TOOL_COUNTS="$(printf '%s' "$AGENT_TOOL_RAW" | grep -m1 -oE 'AGENT_TEAM_TOOLS=[0-9]+/[0-9]+' | cut -d= -f2 || true)"
+AGENT_TOOL_COUNTS="$(printf '%s' "$AGENT_TOOL_RAW" | sed -nE 's|^\[docker-probe\] AGENT_TEAM_TOOLS=([0-9]+/[0-9]+) agent=.*|\1|p')"
 AGENT_TOOL_PRESENT="${AGENT_TOOL_COUNTS%%/*}"
 AGENT_TOOL_TOTAL="${AGENT_TOOL_COUNTS##*/}"
 fact bootAgentTeamToolsScoped "${AGENT_TOOL_RAW:-<no agent-scoped line>}"

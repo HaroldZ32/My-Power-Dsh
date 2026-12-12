@@ -20,6 +20,7 @@
 //                                                  root plane is correctly empty for the graded set)
 //   [docker-probe] AGENTS_AT_APPLY=<n>
 //   [docker-probe] AGENT_TEAM_TOOLS=<present>/<total>|absent agent=<label> [MISSING=<csv>] generation=<generation>
+//   [docker-probe] AGENT_TEAM_TOOLS=fail:<reason>   (fixture or restoration failed)
 //                                                  (graded set follows `TEAM_GENERATION`: 9 roster/mailbox
 //                                                  tools on roster-capable, 4 team_task_* on task-board-only)
 //   [docker-probe] RETIRED_TOOLS_PRESENT=<csv|empty>
@@ -575,17 +576,15 @@ export async function apply(ctx: ProbeContext): Promise<void> {
     // `ctx.tools.get(exec.name, exec.agent)`), so that is what is graded here; the scope-less read is
     // printed alongside it so the difference is visible in the evidence instead of being guessed at.
     const rootTools = ctx.tools
-    // Print one agent's team-tool line: scoped read, scope-less read, and the visible tool count.
-    const readScoped = (agent: AgentLike | undefined, label: string): void => {
+    // Capture while Team mode is active. Nothing is publishable until the fixture is restored.
+    const readScoped = (agent: AgentLike | undefined, label: string): readonly string[] => {
       if (agent === undefined || agent === null) {
-        console.log(`[docker-probe] AGENT_TEAM_TOOLS=unreadable agent=${label}`)
-        return
+        return [`AGENT_TEAM_TOOLS=unreadable agent=${label}`]
       }
       // `absent` IS NOT A PASS: with no official team service there is no generation whose tool set
       // could be graded, so the line SAYS so instead of printing a 0/0 a reader could read as a match.
       if (expectedTeamTools.length === 0) {
-        console.log(`[docker-probe] AGENT_TEAM_TOOLS=absent agent=${label} generation=absent`)
-        return
+        return [`AGENT_TEAM_TOOLS=absent agent=${label} generation=absent`]
       }
       // The graded read: the harness's own scope-keyed lookup (`get(name, agent)`).
       const viaScope = (name: string): boolean => { try { return rootTools?.get?.(name, agent) !== undefined } catch { return false } }
@@ -598,12 +597,18 @@ export async function apply(ctx: ProbeContext): Promise<void> {
       // Scoped registry length, or -1 when the list accessor itself is unavailable.
       let visible = -1
       try {
-      /** The tool schemas the live registry exposes to this agent, or undefined when it exposes none. */
+        /** The tool schemas the live registry exposes to this agent, or undefined when it exposes none. */
         const schemas = rootTools?.getAll?.(agent) ?? rootTools?.schemas?.(agent)
         visible = schemas === undefined ? -1 : schemas.length
       } catch { visible = -1 }
-      console.log(`[docker-probe] AGENT_TEAM_TOOLS=${expectedTeamTools.length - missing.length}/${expectedTeamTools.length} agent=${label}${missing.length > 0 ? " MISSING=" + missing.join(",") : ""} generation=${teamSurface.generation} scopelessRead=${expectedTeamTools.length - scopelessMissing.length}/${expectedTeamTools.length}`)
-      console.log(`[docker-probe] AGENT_VISIBLE_TOOLS=${visible} agent=${label}`)
+      return [
+        `AGENT_TEAM_TOOLS=${expectedTeamTools.length - missing.length}/${expectedTeamTools.length} agent=${label}${missing.length > 0 ? " MISSING=" + missing.join(",") : ""} generation=${teamSurface.generation} scopelessRead=${expectedTeamTools.length - scopelessMissing.length}/${expectedTeamTools.length}`,
+        `AGENT_VISIBLE_TOOLS=${visible} agent=${label}`,
+      ]
+    }
+    /** Keep unrelated agents visible without allowing them to supply the fixture's verdict. */
+    const publishScoped = (lines: readonly string[], fixture: boolean): void => {
+      for (const line of lines) console.log((fixture ? "[docker-probe] " : "[docker-probe:other] ") + line)
     }
     // The label printed beside every per-agent line: id, then label, then name, then `?`, capped at 40.
     const agentLabel = (agent: AgentLike | undefined): string => String(agent?.id ?? agent?.label ?? agent?.name ?? "?").slice(0, 40)
@@ -611,7 +616,7 @@ export async function apply(ctx: ProbeContext): Promise<void> {
       // The agents that already exist when this plugin applies (usually none on a fresh boot).
       const existing = ctx.agents?.list?.() ?? []
       console.log("[docker-probe] AGENTS_AT_APPLY=" + existing.length)
-      for (const agent of existing) readScoped(agent, agentLabel(agent))
+      for (const agent of existing) publishScoped(readScoped(agent, agentLabel(agent)), false)
     } catch (error) {
       console.log("[docker-probe] AGENTS_AT_APPLY=fail:" + messageOf(error))
     }
@@ -619,6 +624,9 @@ export async function apply(ctx: ProbeContext): Promise<void> {
       /** Only the first scratch session is a test fixture. Leave later sessions and children alone. */
       let firstSession = true
       ctx.on("agent/created", async ({ agent }) => {
+        /** Reserve the fixture before any host call can trigger another creation. */
+        const fixture = firstSession
+        firstSession = false
         try {
           /** Newer hosts expose task tools only while Team mode is on. Exercise the real switch. */
           const adapter = ctx.get?.("mpdDsh") as {
@@ -626,16 +634,18 @@ export async function apply(ctx: ProbeContext): Promise<void> {
             setTeamEnabled?: (agent: AgentLike, enabled: boolean) => Promise<boolean | undefined>
           } | undefined
           /** Restore the initial selection before returning the session to the test driver. */
-          const enable = firstSession && teamSurface.generation === "task-board-only" && adapter?.teamEnabled?.(agent) === false
-          firstSession = false
+          const enable = fixture && teamSurface.generation === "task-board-only" && adapter?.teamEnabled?.(agent) === false
+          /** Discard both counts if activation, observation or restoration fails. */
+          let lines: readonly string[]
           try {
             if (enable && await adapter?.setTeamEnabled?.(agent, true) !== true) throw new Error("Team mode did not activate")
-            readScoped(agent, agentLabel(agent))
+            lines = readScoped(agent, agentLabel(agent))
           } finally {
             if (enable && await adapter?.setTeamEnabled?.(agent, false) !== false) throw new Error("Team mode did not reset")
           }
+          publishScoped(lines, fixture)
         } catch (error) {
-          console.log("[docker-probe] AGENT_TEAM_TOOLS=fail:" + messageOf(error))
+          publishScoped(["AGENT_TEAM_TOOLS=fail:" + messageOf(error)], fixture)
         }
       })
     } catch (error) {
