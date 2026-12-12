@@ -14,6 +14,27 @@ Further reading:
 - [`VENDOR_LOCK.json`](./VENDOR_LOCK.json) — the pinned upstream baseline each release is measured
   against.
 
+## 0.22.0
+
+### Added
+
+- Support DSH 0.3.0-alpha.1 with DSH-TUI 0.21.0 and DSH 0.3.0-rc.1 for Web. DSH 0.3 requires
+  Node.js `^24.22.3 || >=26.13.1`. TUI 0.21.0 does not declare compatibility with the RC.
+  The previous DSH 0.2.2-rc.5 and TUI 0.20.2 pair remains supported (#126).
+
+### Changed
+
+- Adapt tool execution, document tools, Web authorization and TUI panel registration to the new
+  hosts. Read-only agents also deny `apply_patch` where the host provides it (#126).
+- Reclaim idle team worktrees after a team ends, preserve checkouts needed by unfinished tasks
+  and recover interrupted cleanup (#124).
+
+### Fixed
+
+- Wake parked team leads on member messages and dispatch newly ready tasks to their declared
+  owners. Retry when activation capacity returns and avoid duplicate assignments (#125).
+- Report Docker team tool counts only after the test session has restored Team mode (#126).
+
 ## 0.21.1
 
 ### Added

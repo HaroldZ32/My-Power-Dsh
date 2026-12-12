@@ -1,0 +1,43 @@
+{
+  "task": "dual-track-smoke",
+  "version": "0.22.0",
+  "time": "2026-12-12T18:02:58.423Z",
+  "args": [
+    "node",
+    "skills/dsh-qa/scripts/dual-track-smoke.ts"
+  ],
+  "ok": true,
+  "sourceFiles": 1443,
+  "sourceSha256": "0ccf69e479bd8971cab7685a9096bde25043520944cf47deaa363eae3d52ed5f",
+  "node": "v24.22.3",
+  "dsh": "0.3.0-alpha.1",
+  "bun": "1.4.0",
+  "exit": 0,
+  "durationMs": 17221,
+  "records": [
+    {
+      "ok": true,
+      "sha256": "e617843ee88f989abb89511e3661087e3b485a0c3b36b18664f813e317c56dc5",
+      "provider": "deepseek",
+      "hasToolEvidence": true,
+      "toolCalls": [
+        "bash"
+      ],
+      "exit": 0,
+      "durationMs": 7822
+    },
+    {
+      "ok": true,
+      "sha256": "49976e77e11ed82b82f48d977bd19c54453842398570235ddebbb1618f5548c1",
+      "provider": "deepseek-official",
+      "hasToolEvidence": true,
+      "toolCalls": [
+        "bash"
+      ],
+      "exit": 0,
+      "durationMs": 8989
+    }
+  ],
+  "candidate": "ead214bf4eb56bf1b019bda3f9246709da84b23a",
+  "sourceDigest": "SHA-256 of tracked paths outside evidence in git ls-files order, each followed by NUL, the file SHA-256 in hex, then LF."
+}

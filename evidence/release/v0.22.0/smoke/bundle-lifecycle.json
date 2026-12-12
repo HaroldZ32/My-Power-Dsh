@@ -1,0 +1,53 @@
+{
+  "task": "bundle-lifecycle",
+  "version": "0.22.0",
+  "time": "2026-12-12T17:44:46.368Z",
+  "args": [
+    "node",
+    "skills/dsh-qa/scripts/bundle-lifecycle.ts"
+  ],
+  "ok": false,
+  "sourceFiles": 1443,
+  "sourceSha256": "88ae60c8f9a8c3806d20bd4eefb0b9297bfbda5442920fc4bedcfdf7592a5c8a",
+  "node": "v24.22.3",
+  "dsh": "0.3.0-alpha.1",
+  "bun": "1.4.0",
+  "exit": 1,
+  "durationMs": 123311,
+  "markers": [
+    "failed"
+  ],
+  "recordedCodes": [],
+  "records": [
+    {
+      "ok": false,
+      "sha256": "5dcbf0e5f64f965af34fa360e6b601fe498b9c462f9e222f9f72a07c3a31c533",
+      "steps": {
+        "install": true,
+        "composed": true,
+        "boot": false,
+        "noHomeCopy": true,
+        "layerDurability": true,
+        "uninstall": true
+      },
+      "boot": {
+        "http": false,
+        "adapterProvided": true,
+        "adapterSeams": true,
+        "adapterToolCall": true,
+        "corpusFromBundle": true,
+        "noPresetRefusal": true,
+        "probePass": true,
+        "presetProbeOk": true
+      }
+    }
+  ],
+  "candidate": "0e0a96ddcace2dbcb50d3b1e8d0ccffc50ee8dc1",
+  "sourceDigest": "SHA-256 of tracked paths outside evidence in git ls-files order, each followed by NUL, the file SHA-256 in hex, then LF.",
+  "readiness": {
+    "path": "/plugins/mpd-workmate/list",
+    "unauthenticatedGetStatus": 401,
+    "expected": 200,
+    "source": "Separate GET during the same isolated boot. Only the HTTP status was recorded."
+  }
+}
