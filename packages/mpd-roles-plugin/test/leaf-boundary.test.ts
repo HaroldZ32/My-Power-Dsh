@@ -127,8 +127,8 @@ test("the leaf list is exactly the two bundle spawn tools, and the workmate row'
   expect([...LEAF_SPAWN_DENY]).toEqual(["mpd_role_spawn", "mpd_role_spawn_async", "mpd_role_consult", "mpd_workmate_spawn"])
   // PARITY, pinned from source (test-only import): the two rows ship their own copies on purpose.
   expect([...WORKMATE_LEAF_SPAWN_DENY]).toEqual([...LEAF_SPAWN_DENY])
-  // THE SEPARATION IS INTENTIONAL: the read-only guarantee is exactly ten names (§D2.7).
-  expect(READONLY_DENY).toHaveLength(10)
+  // THE SEPARATION IS INTENTIONAL: the read-only guarantee is exactly eleven names (§D2.7).
+  expect(READONLY_DENY).toHaveLength(11)
   expect(READONLY_DENY).not.toContain("mpd_role_spawn")
 })
 

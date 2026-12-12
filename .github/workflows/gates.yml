@@ -78,7 +78,7 @@ jobs:
       # the harness release this bundle distributes: the `host-base` component's npm coordinate in
       # `dsh-distribution.json`. `@deepseek-ai/dsh-base` ships in LOCKSTEP with the dsh CLI (measured
       # at every supported release (0.2.1-rc.5 and the whole 0.2.2-rc lineage; the current pin is
-      # 0.2.2-rc.5 — each dsh X depends on dsh-base X), so that coordinate IS the pin.
+      # 0.3.0-alpha.1 — each dsh X depends on dsh-base X), so that coordinate IS the pin.
       # Why not package.json: since wave A3/T8
       # this bundle declares NO team package at all — a declared team package can only refuse one
       # host generation at INSTALL time, and the rc.1 official team plane is supplied by the host's
@@ -111,6 +111,8 @@ jobs:
           TUI_HOST_PREFIX="$RUNNER_TEMP/tui-host"
           npm i --prefix "$TUI_HOST_PREFIX" --no-package-lock --no-save \
             "@deepseek-harness-tui/dsh-tui@${TUI_HOST_VERSION}"
+          # Bundled hosts import their DSH peers at module load, as in a real profile.
+          ln -s "$(npm root -g)/@deepseek-ai/dsh/node_modules/@deepseek-ai" "$TUI_HOST_PREFIX/node_modules/@deepseek-ai"
           MPD_DSH_TUI_HOST="${TUI_HOST_PREFIX}/node_modules/@deepseek-harness-tui/dsh-tui"
           echo "MPD_DSH_TUI_HOST=${MPD_DSH_TUI_HOST}" >> "$GITHUB_ENV"
           test -f "${MPD_DSH_TUI_HOST}/package.json"
@@ -146,6 +148,16 @@ jobs:
       # block here — that pair was removed with the upstream baseline on 2026-10-07.
       - name: Static gate aggregate
         run: bun run verify:gates
+
+      # The TUI peer range excludes the RC. Verify the additional Web target separately
+      # without replacing the paired CLI used by the tarball smoke test.
+      - name: Mount the MPD preset on DSH 0.3.0-rc.1
+        run: |
+          prefix="$RUNNER_TEMP/dsh-web-rc"
+          npm install --global --prefix "$prefix" @deepseek-ai/dsh@0.3.0-rc.1
+          export PATH="$prefix/bin:$PATH"
+          test "$(dsh --version)" = "0.3.0-rc.1"
+          node skills/dsh-qa/scripts/preset-conformance.ts
 
       - name: Plugin manifest install-time rules and packaging contract
         run: node scripts/verify-plugin-manifest.ts

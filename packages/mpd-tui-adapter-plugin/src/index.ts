@@ -42,8 +42,9 @@
 // sink every consumer's fallback uses. Nothing in this module writes to fd 1 or fd 2.
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import type { Dirent } from "node:fs"
+import { resolveTuiModule, readPanelOrder } from "./host-module"
 import { homedir } from "node:os"
-import { dirname, join } from "node:path"
+import { dirname, join, relative } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 // ── the seam id table (the ONE place a DSH-TUI service NAME appears) ────────────────────────────
@@ -338,12 +339,12 @@ export function createFileSink(options: FileSinkOptions): DiagnosticSink & { pat
 /**
  * The host package directory, relative to an install prefix.
  *
- * A candidate root is VALID only when `<root>/lib/types/ui.js` exists AND that module exports a
+ * A candidate root is VALID only when its standalone or bundled UI module exports a
  * usable `useStdin`: a directory that merely looks like an install is not a contact.
  */
 export const HOST_PACKAGE_PATH: readonly string[] = ["node_modules", "@deepseek-harness-tui", "dsh-tui"]
 
-/** The host module the contact is loaded from, relative to a host package root. */
+/** The standalone UI module before the 0.21 bundle layout. */
 export const HOST_UI_MODULE = "lib/types/ui.js"
 
 /** The env key that PINS the host root. A pin is EXCLUSIVE: see {@link hostRootCandidates}. */
@@ -454,6 +455,8 @@ export function readHostStdinValue(value: unknown): HostStdinValue {
 export interface HostInputProbeResult {
   /** The host contact, when a candidate carried a usable `useStdin`. */
   input?: TuiHostInput
+  /** Profile-relative UI module used by the probe. */
+  modulePath?: string
   /** The host root the contact was loaded from. */
   root?: string
   /** The reason no contact was bound, as one line, when none was. */
@@ -535,8 +538,9 @@ export async function probeHostInput(candidates: readonly string[]): Promise<Hos
   if (candidates.length === 0) return { detail: `no candidate host root (no DSH profile carries ${HOST_PACKAGE_PATH.join("/")})` }
   for (const root of candidates) {
     /** The host module file this candidate would be loaded from. */
-    const file = join(root, HOST_UI_MODULE)
+    let file: string
     try {
+      file = resolveTuiModule(root, "ui")
       if (!statSync(file).isFile()) continue
     } catch {
       // Not this candidate; an unreadable path is a miss, never an error.
@@ -546,21 +550,21 @@ export async function probeHostInput(candidates: readonly string[]): Promise<Hos
       // The import is by ABSOLUTE FILE URL: the host's `exports` map has no `./lib/*` subpath, and a
       // package specifier would also risk a second module instance (a different React context).
       /** The host module namespace, loaded from this candidate. */
-      const mod = (await import(pathToFileURL(file).href)) as { useStdin?: unknown }
+      const mod = (await import(pathToFileURL(file).href)) as { useStdin?: unknown; ui_exports?: { useStdin?: unknown } }
       /** The host's own hook, accepted only when it is callable. */
-      const hook = mod.useStdin
+      const hook = mod.useStdin ?? mod.ui_exports?.useStdin
       if (typeof hook !== "function") {
         skew = `${file} carries no useStdin export`
         continue
       }
       // Called with no receiver: the host exports it as a module-level arrow function, so binding a
       // receiver would add nothing while a `this`-dependent export would still be its own module's.
-      return { input: { useStdin: (): unknown => (hook as () => unknown)() }, root }
+      return { input: { useStdin: (): unknown => (hook as () => unknown)() }, root, modulePath: relative(root, file).split("\\").join("/") }
     } catch (error) {
       skew = `${file}: ${String((error as Error)?.message ?? error)}`
     }
   }
-  return { detail: skew.length > 0 ? skew : `no candidate carried a readable ${HOST_UI_MODULE} (${candidates.length} probed)` }
+  return { detail: skew.length > 0 ? skew : `no candidate carried a readable ${HOST_UI_MODULE} or bundled UI (${candidates.length} probed)` }
 }
 
 /** Write the probe's ONE degradation line to the file sink (never a terminal, requirement R5). */
@@ -668,8 +672,9 @@ export async function probeHostPrefs(candidates: readonly string[]): Promise<Hos
   if (candidates.length === 0) return { detail: `no candidate host root (no DSH profile carries ${HOST_PACKAGE_PATH.join("/")})` }
   for (const root of candidates) {
     /** The host module file this candidate would be loaded from. */
-    const file = join(root, HOST_PREFS_MODULE)
+    let file: string
     try {
+      file = resolveTuiModule(root, "tuiDisplayPrefs")
       if (!statSync(file).isFile()) continue
     } catch {
       // Not this candidate; an unreadable path is a miss, never an error.
@@ -694,7 +699,9 @@ export async function probeHostPrefs(candidates: readonly string[]): Promise<Hos
       // whose export is missing, of another type, or empty leaves the field ABSENT — the migration is
       // then inert, which is the safe half of the pair (see {@link stalePanelDefaultResidue}).
       /** The host's current default enable list, normalized and in the host's own order. */
-      const hostDefault = normalizePanelCsv(typeof mod.DEFAULT_SIDE_PANEL_IDS === "string" ? mod.DEFAULT_SIDE_PANEL_IDS : "")
+      const hostDefault = normalizePanelCsv(typeof mod.DEFAULT_SIDE_PANEL_IDS === "string"
+        ? mod.DEFAULT_SIDE_PANEL_IDS
+        : file === join(root, HOST_PREFS_MODULE) ? "" : readPanelOrder(file) ?? "")
       return {
         prefs: {
           getSidePanelPanels: (): unknown => read(),
@@ -714,7 +721,7 @@ export async function probeHostPrefs(candidates: readonly string[]): Promise<Hos
       skew = `${file}: ${String((error as Error)?.message ?? error)}`
     }
   }
-  return { detail: skew.length > 0 ? skew : `no candidate carried a readable ${HOST_PREFS_MODULE} (${candidates.length} probed)` }
+  return { detail: skew.length > 0 ? skew : `no candidate carried a readable ${HOST_PREFS_MODULE} or bundled preferences (${candidates.length} probed)` }
 }
 
 /** One merge of the host's live enable CSV with the ids this activation registered. */
@@ -996,8 +1003,7 @@ export function hostSelfHealsPanelCsv(version: string): boolean {
  * back. There is therefore NO enable-list state this adapter could still author — anything it wrote
  * would be a second writer racing the host's own merge, which is exactly the incident class
  * (`fix/sidebar-015-keeper-migration`) this gate retires. Which host the bundle is ADMITTED on is a
- * different fact, declared in `dsh-plugin.json` `compat.hosts` (the five-host 0.18.0 – 0.20.2 band:
- * 0.18.0, 0.19.0, 0.20.0, 0.20.1, 0.20.2).
+ * different fact, declared in `dsh-plugin.json` `compat.hosts` and checked against `specs/tui-hosts.json`.
  */
 export const PANEL_CSV_HOST_OWNED_SINCE = "0.16.1"
 
@@ -3313,7 +3319,7 @@ export function createTuiAdapter(ctx: PluginContextLike, options: TuiAdapterOpti
       ;(options.hostInputLog ?? defaultHostInputLog)(
         result.input === undefined
           ? `[mpd-tui-adapter] host contact ABSENT: ${hostState.detail ?? ""} — the surfaces that need it stay inactive`
-          : `[mpd-tui-adapter] host contact bound: ${hostState.root ?? "?"} (${HOST_UI_MODULE})`,
+          : `[mpd-tui-adapter] host contact bound: ${hostState.root ?? "?"} (${result.modulePath ?? HOST_UI_MODULE})`,
       )
     } catch {
       // A diagnostic must never break a boot.
@@ -3822,9 +3828,9 @@ export function createTuiAdapter(ctx: PluginContextLike, options: TuiAdapterOpti
         }
         // The ids THIS activation had registered before the call, so the id the host composes can be
         // DISCOVERED from the read-back: the `<pluginId>` half is the host's, not ours to predict.
-        /** The ids visible to this activation before the registration. */
-        const before = new Set((typeof registry.list === "function" ? registry.list() ?? [] : []).map((row) => row.id))
         try {
+          /** A host may reject the caller during the initial read as well as during registration. */
+          const before = new Set((typeof registry.list === "function" ? registry.list() ?? [] : []).map((row) => row.id))
           // The identity is the INJECTED SCOPE — the calling activation. The host's own
           // `requirePluginCaller` refuses a consumer ctx, and the same mistake made every
           // `tuiStatus` registration silently refuse on 0.12.0 (see `setStatus`).
@@ -4098,12 +4104,14 @@ export const SERVICE_NAME = "mpdTui"
  *
  * This never throws: a ctx whose `get` is broken (a scoped proxy, a test double) falls back.
  * @param ctx - the plugin context.
+ * @param options Request local bindings when registrations belong to this activation. A sibling's
+ *   already-injected service can have a different owner from the live caller on bundled TUI hosts.
  * @returns the mounted adapter, or a row-private one over the same ctx.
  */
-export function resolveTuiAdapter(ctx: PluginContextLike): TuiAdapter {
+export function resolveTuiAdapter(ctx: PluginContextLike, options: { activationLocal?: boolean } = {}): TuiAdapter {
   /** The ctx's own `get`, captured so it is called with the ctx as its receiver. */
   const get = ctx !== undefined && ctx !== null && typeof ctx.get === "function" ? ctx.get : undefined
-  if (get !== undefined) {
+  if (!options.activationLocal && get !== undefined) {
     try {
       /** The mounted adapter when one is provided and ACTIVE, else undefined. */
       const mounted = get.call(ctx, SERVICE_NAME)

@@ -34,6 +34,7 @@
 // Exit: 0 on success (a dry run that prints, or a write that lands); 1 on an invalid preset id, an
 //       unusable target, or a self-test arm that does not hold.
 
+import { resolveTuiModule } from "../packages/mpd-tui-adapter-plugin/src/host-module.ts"
 import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
@@ -162,17 +163,19 @@ function profileDir(plan: Plan): string {
 /**
  * The installed dsh-tui's own preference module, when this machine has one.
  * @param plan The resolved plan, whose `dshHome` holds the profiles to scan.
- * @returns The absolute path of `presetPrefs.js`, or undefined when no installed copy declares one.
+ * @returns The package root and the standalone or bundled preference writer, or undefined when no installed copy declares one.
  */
-function installedPrefsModule(plan: Plan): string | undefined {
+function installedPrefsModule(plan: Plan): { root: string; file: string } | undefined {
   /** The profiles directory to scan for an installed dsh-tui. */
   const profiles: string = join(plan.dshHome, "profiles")
   if (!existsSync(profiles)) return undefined
   for (const entry of readdirSync(profiles, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue
-    /** The candidate module inside this profile's dsh-tui copy. */
-    const candidate: string = join(profiles, entry.name, "node_modules", "@deepseek-harness-tui", "dsh-tui", "lib", "types", "presetPrefs.js")
-    if (existsSync(candidate)) return candidate
+    /** The profile owns the host whose writer the self-test measures. */
+    const root = join(profiles, entry.name, "node_modules", "@deepseek-harness-tui", "dsh-tui")
+    /** From 0.21 the writer is exported by a content-named chunk. */
+    const file = resolveTuiModule(root, "presetPrefs")
+    if (existsSync(file)) return { root, file }
   }
   return undefined
 }
@@ -309,24 +312,22 @@ async function selfTest(): Promise<never> {
   /** The plan used to locate an installed dsh-tui copy (the real home, read-only). */
   const plan: Plan = planOf(["--profile", DEFAULT_PROFILE])
   /** The installed preference module, or undefined when this machine has no dsh-tui. */
-  const prefsModule: string | undefined = installedPrefsModule(plan)
+  const prefsModule = installedPrefsModule(plan)
   if (prefsModule === undefined) {
-    console.log(PREFIX + " self-test SKIP (f) byte-parity with the installed dsh-tui: no presetPrefs.js found under " + join(plan.dshHome, "profiles") + " — install dsh-tui to exercise this arm")
+    console.log(PREFIX + " self-test SKIP (f) byte-parity with the installed dsh-tui: no preset preference module found under " + join(plan.dshHome, "profiles") + " — install dsh-tui to exercise this arm")
   } else {
     /** The directory the installed writer is pointed at, so this arm writes only in the sandbox. */
     const referenceDir: string = join(base, "reference-home")
     /** The installed module's `writePresetPref`, invoked through a dynamic import of its real path. */
-    const mod = await import(pathToFileURL(prefsModule).href) as { writePresetPref?: (preset: string, dir?: string) => boolean }
+    const mod = await import(pathToFileURL(prefsModule.file).href) as { writePresetPref?: (preset: string, dir?: string) => boolean }
     /** The installed writer's verdict; false means it could not write and the arm cannot compare. */
     const ok: boolean = typeof mod.writePresetPref === "function" && mod.writePresetPref(DEFAULT_PRESET, referenceDir) === true
     /** The bytes dsh-tui's OWN writer produced. */
     const theirs: string = ok ? readFileSync(join(referenceDir, TUI_PREF_FILENAME), "utf8") : "(not written)"
-    /** The installed dsh-tui's package directory, three levels above its `lib/types/<file>`. */
-    const tuiPackage: string = dirname(dirname(dirname(prefsModule)))
     /** The installed dsh-tui version, printed so the arm names the build it mirrored. */
     let tuiVersion: string = "(version unknown)"
     try {
-      tuiVersion = String(JSON.parse(readFileSync(join(tuiPackage, "package.json"), "utf8")).version)
+      tuiVersion = String(JSON.parse(readFileSync(join(prefsModule.root, "package.json"), "utf8")).version)
     } catch { /* an unreadable manifest keeps the placeholder rather than failing the arm */ }
     arm("(f) byte parity with the installed dsh-tui@" + tuiVersion + " writer", ok && theirs === written, "theirs=" + JSON.stringify(theirs) + "; ours=" + JSON.stringify(written))
   }

@@ -1,0 +1,239 @@
+// Replay with the pinned host and an offline provider. No credentials or personal profile are read.
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createServer as tcpServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { messagesTextEvents, messagesToolUseEvents, readWireRequest, writeMessagesSse } from '../skills/dsh-qa/scripts/lib/messages-sse.ts';
+import { decodeSessionLog } from '../skills/dsh-qa/scripts/lib/session-evidence.ts';
+import { assertSessionsSandboxed, sandboxWorkspace } from '../skills/dsh-qa/scripts/lib/workspace-isolation.ts';
+
+function userTexts(messages) {
+  return messages.filter(message => message.role === 'user').flatMap(message => typeof message.content === 'string'
+    ? [message.content] : (message.content ?? []).filter(block => block.type === 'text').map(block => block.text));
+}
+
+function recordsOf(dshHome, id) {
+  const sessions = join(dshHome, 'sessions');
+  if (!existsSync(sessions) || !id) return [];
+  const log = readdirSync(sessions, { recursive: true }).find(path => path.includes('/' + id + '/') && path.endsWith('.jsonl.zstd'));
+  return log ? decodeSessionLog(join(sessions, log)).text.trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
+}
+
+function toolReceipts(records) {
+  return records.filter(event => event.type === 'tool/call').map(event => {
+    const result = records.find(record => record.type === 'tool/result' && record.data.message.toolCallId === event.data.callId);
+    return {
+      name: event.data.name, id: event.data.callId, seq: event.seq, turn: event.data.turn,
+      args: typeof event.data.arguments === 'string' ? JSON.parse(event.data.arguments) : event.data.arguments,
+      error: result?.data.message.isError, info: result?.data.error, replyAt: result?.time,
+      reply: result?.data.message.content.map(block => block.text).join('').slice(0, 550),
+    };
+  });
+}
+
+const [mode, resultPath] = process.argv.slice(2);
+if (mode === '--self-test') {
+  assert.deepEqual(userTexts([{ role: 'user', content: [{ type: 'text', text: 'fixture' }] }, { role: 'assistant', content: 'ignore' }]), ['fixture']);
+  const error = { name: 'SubagentError', code: 'ACTIVATION_LIMIT_REACHED' };
+  const [receipt] = toolReceipts([{ type: 'tool/call', data: { name: 'send_message', callId: 'call', turn: 1, arguments: '{}' } },
+    { type: 'tool/result', data: { error, message: { toolCallId: 'call', isError: true, content: [{ text: 'receipt' }] } } }]);
+  assert.equal(receipt.error, true);
+  assert.deepEqual(receipt.info, error);
+  process.exit(0);
+}
+assert(resultPath && ['red', 'green'].includes(mode));
+assert(!existsSync(resultPath), 'choose a fresh evidence path');
+const root = process.cwd();
+const sandbox = mkdtempSync(join(tmpdir(), '.qa-wake-after-dependencies-' + mode + '-'));
+const workspace = sandboxWorkspace(sandbox);
+const home = join(sandbox, 'home');
+const dshHome = join(sandbox, 'dsh');
+const profile = join(dshHome, 'profiles', 'w');
+const packages = join(profile, 'node_modules', '@mpd-dsh');
+for (const path of [home, packages, join(workspace, '.mpd')]) mkdirSync(path, { recursive: true });
+symlinkSync(root, join(packages, 'mpd'), 'dir');
+writeFileSync(join(profile, 'package.json'), JSON.stringify({ name: 'dsh-profile-w', private: true,
+  dependencies: { '@mpd-dsh/mpd': 'link:' + root }, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@mpd-dsh/mpd'] } } }));
+writeFileSync(join(workspace, '.mpd/mpd.jsonc'), JSON.stringify({ delegation: { gate: 'allow' }, team: { gate: 'off', reteam: { enabled: false } }, goal: { enabled: false, autoAnchor: false } }));
+const env = { PATH: process.env.PATH, HOME: home, DSH_HOME: dshHome, TMPDIR: sandbox, DEEPSEEK_API_KEY: 'loopback-only-fixture' };
+const hostVersion = spawnSync('dsh', ['--version'], { cwd: workspace, env, encoding: 'utf8' });
+assert.equal(hostVersion.stdout.trim(), '0.2.2-rc.5');
+
+const plan = (args) => ({ name: 'agent_teams_plan', args });
+const add = name => plan({ action: 'add_member', member: { name, prompt: 'Follow the fixture model decisions.' } });
+const create = (subject, owner, blocked_by) => plan({ action: 'create_task', task: { subject, owner, blocked_by, description: 'QA acceptance' } });
+const calls = [plan({ action: 'create', name: 'Capacity fixture', description: 'Pinned native capacity regression' }),
+  add('QA predecessor'), add('QA dependent'), create('predecessor', 'QA predecessor', []),
+  create('dependent', 'QA dependent', ['T1']), create('unrelated root', 'QA predecessor', []), plan({ action: 'approve' }),
+  { name: 'agent_teams_dispatch', args: { action: 'run', limit: 1 } },
+  { name: 'subagent', args: { name: 'capacity-blocker', description: 'Hold one activation slot', prompt: 'QA_HOLD_CAPACITY' } }];
+const expectedRefusal = { name: 'SubagentError', code: 'ACTIVATION_LIMIT_REACHED' };
+const blockerReleased = Promise.withResolvers();
+const predecessorReleased = Promise.withResolvers();
+let blockerRunning = false;
+let probeFinished = false;
+let probeReceipt;
+let automaticRefusal;
+let beforeRelease;
+let blockerEndedAt;
+let captainStep = 0;
+let captainId = '';
+let boardPath = '';
+let workerId = '';
+let hostExit;
+let cookie = '';
+let failure = '';
+let isolation;
+let promptCount = 0;
+let providerFailure;
+const workerSteps = new Map();
+const trace = [];
+
+function readBoard() {
+  if (!boardPath) {
+    const dir = join(workspace, '.mpd/team/teams');
+    const entry = existsSync(dir) && readdirSync(dir).find(name => name.endsWith('.json'));
+    if (!entry) return undefined;
+    boardPath = join(dir, entry);
+  }
+  return JSON.parse(readFileSync(boardPath, 'utf8'));
+}
+
+async function until(label, predicate, ms = 8000) {
+  const untilAt = Date.now() + ms;
+  while (Date.now() < untilAt) {
+    if (hostExit) throw Error(`host exited awaiting ${label} ${JSON.stringify(hostExit)}`);
+    if (providerFailure) throw providerFailure;
+    const value = await predicate();
+    if (value) return value;
+    await delay(35);
+  }
+  throw Error('timed out awaiting ' + label);
+}
+
+const provider = createServer((request, response) => void (async () => {
+  let body = '';
+  for await (const chunk of request) body += chunk;
+  const wire = readWireRequest(body);
+  const users = userTexts(wire.messages);
+  let call;
+  let actor = 'worker boot';
+  const assignment = users.join('\n').match(/You have been assigned shared task (T\d+):/g)?.at(-1)?.match(/T\d+/)?.[0];
+  if (users.includes('QA_HOLD_CAPACITY')) {
+    actor = 'capacity blocker';
+    blockerRunning = true;
+    await blockerReleased.promise;
+  } else if (wire.toolNames.length > 0 && users.includes('QA_DEPENDENCY_CAPTAIN')) {
+    actor = 'captain';
+    if (captainStep < calls.length) {
+      call = calls[captainStep++];
+      if (call.args.action === 'run') {
+        await until('both workers finished their boot turns', () => readBoard()?.members.length === 2 && readBoard().members.every(member => recordsOf(dshHome, member.executorRef).some(event => event.type === 'turn/end')));
+        await delay(150);
+      }
+    } else if (captainStep === calls.length) {
+      await until('second activation running', () => blockerRunning);
+      captainStep++;
+      call = { name: 'send_message', args: { agent: readBoard().members[1].executorRef, message: 'QA_CAPACITY_CONTROL' } };
+    } else if (!probeFinished) {
+      probeFinished = true;
+    }
+  } else if (assignment && wire.toolNames.length > 0) {
+    actor = assignment;
+    const count = workerSteps.get(assignment) ?? 0;
+    workerSteps.set(assignment, count + 1);
+    if (count === 0) {
+      if (assignment === 'T1') await until('public capacity probe completed', () => probeFinished);
+      call = { name: 'agent_teams_task', args: { action: 'complete', task_id: assignment } };
+    } else if (assignment === 'T1') {
+      await predecessorReleased.promise;
+    }
+  }
+  if (call) assert(wire.toolNames.includes(call.name), `${actor} did not receive ${call.name}`);
+  trace.push({ at: Date.now(), actor, tool: call?.name });
+  writeMessagesSse(response, call ? messagesToolUseEvents('qa_dag_' + trace.length, call.name, call.args) : messagesTextEvents('QA turn finished.'));
+})().catch(error => { providerFailure = error; response.writeHead(500); response.end(); }));
+await new Promise(resolveListen => provider.listen(0, '127.0.0.1', resolveListen));
+const overlay = join(sandbox, 'route.yml');
+writeFileSync(overlay, `- id: subagent\n  config:\n    maxActiveSubagents: 2\n- id: llm-deepseek\n  config:\n    baseURL: http://127.0.0.1:${provider.address().port}/v1\n    apiKeyEnv: DEEPSEEK_API_KEY\n`);
+const socket = tcpServer();
+await new Promise(resolveListen => socket.listen(0, '127.0.0.1', resolveListen));
+const port = socket.address().port;
+await new Promise(resolveClose => socket.close(resolveClose));
+const bootPath = join(sandbox, 'boot.log');
+const output = openSync(bootPath, 'w');
+const host = spawn('dsh', ['--profile', 'w', '--patch', overlay, '--port', String(port), '--no-open'], { cwd: workspace, env, stdio: ['ignore', output, output] });
+const exited = new Promise(resolveExit => host.on('exit', (code, signal) => { hostExit = { code, signal }; resolveExit(); }));
+
+async function rpc(method, request) {
+  const response = await fetch(`http://127.0.0.1:${port}/api/${method}`, { method: 'POST', headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({ type: 'client-request', rpcId: randomUUID(), method, payload: { args: { request } } }), signal: AbortSignal.timeout(8000) });
+  const value = await response.json();
+  assert(response.ok && !value.error && value.result?.ok !== false, `RPC ${method} failed`);
+  return value.result?.value ?? value.result;
+}
+
+try {
+  await until('mounted Web host', async () => {
+    const token = readFileSync(bootPath, 'utf8').match(/token=([A-Za-z0-9_-]+)/)?.[1];
+    if (!token) return false;
+    const response = await fetch(`http://127.0.0.1:${port}/?token=${token}`, { redirect: 'manual', signal: AbortSignal.timeout(1200) });
+    cookie = response.headers.getSetCookie().map(header => header.split(';')[0]).join('; ');
+    return cookie;
+  }, 20000);
+  captainId = (await rpc('session/create', { cwd: workspace, agentPreset: 'mpd' })).sessionId;
+  promptCount++;
+  await rpc('session/prompt', { requestId: randomUUID(), sessionId: captainId, mode: 'queue', content: [{ type: 'text', text: 'QA_DEPENDENCY_CAPTAIN' }] });
+  workerId = await until('dependent worker recorded', () => readBoard()?.members?.[1]?.executorRef);
+  probeReceipt = await until('public send_message refusal', () => toolReceipts(recordsOf(dshHome, captainId)).find(receipt => receipt.name === 'send_message' && receipt.error !== undefined));
+  assert.equal(probeReceipt.error, true, JSON.stringify(probeReceipt));
+  assert.deepEqual(probeReceipt.info, expectedRefusal, JSON.stringify(probeReceipt));
+  await until('public member close committed', () => readBoard()?.tasks.find(row => row.id === 'T1')?.status === 'completed');
+  const teamLog = join(workspace, '.mpd/logs/mpd-team-core.log');
+  automaticRefusal = await until('automatic T2 admission refused', () => existsSync(teamLog) && readFileSync(teamLog, 'utf8').split('\n').find(line => line.includes('/T2:') && (line.includes('subagent limit reached') || line.includes('ACTIVATION_LIMIT_REACHED'))));
+  const assignmentEvents = () => recordsOf(dshHome, workerId).filter(event => event.type === 'user/message'
+    && event.data.content?.some(block => block.text?.includes('You have been assigned shared task T2:')));
+  beforeRelease = { state: readBoard().tasks.find(row => row.id === 'T2')?.status, acceptedAssignments: assignmentEvents().length };
+  assert.deepEqual(beforeRelease, { state: 'pending', acceptedAssignments: 0 });
+  const blockerId = recordsOf(dshHome, captainId).find(event => event.type === 'subagent/catalog' && event.data.name === 'capacity-blocker')?.data.childId;
+  assert(blockerId, 'blocker did not occupy a slot under the original captain');
+  blockerReleased.resolve();
+  blockerEndedAt = await until('capacity blocker turn ended', () => recordsOf(dshHome, blockerId).find(event => event.type === 'turn/end')?.time);
+  await until('T2 close after capacity release', () => readBoard()?.tasks.find(row => row.id === 'T2')?.status === 'completed', 4000);
+  await delay(1100);
+  assert.equal(assignmentEvents().length, 1);
+  assert(assignmentEvents()[0].time >= blockerEndedAt, 'assignment preceded capacity release');
+  assert.equal(readBoard().tasks.find(row => row.id === 'T3')?.status, 'pending');
+  assert.equal(toolReceipts(recordsOf(dshHome, captainId)).filter(receipt => receipt.name === 'agent_teams_dispatch').length, 1);
+} catch (error) {
+  failure = error.message;
+} finally {
+  isolation = assertSessionsSandboxed(dshHome, sandbox);
+  const captain = recordsOf(dshHome, captainId);
+  const board = readBoard();
+  const worker = recordsOf(dshHome, workerId || board?.members?.[0]?.executorRef);
+  const result = { mode, failure, version: hostVersion.stdout.trim(), isolation: isolation.ok, promptCount,
+    distSha256: createHash('sha256').update(readFileSync('packages/mpd-team-core-plugin/dist/index.js')).digest('hex'),
+    probeReceipt, automaticRefusal, beforeRelease, blockerEndedAt,
+    finalBoard: board?.tasks.map(({ id, status, owner }) => ({ id, status, owner })),
+    assignments: worker.filter(event => event.type === 'user/message' && event.data.content?.some(block => block.text?.includes('You have been assigned shared task T2:'))).map(({ seq, time }) => ({ seq, time })),
+    workerReceipts: toolReceipts(worker), dispatchCalls: toolReceipts(captain).filter(receipt => receipt.name === 'agent_teams_dispatch').length };
+  if (!isolation.ok && !failure) failure = 'session isolation failed';
+  predecessorReleased.resolve();
+  blockerReleased.resolve();
+  host.kill('SIGTERM');
+  await Promise.race([exited, delay(1200)]);
+  if (!hostExit) { host.kill('SIGKILL'); await exited; }
+  closeSync(output);
+  provider.closeAllConnections();
+  await new Promise(resolveClose => provider.close(resolveClose));
+  rmSync(sandbox, { recursive: true, force: true });
+  writeFileSync(resultPath, JSON.stringify({ ...result, failure }, null, 2) + '\n', { flag: 'wx' });
+  console.log(JSON.stringify({ ...result, failure }));
+}
+process.exitCode = failure ? 1 : 0;

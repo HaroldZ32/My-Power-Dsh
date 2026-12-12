@@ -166,8 +166,8 @@ test("the two rows' copies agree, and the depth sentence is identical (source-le
   // And the boundary itself: depth 1 open (the cell planner's shape), depth 2 refused.
   expect(consultDepthRefusal({ session: { header: { delegationDepth: 1 } } })).toBeUndefined()
   expect(String(consultDepthRefusal(deep))).toContain("mpd_workmate_spawn")
-  // THE SEPARATION IS INTENTIONAL: the read-only guarantee is exactly ten names (§D2.7).
-  expect(READONLY_DENY).toHaveLength(10)
+  // THE SEPARATION IS INTENTIONAL: the read-only guarantee is exactly eleven names (§D2.7).
+  expect(READONLY_DENY).toHaveLength(11)
 })
 
 test("THE WIRING: mpd_workmate_spawn refuses a depth-2 caller and starts NO child, while depth 1 still spawns", async () => {

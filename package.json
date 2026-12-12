@@ -3,7 +3,7 @@
   "private": false,
   "type": "module",
   "buildToolchain": "bun@1.4.0",
-  "version": "0.21.1",
+  "version": "0.22.0",
   "description": "A DeepSeek Harness plugin bundle: an eleven-role specialist roster, a durable workmate library, team staging with a shared board, and native dsh-Go panels and tool cards.",
   "keywords": [
     "dsh",
@@ -30,7 +30,7 @@
   },
   "engines": {
     "node": ">=24.9.0",
-    "dsh": ">=0.2.1-rc.5 <0.3.0-0"
+    "dsh": ">=0.2.1-rc.5 <0.3.0-0 || 0.3.0-alpha.1 || 0.3.0-rc.1"
   },
   "publishConfig": {
     "access": "public"

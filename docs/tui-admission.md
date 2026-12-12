@@ -80,19 +80,9 @@ contract and permission registries and all eleven admission-decision source file
 the two tags** (the guide's blob is `6b9dfd3…`, 99,723 B; `permissions-0.1.json` is `f36cb6e…`), so the
 0.19.0 move required no admission rework.
 
-**This release moves the band to five hosts, with `0.20.2` as the target.** `0.20.2` is a
-COORDINATE-ONLY move over `0.20.1` (wave contract §3 F7–F9: every `@deepseek-ai/dsh-*` peer `||`-chain
-gains `|| 0.2.2-rc.4 || 0.2.2-rc.5`, the exactly-pinned `dsh-web` / `dsh-web-deepseek-api` move
-`0.2.2-rc.3` → `0.2.2-rc.5`, `lib/types/api.d.ts` and `lib/types/panels.d.ts` are byte-identical,
-`tuiPanels` is present at `TUI_PANEL_API_VERSION = 1`, and `cordis.patch.yml` is length-identical at
-24,831 chars with identical head/tail), and `compat.hosts` in both manifests
-plus `specs/tui-hosts.json` now carry `0.18.0`, `0.19.0`, `0.20.0`, `0.20.1` and `0.20.2` as one identical
-sorted set, with `dsh-distribution.json`'s `host-tui` ref at `0.20.2`. **The pairing law is part of the
-claim** (F9): harness rc.4/rc.5 running on TUI `0.20.1` is OUTSIDE that release's declared peer contract
-and produces a boot drift warning, so the two pins MUST move together and there is no admissible partial
-move. **This page makes no measured admission claim for `0.20.2`:** the dated records below are the
-`0.19.0`, `0.20.0` and `0.20.1` measurements, this wave's own `verify:gates` transcript belongs to the
-verification lane under `evidence/release/v0.21.0/`, and no live TTY capture of `0.20.2` is claimed here.
+This checkout pairs **DSH 0.3.0-alpha.1** with **DSH-TUI 0.21.0**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`. For Web only, MPD also supports DSH `0.3.0-rc.1`. Its plugin manager rejects TUI `0.21.0` because the TUI peer ranges stop at `0.3.0-alpha.1`. For the earlier pair, use DSH `0.2.2-rc.5` with TUI `0.20.2`.
+
+TUI 0.21.0 publishes JavaScript under `lib/bundle` and declarations under `lib/types`. MPD resolves bundled entries and labelled chunks while retaining the standalone JavaScript paths used through 0.20.2. Both manifests and `specs/tui-hosts.json` list six hosts. For standalone admission tests, provide the host’s DSH peers alongside it as in `.github/workflows/gates.yml`.
 
 **Measured on the `0.20.0` generation (2026-11-14), in `verify:gates` on the pinned host:**
 `tui-admission` exited 0 with
@@ -293,7 +283,7 @@ either changes, the gate fails and this page must move with it.
 **The host arm runs the host's own chain.** With a host installed, both manifests' BYTES go through the
 host's OWN `parseManifest` (never a `JSON.parse` substitute), then the host's `loadSpecData` with its
 registry self-checks, `createContractIndex`, `validatePlugin`, `projectManifest` and `negotiate` against
-the host's own `buildLegacyHostDescriptor` built from `HOST_SUPPORTED_CONTRACTS`. Each manifest must
+the host descriptor. On 0.21 the gate calls the public plugin host’s `describe()` in an isolated Cordis context. Earlier hosts expose `buildLegacyHostDescriptor` directly. Both paths check `HOST_SUPPORTED_CONTRACTS`. Each manifest must
 answer `compatible`.
 
 **A skip is never a pass (D5).** The host is discovered from `MPD_DSH_TUI_HOST`, `DSH_TUI_ROOT`, every

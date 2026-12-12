@@ -1,0 +1,191 @@
+{
+  "verdict": "PASS",
+  "candidate": {
+    "commit": "6bc630abb3bfc857fad198ce79826922645adc57",
+    "tree": "16578ca0ee15980c61cf9500c199a3dac54d724e"
+  },
+  "integrity": {
+    "sha": "6bc630abb3bfc857fad198ce79826922645adc57",
+    "tree": "16578ca0ee15980c61cf9500c199a3dac54d724e",
+    "trackedEntries": 41238,
+    "trackedBytes": 1602996916,
+    "trackedContentSha256": "0423dbbdfbc610aa4570cc58e917e30af7625ef8466d567e1838b9a5ba2f2ed6",
+    "allTrackedModesAndBytesMatchGit": true,
+    "candidateDigestReadAt": [
+      "2026-12-02T03:40:30.349Z",
+      "2026-12-02T03:42:50.252Z",
+      "2026-12-02T03:49:41.748Z"
+    ],
+    "frozenGateCheckoutCheckedAt": [
+      "2026-12-02T03:46:22.718Z",
+      "2026-12-02T03:48:09.694Z"
+    ],
+    "temporaryGateMirrorsRemaining": 0
+  },
+  "toolchain": {
+    "bun": "1.4.0",
+    "nativeDsh": "0.2.2-rc.5",
+    "node": "v24.21.0",
+    "git": "2.53.0"
+  },
+  "gate": {
+    "result": {
+      "path": "../20261202T034612Z-gates/result.json",
+      "sha256": "c22b3110def4d332bc7b39de70587f20fc410766205deda03d647b18940861ce"
+    },
+    "log": {
+      "path": "../20261202T034612Z-gates/output.log",
+      "sha256": "0f8720b8ae24b0f2fced762924a99674e62cc4a525dac0943a6ae499f226c11d"
+    },
+    "loopId": "loop-20261202T034622-19e3ea",
+    "evidenceId": "ev-20261202T034622-519c6d",
+    "recordId": "rec-20261202T034809-19772f",
+    "writerId": "21452868-3e25-4725-b4de-886cc676fd39",
+    "verifierId": "79213845-9cb3-4b54-a20b-6493dc058b4d",
+    "basis": "blind",
+    "frozenContractSha256": "199a4ab4f68fe954e83b48ee7c45f895bca746862ac68fa2a3a400fd6c723bfb",
+    "frozenTableSha256": "9235cc76443dab1f8e59dd4db6f7454f6190881332d97a3cbedfa1de776fc916",
+    "freeze": "frozen",
+    "rawLogSha256VerifiedInsideSandbox": "ae054624915ae2945da63c9ecc7f9daa0443a8ec4a96dc961159f83f4e20bf83",
+    "exits": {
+      "targeted": 0,
+      "root": 0,
+      "typecheck": 0,
+      "qa": 0,
+      "codegraph": 0,
+      "comments": 0,
+      "docs": 0,
+      "dist": 0
+    }
+  },
+  "counts": {
+    "targeted": {
+      "passed": 161,
+      "skipped": 0,
+      "failed": 0,
+      "files": 6
+    },
+    "root": {
+      "passed": 4442,
+      "skipped": 6,
+      "failed": 0,
+      "files": 295
+    },
+    "qa": {
+      "passed": 54,
+      "skipped": 4,
+      "failed": 0
+    },
+    "dist": {
+      "fresh": 35,
+      "expected": 35,
+      "unmapped": 1
+    }
+  },
+  "targetedRecoveryProof": {
+    "path": "packages/mpd-worktree-plugin/test/worktree.test.ts",
+    "symbol": "PR124 worktree review",
+    "passingCases": [
+      "(pass) PR124 worktree review > 4763984480 rolls back an authenticated stage before applying new branch protection",
+      "(pass) PR124 worktree review > 4763984480 restores a formerly present protected checkout after rmdir and preserves a genuinely missing checkout",
+      "(pass) PR124 worktree review > 4763984480 restores a newly protected checkout after a second process dies before journaling",
+      "(pass) PR124 worktree review > 4763984480 resumes after journaling the replacement and again after promoting it",
+      "(pass) PR124 worktree review > 4763984480 retains private data and the journal after a prepare interruption with a foreign object",
+      "(pass) PR124 worktree review > 4763984480 retains private data and the journal after a journal interruption with a foreign object",
+      "(pass) PR124 worktree review > 4763984480 retains the empty private stage when the original Git index no longer matches"
+    ]
+  },
+  "native": [
+    {
+      "mode": "signed-upgrade",
+      "exit": 0,
+      "result": {
+        "path": "../20261202T034030Z-signed-upgrade/result.json",
+        "sha256": "d277b399ce79b66ea66b64da06abd8d224dadd8b743a4bfda54794f37d4b17ec"
+      },
+      "log": {
+        "path": "../20261202T034030Z-signed-upgrade/output.log",
+        "sha256": "0577bd2d65ee373e096401fd0a7cec17466ba94557cd6fb7b94655a8593ec58f"
+      }
+    },
+    {
+      "mode": "legacy-adoption",
+      "exit": 0,
+      "result": {
+        "path": "../20261202T034030Z-legacy-adoption/result.json",
+        "sha256": "f14842c9f99e89b4b38b59d4883f0d69ec2a2a2b1f320509853681aae9925bc2"
+      },
+      "log": {
+        "path": "../20261202T034030Z-legacy-adoption/output.log",
+        "sha256": "13c41938fe4a71fcd8da49fdae0f206dec14ce3f8e5e150c08605e2a7a6493c6"
+      }
+    },
+    {
+      "mode": "explicit",
+      "exit": 0,
+      "result": {
+        "path": "../20261202T034030Z-explicit/result.json",
+        "sha256": "4a0c7e5c10662485f5b6ac01530ed7aba30958d6cde12aac5f0afbbfcbfa3d27"
+      },
+      "log": {
+        "path": "../20261202T034030Z-explicit/output.log",
+        "sha256": "2581292a7a46d49e0a3d83d66c4373d5f201ecca1c05e86d0f4f9d6c86f3ff9b"
+      }
+    },
+    {
+      "mode": "automatic",
+      "exit": 0,
+      "result": {
+        "path": "../20261202T034030Z-automatic/result.json",
+        "sha256": "8961a744e497de34b8f0063db51efa20021b0f7c2facef231c6f5bbe53cf2cee"
+      },
+      "log": {
+        "path": "../20261202T034030Z-automatic/output.log",
+        "sha256": "a82e0761c6348960ec06d8db3ff26c75a850b553de785672a6db23bd4e3b6367"
+      }
+    }
+  ],
+  "priorAcceptance": {
+    "commit": "88b4bc66ab3f46bd572715543951fc7732149775",
+    "tree": "74514c13c363866103236308bf34cf71e3df1d07",
+    "stamp": "20261202T033143Z-integrity"
+  },
+  "baseline": "../20261202T030244Z-baseline-round-one/claims.md",
+  "retries": [
+    {
+      "attempt": "initial wrapper",
+      "exit": 1,
+      "observation": "Concurrent staging of acceptance evidence tripped the original gate wrapper’s post-run whole-checkout cleanliness guard before export. All four native arms and the candidate byte-and-mode check completed."
+    },
+    {
+      "attempt": "first exported frozen gate",
+      "result": {
+        "path": "../20261202T034334Z-gates/result.json",
+        "sha256": "d00214ba15661c18ccbc1115f72094f15bc5df1d2c0b07e77192e08421f6b78c"
+      },
+      "log": {
+        "path": "../20261202T034334Z-gates/output.log",
+        "sha256": "257499d5fb0eadbfc01366afb49d05798b669ee7368bff7f40893f9bfe3f60de"
+      },
+      "loopId": "loop-20261202T034341-84a514",
+      "evidenceId": "ev-20261202T034341-7dc9c1",
+      "exit": 1,
+      "record": "PASS withheld",
+      "root": {
+        "passed": 4441,
+        "skipped": 6,
+        "failed": 1,
+        "files": 295
+      },
+      "failure": "(fail) W-a — one data frame refreshes the panel on the BUILT artifact > one frame re-reads the routes while the fallback interval never fires",
+      "observation": "The test and bundle package were unchanged from the prior accepted commit. The failure did not repeat in the identical frozen gate rerun. Its cause was not established."
+    }
+  ],
+  "bounds": [
+    "Native DSH SDK with disposable Git fixtures, a loopback model and isolated HOME, DSH home and session workspace.",
+    "Four native modes used the existing fixtures. The SIGKILL sub-boundaries were exercised by the targeted Git integration tests.",
+    "The acceptance used the frozen contract, docs, tests and black-box evidence. Product source and its diff were unread.",
+    "Older-host and external executor compatibility, credentialed providers, installed-package release and Docker were outside this task. Root and QA report skips. Dist lists one unmapped artifact.",
+    "Only trailing ASCII spaces were removed from the explicit and adoption output logs before the final gate bound their hashes. Structured native results were unchanged."
+  ]
+}

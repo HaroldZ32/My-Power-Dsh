@@ -2,16 +2,12 @@
 
 **English** | [中文](./tui.zh-CN.md)
 
-This page describes the **DSH-TUI edition** of the my-power-dsh bundle: what it ships, how to
-install it, what the per-package compatibility measurement found, and what it explicitly does
-**not** claim. It targets `@deepseek-harness-tui/dsh-tui` **0.20.2** and its built-in admission
-profile. 0.20.2 is a COORDINATE-ONLY move over 0.20.1 (wave contract §3 F7–F9: every
-`@deepseek-ai/dsh-*` peer `||`-chain gains `|| 0.2.2-rc.4 || 0.2.2-rc.5`, the exactly-pinned `dsh-web` /
-`dsh-web-deepseek-api` move `0.2.2-rc.3` → `0.2.2-rc.5`, and `lib/types/api.d.ts` /
-`lib/types/panels.d.ts` are byte-identical) and its declared
-peer bands top out at DeepSeek Harness **`0.2.2-rc.5`** while still admitting `0.2.2-rc.3`,
-`0.2.2-rc.2`, `0.2.2-rc.1` and `0.2.1-rc.5`. **§11.17 is this wave's amendment**: it records the move, the
-carriers it touched and the declared bounds. **§11.16 stays readable as history**: it recorded the move to
+This checkout pairs **DSH 0.3.0-alpha.1** with **DSH-TUI 0.21.0**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`. For Web only, MPD also supports DSH `0.3.0-rc.1`. Its plugin manager rejects TUI `0.21.0` because the TUI peer ranges stop at `0.3.0-alpha.1`. For the earlier pair, use DSH `0.2.2-rc.5` with TUI `0.20.2`.
+
+TUI 0.21.0 publishes JavaScript under `lib/bundle` and declarations under `lib/types`. MPD resolves bundled entries and labelled chunks while retaining the standalone JavaScript paths used through 0.20.2.
+
+§11.17 records the previous pairing.
+**§11.16 stays readable as history**: it recorded the move to
 DSH-TUI 0.20.1. **§11.15 stays readable as history**: it recorded the move to
 DSH-TUI 0.20.0. **§11.13 stays readable as history**: it recorded the 0.2.2-rc.1 / DSH-TUI 0.19.0 move. **The pin before it was 0.18.0, and that statement stays readable as history**:
 0.18.0's `dsh-*` bands ran through `0.2.1-rc.4` and `0.2.1-rc.5` (all 36 of them), while 0.17.0's stop

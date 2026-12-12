@@ -1,7 +1,44 @@
 // packages/mpd-tui-adapter-plugin/src/index.ts
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync as readdirSync2, readFileSync as readFileSync2, statSync, writeFileSync } from "node:fs";
+
+// packages/mpd-tui-adapter-plugin/src/host-module.ts
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+var layouts = new Map;
+function resolveTuiModule(root, moduleName, source = moduleName) {
+  const legacy = join(root, "lib", "types", moduleName + ".js");
+  const bundle = join(root, "lib", "bundle");
+  if (existsSync(legacy) || !existsSync(bundle))
+    return legacy;
+  const entry = join(bundle, moduleName + ".js");
+  if (existsSync(entry))
+    return entry;
+  let paths = layouts.get(root);
+  if (paths === undefined) {
+    paths = new Map;
+    const directory = join(bundle, "chunks");
+    if (!existsSync(directory))
+      return legacy;
+    for (const file of readdirSync(directory, { withFileTypes: true })) {
+      if (!file.isFile() || !file.name.endsWith(".js"))
+        continue;
+      const path = join(directory, file.name);
+      for (const match of readFileSync(path, "utf8").matchAll(/^\/\/ src\/([\w./-]+)\.tsx?$/gmu)) {
+        const key = match[1];
+        paths.set(key, paths.has(key) && paths.get(key) !== path ? null : path);
+      }
+    }
+    layouts.set(root, paths);
+  }
+  return paths.get(source) ?? legacy;
+}
+function readPanelOrder(file) {
+  return /^(?:export )?(?:var|const) DEFAULT_SIDE_PANEL_IDS\s*=\s*['"]([\w,-]+)['"]/mu.exec(readFileSync(file, "utf8"))?.[1];
+}
+
+// packages/mpd-tui-adapter-plugin/src/index.ts
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join as join2, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 var name = "mpd-tui-adapter";
 var inject = [];
@@ -77,7 +114,7 @@ function createFileSink(options) {
       return defaultLogRoot();
     }
   };
-  const pathOf = () => join(rootOf(), ".mpd", "logs", fileName);
+  const pathOf = () => join2(rootOf(), ".mpd", "logs", fileName);
   return {
     path: pathOf,
     write(line) {
@@ -86,7 +123,7 @@ function createFileSink(options) {
         mkdirSync(dirname(file), { recursive: true });
         try {
           if (statSync(file).size > cap) {
-            const existing = readFileSync(file, "utf8");
+            const existing = readFileSync2(file, "utf8");
             writeFileSync(file, existing.slice(Math.floor(existing.length / 2)), "utf8");
           }
         } catch {}
@@ -143,7 +180,7 @@ function hostRootCandidates(env = process.env, home = homedir()) {
   for (const anchor of anchors) {
     let dir = anchor;
     for (let level = 0;level < HOST_ANCHOR_LEVELS; level += 1) {
-      roots.push(join(dir, ...HOST_PACKAGE_PATH));
+      roots.push(join2(dir, ...HOST_PACKAGE_PATH));
       const parent = dirname(dir);
       if (parent === dir)
         break;
@@ -154,17 +191,17 @@ function hostRootCandidates(env = process.env, home = homedir()) {
   if (typeof env.DSH_HOME === "string" && env.DSH_HOME.length > 0)
     homes.push(env.DSH_HOME);
   for (const name2 of HOST_HOME_DIRS)
-    homes.push(join(home, name2));
+    homes.push(join2(home, name2));
   for (const root of homes) {
     let entries = [];
     try {
-      entries = readdirSync(join(root, "profiles"), { withFileTypes: true });
+      entries = readdirSync2(join2(root, "profiles"), { withFileTypes: true });
     } catch {
       entries = [];
     }
     for (const entry of entries) {
       if (entry.isDirectory())
-        roots.push(join(root, "profiles", entry.name, ...HOST_PACKAGE_PATH));
+        roots.push(join2(root, "profiles", entry.name, ...HOST_PACKAGE_PATH));
     }
   }
   return [...new Set(roots)];
@@ -174,8 +211,9 @@ async function probeHostInput(candidates) {
   if (candidates.length === 0)
     return { detail: `no candidate host root (no DSH profile carries ${HOST_PACKAGE_PATH.join("/")})` };
   for (const root of candidates) {
-    const file = join(root, HOST_UI_MODULE);
+    let file;
     try {
+      file = resolveTuiModule(root, "ui");
       if (!statSync(file).isFile())
         continue;
     } catch {
@@ -183,17 +221,17 @@ async function probeHostInput(candidates) {
     }
     try {
       const mod = await import(pathToFileURL(file).href);
-      const hook = mod.useStdin;
+      const hook = mod.useStdin ?? mod.ui_exports?.useStdin;
       if (typeof hook !== "function") {
         skew = `${file} carries no useStdin export`;
         continue;
       }
-      return { input: { useStdin: () => hook() }, root };
+      return { input: { useStdin: () => hook() }, root, modulePath: relative(root, file).split("\\").join("/") };
     } catch (error) {
       skew = `${file}: ${String(error?.message ?? error)}`;
     }
   }
-  return { detail: skew.length > 0 ? skew : `no candidate carried a readable ${HOST_UI_MODULE} (${candidates.length} probed)` };
+  return { detail: skew.length > 0 ? skew : `no candidate carried a readable ${HOST_UI_MODULE} or bundled UI (${candidates.length} probed)` };
 }
 function defaultHostInputLog(line) {
   try {
@@ -206,8 +244,9 @@ async function probeHostPrefs(candidates) {
   if (candidates.length === 0)
     return { detail: `no candidate host root (no DSH profile carries ${HOST_PACKAGE_PATH.join("/")})` };
   for (const root of candidates) {
-    const file = join(root, HOST_PREFS_MODULE);
+    let file;
     try {
+      file = resolveTuiModule(root, "tuiDisplayPrefs");
       if (!statSync(file).isFile())
         continue;
     } catch {
@@ -222,7 +261,7 @@ async function probeHostPrefs(candidates) {
       const read = mod.getSidePanelPanels;
       const write = mod.applySidePanelPanels;
       const feed = typeof mod.subscribeSidePanelPanels === "function" ? mod.subscribeSidePanelPanels : undefined;
-      const hostDefault = normalizePanelCsv(typeof mod.DEFAULT_SIDE_PANEL_IDS === "string" ? mod.DEFAULT_SIDE_PANEL_IDS : "");
+      const hostDefault = normalizePanelCsv(typeof mod.DEFAULT_SIDE_PANEL_IDS === "string" ? mod.DEFAULT_SIDE_PANEL_IDS : file === join2(root, HOST_PREFS_MODULE) ? "" : readPanelOrder(file) ?? "");
       return {
         prefs: {
           getSidePanelPanels: () => read(),
@@ -237,7 +276,7 @@ async function probeHostPrefs(candidates) {
       skew = `${file}: ${String(error?.message ?? error)}`;
     }
   }
-  return { detail: skew.length > 0 ? skew : `no candidate carried a readable ${HOST_PREFS_MODULE} (${candidates.length} probed)` };
+  return { detail: skew.length > 0 ? skew : `no candidate carried a readable ${HOST_PREFS_MODULE} or bundled preferences (${candidates.length} probed)` };
 }
 function panelSlugOf(id) {
   const at = id.indexOf(":");
@@ -596,7 +635,7 @@ function defaultPanelKeeperSchedule(run, delayMs) {
 var PANEL_IDS_RECORD_NAME = "mpd-tui-panels.json";
 function readHostPackageVersion(root) {
   try {
-    const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    const manifest = JSON.parse(readFileSync2(join2(root, "package.json"), "utf8"));
     return typeof manifest.version === "string" ? manifest.version : "";
   } catch {
     return "";
@@ -625,8 +664,8 @@ function stringIdsOf(value) {
 }
 function readPanelIdRecordPast(root = defaultLogRoot()) {
   try {
-    const file = join(root, ".mpd", "logs", PANEL_IDS_RECORD_NAME);
-    const parsed = JSON.parse(readFileSync(file, "utf8"));
+    const file = join2(root, ".mpd", "logs", PANEL_IDS_RECORD_NAME);
+    const parsed = JSON.parse(readFileSync2(file, "utf8"));
     const ids = stringIdsOf(parsed.panelIds);
     if (ids.length === 0)
       return [];
@@ -644,7 +683,7 @@ function recordPanelIds(outcome, host, readBack) {
   if ("refused" in proved)
     return;
   try {
-    const file = join(defaultLogRoot(), ".mpd", "logs", PANEL_IDS_RECORD_NAME);
+    const file = join2(defaultLogRoot(), ".mpd", "logs", PANEL_IDS_RECORD_NAME);
     mkdirSync(dirname(file), { recursive: true });
     const record = {
       version: 3,
@@ -808,7 +847,7 @@ function createTuiAdapter(ctx, options = {}) {
     hostState = result.input === undefined ? { state: "absent", ...result.root === undefined ? {} : { root: result.root }, detail: result.detail ?? "the installed DSH-TUI was not reachable" } : { state: "bound", kit: "probed", ...result.root === undefined ? {} : { root: result.root }, detail: "the host's own useStdin was loaded by file URL" };
     wakeHostWaiters();
     try {
-      (options.hostInputLog ?? defaultHostInputLog)(result.input === undefined ? `[mpd-tui-adapter] host contact ABSENT: ${hostState.detail ?? ""} — the surfaces that need it stay inactive` : `[mpd-tui-adapter] host contact bound: ${hostState.root ?? "?"} (${HOST_UI_MODULE})`);
+      (options.hostInputLog ?? defaultHostInputLog)(result.input === undefined ? `[mpd-tui-adapter] host contact ABSENT: ${hostState.detail ?? ""} — the surfaces that need it stay inactive` : `[mpd-tui-adapter] host contact bound: ${hostState.root ?? "?"} (${result.modulePath ?? HOST_UI_MODULE})`);
     } catch {}
   };
   if (options.hostInput === undefined && options.probeHostContact === true) {
@@ -1167,8 +1206,8 @@ function createTuiAdapter(ctx, options = {}) {
           handle.record({ state: "refused", detail: `${TUI_SEAMS.panels}.register is missing` });
           return;
         }
-        const before = new Set((typeof registry.list === "function" ? registry.list() ?? [] : []).map((row) => row.id));
         try {
+          const before = new Set((typeof registry.list === "function" ? registry.list() ?? [] : []).map((row) => row.id));
           const disposer = registry.register(descriptor, scope);
           if (typeof disposer === "function") {
             release = disposer;
@@ -1343,9 +1382,9 @@ function createTuiAdapter(ctx, options = {}) {
   return adapter;
 }
 var SERVICE_NAME = "mpdTui";
-function resolveTuiAdapter(ctx) {
+function resolveTuiAdapter(ctx, options = {}) {
   const get = ctx !== undefined && ctx !== null && typeof ctx.get === "function" ? ctx.get : undefined;
-  if (get !== undefined) {
+  if (!options.activationLocal && get !== undefined) {
     try {
       const mounted = get.call(ctx, SERVICE_NAME);
       if (mounted !== undefined && mounted !== null)

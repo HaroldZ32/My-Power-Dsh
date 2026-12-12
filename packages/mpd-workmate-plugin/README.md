@@ -264,7 +264,7 @@ generic tool row. The text `render` and the output schema are unchanged.
 
 ## Consult-tool deny surface (2026-11-05)
 
-The read-only deny list now carries TEN names (adding `mpd_role_spawn_async` and `mpd_role_consult`),
+The read-only deny list now carries eleven names (including the DSH 0.3.0 default `apply_patch`, `mpd_role_spawn_async` and `mpd_role_consult`),
 and the leaf list carries BOTH names in addition to the two spawn tools. Consequence: a read-only
 workmate cannot start a background consult, cancel another consult, or delegate again. The blocking
 `mpd_workmate_spawn` itself is unchanged — it rides the same async spawn seam and keeps its report

@@ -1,0 +1,88 @@
+PR #125 review repairs, base 5c875b7ff6ca1de739c7b961380b8232380945bb
+Bun 1.4.0 | DSH 0.2.2-rc.5 for mounted fixtures
+Bundle SHA-256 982ae54b0621911556dc049aca8bb725ee6de395cd9d2022be72109f9874fab4
+
+Baseline replay before the runtime edits (exit 1). The terminal cleanup test was subsequently tightened to require a persisted failure decision.
+error: Timed out waiting for an eventless rescan after the wrong session appears
+(fail) eventless captain wake survives disappearance before match [1845.12ms]
+error: Timed out waiting for an eventless rescan after the wrong session appears
+(fail) eventless captain wake survives disappearance after match [1861.69ms]
+error: Timed out waiting for one wake for the reopened original session
+(fail) eventless captain wake survives disappearance restart before reopen [1814.90ms]
+(pass) eventless wake stops observation after cancel [1178.91ms]
+(pass) eventless wake stops observation after dispose [1175.09ms]
+(pass) eventless wake stops observation after unmet team closed [1237.95ms]
+(fail) dependency dispatch honors M2 board occupancy [271.45ms]
+(fail) dependency dispatch honors project board occupancy [249.67ms]
+(fail) dependency dispatch honors reviewer board occupancy [251.84ms]
+(pass) dependency dispatch honors child-Reviewer board occupancy [337.70ms]
+(fail) dependency dispatch honors pre-send board occupancy [268.63ms]
+error: Timed out waiting for the dependent after a committed failure
+(fail) dependency dispatch on public fail with a ledger write error [1884.90ms]
+(pass) dependency dispatch on public fail with a board write error [149.95ms]
+ 5 pass
+ 45 filtered out
+ 8 fail
+Ran 13 tests across 2 files. [12.69s]
+
+Final targeted Team tests (exit 0)
+(pass) eventless captain wake survives disappearance before match [2178.81ms]
+(pass) eventless captain wake survives disappearance after match [3181.02ms]
+(pass) eventless captain wake survives disappearance restart before reopen [2175.81ms]
+(pass) eventless wake stops observation after cancel [1178.10ms]
+(pass) eventless wake stops observation after dispose [1175.49ms]
+(pass) eventless wake stops observation after unmet team closed [1219.20ms]
+(pass) dependency dispatch honors M2 board occupancy [334.42ms]
+(pass) dependency dispatch honors project board occupancy [330.51ms]
+(pass) dependency dispatch honors reviewer board occupancy [332.93ms]
+(pass) dependency dispatch honors child-Reviewer board occupancy [347.66ms]
+(pass) dependency dispatch honors pre-send board occupancy [345.37ms]
+(pass) dependency dispatch on public fail with a ledger write error [168.83ms]
+(pass) dependency dispatch on public fail with a board write error [148.46ms]
+ 58 pass
+ 0 fail
+Ran 58 tests across 2 files. [23.20s]
+
+Full pinned source suite with checkout-local sidebar dependency (exit 0)
+ 4468 pass
+ 6 skip
+ 0 fail
+Ran 4474 tests across 295 files. [105.56s]
+
+Static aggregate (exit 0)
+[verify-gates] member vendor: exit=0 PASS - 217ms
+[verify-gates] dist-fresh out| [verify-dist-fresh] ok: 35/35 targets fresh (each rebuilt twice, byte-identical) — 1 NOT COVERED files listed — 1075ms
+[verify-gates] member dist-fresh: exit=0 PASS - 1154ms
+[verify-gates] member rows-parity: exit=0 PASS - 137ms
+[verify-gates] docs-parity out| [verify-docs-parity] root=<assigned-worktree> pairs=61 failed=0 violations=0 exempt=24 derived=3 links=676 dead=0 — PASS
+[verify-gates] member docs-parity: exit=0 PASS - 140ms
+[verify-gates] member preset-conformance: exit=0 PASS - 1096ms
+[verify-gates] plugin-manifest out| VERDICT: PASS — the install-time rules and the packaging contract hold.
+[verify-gates] member plugin-manifest: exit=0 PASS - 2792ms
+[verify-gates] comment-coverage out| VERDICT: PASS — every declaration in the family carries a precise comment and a full signature.
+[verify-gates] member comment-coverage: exit=0 PASS - 3551ms
+[verify-gates] member graph-model: exit=0 PASS - 1048ms
+[verify-gates] member workflows: exit=0 PASS - 66ms
+[verify-gates] member tui-admission: exit=0 PASS - 153ms
+[verify-gates] member dshgo: exit=0 PASS - 162ms
+[verify-gates] PASS - 11/11 member gate(s) green
+
+Typecheck (exit 0)
+$ tsgo --noEmit
+
+QA self-tests inside the assigned worktree (exit 1)
+[codegraph-smoke self-test] FAIL: temp project path violates the exclusion precondition
+[mpd-qa] SKIP case=relocate-smoke lane=self-test reason=absent-staged-pack prereq=dist/mpd-package/package.json remedy="node scripts/pack-mpd.ts"
+[mpd-qa] SKIP case=skill-catalog-probe lane=self-test reason=absent-staged-pack prereq=dist/mpd-package/package.json remedy="node scripts/pack-mpd.ts"
+[mpd-qa] SKIP case=tui-distribution lane=real reason=absent-fixture prereq=vendor/meta-protocols/dsh-distribution in a mounted dsh-ecosystem-spec checkout remedy="check out the host repo with its submodules initialised, or set MPD_TUI_SPEC_ROOT"
+[mpd-qa] SKIP case=tui-spec-conformance lane=real reason=absent-fixture prereq=dsh-ecosystem-spec with conformance/requirements-v0.15.json remedy="check out the host repo with its submodules initialised, or set MPD_TUI_SPEC_ROOT"
+[test:qa] FAILED: codegraph-smoke.ts (exit 1)
+[test:qa] FAIL - 53 passed, 4 skipped, 1 failed (58 total)
+
+Team dispatch guard (exit 0): 21/21 arms passed.
+
+Mounted checks with isolated HOME, DSH_HOME and workspace (each exit 0)
+{"mode":"native","promptCount":1,"finalBoard":[{"id":"T1","status":"completed","owner":"QA worker"},{"id":"T2","status":"completed","owner":"QA worker"},{"id":"T3","status":"pending","owner":"QA worker"}],"wakeNotices":1,"nextUsefulTool":"agent_teams_plan","isolation":true}
+{"mode":"silent","promptCount":1,"finalBoard":[{"id":"T1","status":"completed"},{"id":"T2","status":"pending"},{"id":"T3","status":"pending"}],"wakeNotices":0,"nextUsefulTool":"agent_teams_plan","isolation":true}
+Silent wait tool result: matched, T1=completed. The original turn subsequently read the board.
+{"mode":"native capacity","isolation":true,"promptCount":1,"probeError":{"name":"SubagentError","code":"ACTIVATION_LIMIT_REACHED"},"retryScheduled":true,"beforeRelease":{"state":"pending","acceptedAssignments":0},"finalBoard":[{"id":"T1","status":"completed","owner":"QA predecessor"},{"id":"T2","status":"completed","owner":"QA dependent"},{"id":"T3","status":"pending","owner":"QA predecessor"}],"assignments":1,"workerReceipts":1,"dispatchCalls":1}

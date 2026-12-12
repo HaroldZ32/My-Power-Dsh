@@ -1,0 +1,58 @@
+Base: 3d18afdc0c3cb2f6fc03aeacd726d11a94157f2d (fix/wake-after-dependencies)
+Toolchain: DSH 0.2.2-rc.5, Bun 1.4.0 (34cbb9a40), Node v24.21.0
+
+node mounted.mjs --self-test (exit 0)
+node mounted.mjs red <fresh path> on archived baseline (exit 1)
+  send_message error: {"name":"SubagentError","code":"ACTIVATION_LIMIT_REACHED"}
+  automatic T2 send: the message to QA dependent failed: subagent limit reached (active child limit: 2)
+  full pool: T2 pending, zero admitted assignments
+  blocker turn/end: 1796200627778
+  timed out awaiting T2 close after capacity release; T2 pending, zero admitted assignments
+node mounted.mjs green <fresh path> on rebuilt Team dist (exit 0)
+  send_message error: {"name":"SubagentError","code":"ACTIVATION_LIMIT_REACHED"}
+  automatic T2 send: native ACTIVATION_LIMIT_REACHED before inbox admission; retry scheduled
+  full pool: T2 pending, zero admitted assignments
+  blocker turn/end: 1796200679895; sole T2 assignment: 1796200681178
+  public worker result: T2 -> completed (by owner, attempt 1)
+  T3 pending; one manual dispatch (the T1 setup); session isolation true in both runs
+
+Pinned bun test ./packages/mpd-team-core-plugin/test/member-close.test.ts -t 'dependent transport outcome' on baseline source (exit 1)
+  (fail) dependent transport outcome: capacity — automatic dispatch did not retry after capacity returned
+  (pass) dependent transport outcome: uncertain
+  (pass) dependent transport outcome: fallback
+  2 pass, 1 fail, 21 filtered out across one file [5.59s]
+Pinned bun test ./packages/mpd-team-core-plugin/test/member-close.test.ts ./packages/mpd-team-core-plugin/test/captain-wake.test.ts (exit 0)
+  (pass) dependent transport outcome: capacity
+  (pass) dependent transport outcome: uncertain
+  (pass) dependent transport outcome: fallback
+  43 pass, 0 fail across two files [10.42s]
+
+Pinned bun test (parallel gate run, exit 1)
+  4400 pass, 6 skip, 1 fail across 294 files [100.11s]
+  Cellwork A19 concurrent binding fixture expected team-record-changed and received team-record-unreadable.
+Pinned bun test ./packages/mpd-cellwork-plugin/test/reseed-binding.test.ts -t 'A19:' (exit 0)
+  1 pass, 0 fail [301.00ms]
+Pinned bun test (serial rerun, exit 0)
+  4401 pass, 6 skip, 0 fail across 294 files [88.72s]
+
+Pinned bun build packages/mpd-team-core-plugin/src/index.ts --target node --format esm --outfile packages/mpd-team-core-plugin/dist/index.js (exit 0)
+  Bundled 51 modules; index.js 0.60 MB (entry point)
+Pinned bun run typecheck (exit 0): tsgo --noEmit
+Pinned bun run verify:comments (exit 0): 706 TypeScript files, 62723 declarations; VERDICT: PASS
+Pinned bun run verify:docs (exit 0): 61 pairs, 0 violations, 0 dead links; PASS
+Pinned bun run verify:manifest (exit 0): 1320 packed files, 0 required paths absent, 0 runtime state files leaked; VERDICT: PASS
+node scripts/verify-dist-fresh.ts (exit 0): 35/35 fresh, deterministic two-build check; one unrelated prebuilt file listed as not covered
+Pinned bun skills/dsh-qa/scripts/team-dispatch-guard.ts --out <fresh scratch dir> (exit 0): all 21 checks passed
+Original mounted native case (exit 0): T1 and T2 completed, T3 pending, one captain wake and subsequent useful agent_teams_plan tool result
+Original mounted silent case (exit 0): T1 external close recognized by the parked wait, followed by agent_teams_plan in the same captain turn
+
+Pinned bun run test:qa in the nested worktree (exit 1)
+  53 passed, 4 skipped, 1 failed. The CodeGraph fixture rejects any project path containing .mpd.
+Pinned bun run test:qa from a private archive outside the excluded path (exit 0)
+  Historical fixture bytes copied into the private archive. The Git ignore control read the original
+  worktree metadata with GIT_OPTIONAL_LOCKS=0 and the scratch worktree as its root.
+  CodeGraph self-test passed; T77 shape ignored=true, near-miss ignored=false.
+  54 passed, 4 skipped, 0 failed out of 58. Skips were the staged-pack relocation and skill-catalog
+  cases and the two TUI cases requiring an external specification fixture.
+
+git diff --check (exit 0)

@@ -392,12 +392,25 @@
               fetch: true
               searchTimeoutMs: 60000
 
+          # DSH 0.3.0 adds cordis_inspect to standard. Older hosts can ship tool-cordis
+          # separately for development presets. Require the new root registry generation
+          # and an inspection provider before enabling it here.
+          - id: tool-cordis
+            name: '@deepseek-ai/dsh-tool-cordis'
+            disabled: !!js "(() => { try { const req = process.getBuiltinModule('node:module').createRequire(baseUrl); req.resolve('@deepseek-ai/dsh-tool-registry-native/package.json'); req.resolve('@deepseek-ai/dsh-tool-cordis/package.json'); return !ctx.get('cordisInspect') } catch { return true } })()"
+
           # Declare produced files to the user. The shipped `standard` preset gained this
           # row when `present` first shipped (harness 0.1.5-alpha.2) and the Web surface
           # renders a deliverables row under the closing assistant message from it; a
           # preset without it leaves its agent unable to declare an output at all.
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
+
+          # DSH 0.3.0 replaces tool-office with tool-document. Resolve from the same
+          # base as standard so a profile without the document kit can still mount.
+          - id: tool-document
+            name: '@deepseek-ai/dsh-tool-document'
+            disabled: !!js "(() => { try { process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-tool-document/package.json'); return false } catch { return true } })()"
 
           # THE OFFICE TOOL PACK, HOST-OPTIONAL AND DECIDED AT LOAD. Harness 0.2.2-rc.2's shipped
           # `standard` preset mounts `tool-office` (`@deepseek-ai/dsh-tool-office`, from the rc.2

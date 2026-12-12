@@ -20,6 +20,7 @@
 //                                                  root plane is correctly empty for the graded set)
 //   [docker-probe] AGENTS_AT_APPLY=<n>
 //   [docker-probe] AGENT_TEAM_TOOLS=<present>/<total>|absent agent=<label> [MISSING=<csv>] generation=<generation>
+//   [docker-probe] AGENT_TEAM_TOOLS=fail:<reason>   (fixture or restoration failed)
 //                                                  (graded set follows `TEAM_GENERATION`: 9 roster/mailbox
 //                                                  tools on roster-capable, 4 team_task_* on task-board-only)
 //   [docker-probe] RETIRED_TOOLS_PRESENT=<csv|empty>
@@ -64,6 +65,8 @@ interface ToolRegistry {
   has?: (name: string) => unknown
   /** The tool list visible in a scope — the count printed as `AGENT_VISIBLE_TOOLS`. */
   schemas?: (scope?: unknown) => readonly unknown[]
+  /** DSH 0.3 lists definitions from its selected root registry. */
+  getAll?: (scope?: unknown) => readonly unknown[]
 }
 
 /** An agent as observed at `apply` time and on `agent/created`; only identity fields are read. */
@@ -242,7 +245,7 @@ function toolLookup(ctx: ProbeContext): (n: string) => ToolAnswer {
 
 /**
  * Every registered `mcp__<server>__<tool>` name, read from the registry's own model-facing schema
- * projection (`schemas()`, the same accessor `AGENT_VISIBLE_TOOLS` counts).
+ * projection (`getAll()` or legacy `schemas()`, the same accessor `AGENT_VISIBLE_TOOLS` counts).
  *
  * @param ctx - The booted ctx whose root tool registry is read.
  * @returns The sorted `mcp__*` names, or `[]` when the host offers no enumeration seam — an empty
@@ -251,11 +254,11 @@ function toolLookup(ctx: ProbeContext): (n: string) => ToolAnswer {
 function mcpRegisteredNames(ctx: ProbeContext): readonly string[] {
   /** The root-plane registry; without an enumeration seam there is nothing to list. */
   const tools = ctx.tools
-  if (tools === undefined || tools === null || typeof tools.schemas !== "function") return []
+  if (!tools) return []
   // The projection, or `[]` when the accessor throws: an enumeration failure must not take the boot
   // down, because the entrypoint grades this line and a crash would hide the real state.
   let schemas: readonly unknown[] = []
-  try { schemas = tools.schemas() ?? [] } catch { return [] }
+  try { schemas = tools.getAll?.() ?? tools.schemas?.() ?? [] } catch { return [] }
   return schemas
     .map((entry) => asRecord(entry)?.name)
     .filter((name): name is string => typeof name === "string" && name.startsWith("mcp__"))
@@ -573,17 +576,15 @@ export async function apply(ctx: ProbeContext): Promise<void> {
     // `ctx.tools.get(exec.name, exec.agent)`), so that is what is graded here; the scope-less read is
     // printed alongside it so the difference is visible in the evidence instead of being guessed at.
     const rootTools = ctx.tools
-    // Print one agent's team-tool line: scoped read, scope-less read, and the visible tool count.
-    const readScoped = (agent: AgentLike | undefined, label: string): void => {
+    // Capture while Team mode is active. Nothing is publishable until the fixture is restored.
+    const readScoped = (agent: AgentLike | undefined, label: string): readonly string[] => {
       if (agent === undefined || agent === null) {
-        console.log(`[docker-probe] AGENT_TEAM_TOOLS=unreadable agent=${label}`)
-        return
+        return [`AGENT_TEAM_TOOLS=unreadable agent=${label}`]
       }
       // `absent` IS NOT A PASS: with no official team service there is no generation whose tool set
       // could be graded, so the line SAYS so instead of printing a 0/0 a reader could read as a match.
       if (expectedTeamTools.length === 0) {
-        console.log(`[docker-probe] AGENT_TEAM_TOOLS=absent agent=${label} generation=absent`)
-        return
+        return [`AGENT_TEAM_TOOLS=absent agent=${label} generation=absent`]
       }
       // The graded read: the harness's own scope-keyed lookup (`get(name, agent)`).
       const viaScope = (name: string): boolean => { try { return rootTools?.get?.(name, agent) !== undefined } catch { return false } }
@@ -593,15 +594,21 @@ export async function apply(ctx: ProbeContext): Promise<void> {
       const missing = expectedTeamTools.filter((name) => !viaScope(name))
       // …and the ones the scope-less lookup could not see (printed to make the plane difference explicit).
       const scopelessMissing = expectedTeamTools.filter((name) => !viaScopedCtx(name))
-      // `schemas(scope)` length, or -1 when the list accessor itself is unavailable.
+      // Scoped registry length, or -1 when the list accessor itself is unavailable.
       let visible = -1
       try {
-      /** The tool schemas the live registry exposes to this agent, or undefined when it exposes none. */
-        const schemas = rootTools?.schemas?.(agent)
+        /** The tool schemas the live registry exposes to this agent, or undefined when it exposes none. */
+        const schemas = rootTools?.getAll?.(agent) ?? rootTools?.schemas?.(agent)
         visible = schemas === undefined ? -1 : schemas.length
       } catch { visible = -1 }
-      console.log(`[docker-probe] AGENT_TEAM_TOOLS=${expectedTeamTools.length - missing.length}/${expectedTeamTools.length} agent=${label}${missing.length > 0 ? " MISSING=" + missing.join(",") : ""} generation=${teamSurface.generation} scopelessRead=${expectedTeamTools.length - scopelessMissing.length}/${expectedTeamTools.length}`)
-      console.log(`[docker-probe] AGENT_VISIBLE_TOOLS=${visible} agent=${label}`)
+      return [
+        `AGENT_TEAM_TOOLS=${expectedTeamTools.length - missing.length}/${expectedTeamTools.length} agent=${label}${missing.length > 0 ? " MISSING=" + missing.join(",") : ""} generation=${teamSurface.generation} scopelessRead=${expectedTeamTools.length - scopelessMissing.length}/${expectedTeamTools.length}`,
+        `AGENT_VISIBLE_TOOLS=${visible} agent=${label}`,
+      ]
+    }
+    /** Keep unrelated agents visible without allowing them to supply the fixture's verdict. */
+    const publishScoped = (lines: readonly string[], fixture: boolean): void => {
+      for (const line of lines) console.log((fixture ? "[docker-probe] " : "[docker-probe:other] ") + line)
     }
     // The label printed beside every per-agent line: id, then label, then name, then `?`, capped at 40.
     const agentLabel = (agent: AgentLike | undefined): string => String(agent?.id ?? agent?.label ?? agent?.name ?? "?").slice(0, 40)
@@ -609,14 +616,36 @@ export async function apply(ctx: ProbeContext): Promise<void> {
       // The agents that already exist when this plugin applies (usually none on a fresh boot).
       const existing = ctx.agents?.list?.() ?? []
       console.log("[docker-probe] AGENTS_AT_APPLY=" + existing.length)
-      for (const agent of existing) readScoped(agent, agentLabel(agent))
+      for (const agent of existing) publishScoped(readScoped(agent, agentLabel(agent)), false)
     } catch (error) {
       console.log("[docker-probe] AGENTS_AT_APPLY=fail:" + messageOf(error))
     }
     try {
-      ctx.on("agent/created", ({ agent }) => {
-        try { readScoped(agent, agentLabel(agent)) } catch (error) {
-          console.log("[docker-probe] AGENT_TEAM_TOOLS=fail:" + messageOf(error))
+      /** Only the first scratch session is a test fixture. Leave later sessions and children alone. */
+      let firstSession = true
+      ctx.on("agent/created", async ({ agent }) => {
+        /** Reserve the fixture before any host call can trigger another creation. */
+        const fixture = firstSession
+        firstSession = false
+        try {
+          /** Newer hosts expose task tools only while Team mode is on. Exercise the real switch. */
+          const adapter = ctx.get?.("mpdDsh") as {
+            teamEnabled?: (agent: AgentLike) => boolean | undefined
+            setTeamEnabled?: (agent: AgentLike, enabled: boolean) => Promise<boolean | undefined>
+          } | undefined
+          /** Restore the initial selection before returning the session to the test driver. */
+          const enable = fixture && teamSurface.generation === "task-board-only" && adapter?.teamEnabled?.(agent) === false
+          /** Discard both counts if activation, observation or restoration fails. */
+          let lines: readonly string[]
+          try {
+            if (enable && await adapter?.setTeamEnabled?.(agent, true) !== true) throw new Error("Team mode did not activate")
+            lines = readScoped(agent, agentLabel(agent))
+          } finally {
+            if (enable && await adapter?.setTeamEnabled?.(agent, false) !== false) throw new Error("Team mode did not reset")
+          }
+          publishScoped(lines, fixture)
+        } catch (error) {
+          publishScoped(["AGENT_TEAM_TOOLS=fail:" + messageOf(error)], fixture)
         }
       })
     } catch (error) {

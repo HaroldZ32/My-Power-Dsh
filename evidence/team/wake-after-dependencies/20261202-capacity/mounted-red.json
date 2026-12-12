@@ -1,0 +1,51 @@
+{
+  "mode": "red",
+  "failure": "timed out awaiting T2 close after capacity release",
+  "version": "0.2.2-rc.5",
+  "isolation": true,
+  "promptCount": 1,
+  "distSha256": "502beeec653feb9f8aebaf7684d9a963e7556ac13f84d34424f5edd631e1dfad",
+  "probeReceipt": {
+    "name": "send_message",
+    "id": "qa_dag_13",
+    "seq": 87,
+    "turn": 1,
+    "args": {
+      "agent": "f84cf437-6675-4a81-9f46-8ff8475dfd13",
+      "message": "QA_CAPACITY_CONTROL"
+    },
+    "error": true,
+    "info": {
+      "name": "SubagentError",
+      "code": "ACTIVATION_LIMIT_REACHED"
+    },
+    "replyAt": 1796200627586,
+    "reply": "Error: subagent limit reached (active child limit: 2); wait for an existing child to finish or complete this work with the current agents"
+  },
+  "automaticRefusal": "[2026-12-02T08:37:07.735Z] [mpd-team-core] dependency dispatch team-20261202083706570-k71h-002/T2: the message to QA dependent failed: subagent limit reached (active child limit: 2); wait for an existing child to finish or complete this work with the current agents",
+  "beforeRelease": {
+    "state": "pending",
+    "acceptedAssignments": 0
+  },
+  "blockerEndedAt": 1796200627778,
+  "finalBoard": [
+    {
+      "id": "T1",
+      "status": "completed",
+      "owner": "QA predecessor"
+    },
+    {
+      "id": "T2",
+      "status": "pending",
+      "owner": "QA dependent"
+    },
+    {
+      "id": "T3",
+      "status": "pending",
+      "owner": "QA predecessor"
+    }
+  ],
+  "assignments": [],
+  "workerReceipts": [],
+  "dispatchCalls": 1
+}

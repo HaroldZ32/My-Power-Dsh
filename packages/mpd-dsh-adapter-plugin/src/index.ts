@@ -32,7 +32,7 @@ export type { DshHelperFiles } from "./scoped-helper"
 import { readFileSync } from "node:fs"
 import { userInfo } from "node:os"
 import { resolve, sep } from "node:path"
-import { errorMessage } from "./shared"
+import { errorMessage, isRecord } from "./shared"
 import type { DshGoCaps, DshGoStripValue, DshGoView } from "./dshgo-view"
 // R5: the ONE log sink every row routes its diagnostics through. The adapter is the sanctioned
 // contact surface (AGENTS.md §6) AND the owner of workspace-root resolution, so a row asks the
@@ -77,6 +77,39 @@ export const DSH_SEAM_COMMANDS = "commands"
 export const DSH_SEAM_SESSIONS = "sessions"
 /** The `webServer` service: the HTTP host a web-plane row mounts its routes onto. */
 export const DSH_SEAM_WEB_SERVER = "webServer"
+
+/** Minimal Cordis surface for browser admission, shared with the sidebar host facade. */
+interface WebAdmissionContext {
+  /** Resolve the host service in this plugin's own scope. */
+  get?(name: string, strict?: boolean): unknown
+  /** The first host authorization listener returning a decision owns it. */
+  bail?(source: unknown, event: string, request: unknown, policy: string): unknown
+}
+
+/** Ask DSH to authorize the original request. Missing, malformed or failed decisions refuse access. */
+export function hostWebRequestRejection(ctx: WebAdmissionContext, request: unknown): 401 | 403 | undefined {
+  try {
+    /** DSH 0.2.x exposes the decision on the connection. Keep its verdict final. */
+    const connection = ctx?.get?.("connection", false) as { requestRejection?: (value: unknown) => 401 | 403 | undefined } | undefined
+    if (!connection) return 401
+    /** Forward the same HTTP facts that DSH's own web server submits for this route. */
+    const req = request as { headers?: unknown; method?: string; url?: string; socket?: unknown }
+    /** A missing header map carries no authorization. */
+    const headers = typeof req?.headers === "object" && req.headers !== null ? req.headers : {}
+    if (typeof connection.requestRejection === "function") return connection.requestRejection({ headers }) ?? undefined
+    /** DSH 0.3.0 moved the decision to a synchronous event dispatched from webServer. */
+    const server = ctx.get?.(DSH_SEAM_WEB_SERVER, false)
+    if (!server || typeof ctx.bail !== "function") return 401
+    /** The same URL base and mandatory policy used for named HTTP handlers by dsh-host-webserver. */
+    const admission = ctx.bail(server, "webserver/authorize", {
+      headers, method: req.method, url: new URL(req.url ?? "/", "http://x"), transport: "http", socket: req.socket,
+    }, "required") as { kind?: string; status?: number; peer?: { signal?: AbortSignal } } | undefined
+    if (admission?.kind === "allow" && admission.peer?.signal?.aborted === false) return undefined
+    return admission?.kind === "deny" && admission.status === 403 ? 403 : 401
+  } catch {
+    return 401
+  }
+}
 /** The `webRuntime` service: the browser-runtime/asset plane of the web host. */
 export const DSH_SEAM_WEB_RUNTIME = "webRuntime"
 /** The `agentPresets` service: the named preset roster a session resolves its preset from. */
@@ -889,6 +922,8 @@ export interface DshTeamExecutor {
    * @throws when the interrupt is refused.
    */
   interrupt(caller: unknown, handle: string): Promise<void>
+  /** Dispose the exact worktree-backed activation this executor owns, when that lease is still available. */
+  releaseWorktreeActivation?(teamId: string, memberId: string, handle: string): Promise<void>
   /**
    * The team identity of one live agent, in the SAME shape the official roster answers, so
    * a consumer (the read-only discipline's tool guard) needs no knowledge of the backend.
@@ -2052,6 +2087,10 @@ export interface DshAdapter {
   rowLog(name: string, line: string): void
   /** Every live Agent in this process (`[]` when the registry is absent). */
   liveAgents(): DshLiveAgent[]
+  /** Read the committed effective cwd, when the host supports session-scoped working directories. */
+  agentWorkingDirectory?(agent: DshLiveAgent): string | undefined
+  /** Hold the host's durable write-ownership lease for an existing cold child without appending to it. */
+  holdColdTeamSession?(sessionId: string): Promise<(() => Promise<void>) | undefined>
   /** One live Agent by id, or undefined. */
   liveAgent(agentId: string): DshLiveAgent | undefined
   /**
@@ -2398,14 +2437,11 @@ export interface DshAdapter {
    * The HOST'S OWN verdict on one browser request: `403` for an untrusted Host/Origin, `401` when no
    * authenticated live Peer carries the request, `undefined` when it may proceed.
    *
-   * WHY A PLUGIN ROUTE NEEDS THIS (CodeRabbit round 3, Major): a route registered on the raw
-   * `webServer` sits OUTSIDE the `/api` Host/Origin fence and outside browser authentication, so a
-   * session-scoped read that trusts its `?sessionId` query is reachable by an unauthenticated or
-   * rebound caller. Delegating to the host's `connection.requestRejection(request)` applies the SAME
-   * fence and credential check the host's own API uses; the query then selects among sessions the
-   * authenticated UI already exposes, and is never itself the authorization.
+   * The host owns admission via `webserver/authorize` on 0.3.0 and
+   * `connection.requestRejection` on preceding releases. The query only selects among
+   * sessions the authenticated UI already exposes.
    *
-   * @param request - the route's Node request (only `headers` is read).
+   * @param request - the route's Node request.
    * @returns the HTTP status to answer, or `undefined` when the request is admitted.
    */
   webRequestRejection(request: unknown): 401 | 403 | undefined
@@ -3101,11 +3137,19 @@ export function canSubmitUserTurn(agent: unknown): boolean {
   return typeof (agent as { followup?: unknown } | null | undefined)?.followup === "function"
 }
 
+/** Probe both observable inbox destinations without changing their contents. */
+function pendingInbox(agent: unknown): { readonly nextStep: readonly unknown[]; readonly nextTurn: readonly unknown[] } | undefined {
+  /** A missing destination makes responsive steering unprovable on this host. */
+  const inbox = isRecord(agent) ? agent.inbox : undefined
+  if (!isRecord(inbox) || !Array.isArray(inbox.nextStep) || !Array.isArray(inbox.nextTurn)) return undefined
+  return { nextStep: inbox.nextStep, nextTurn: inbox.nextTurn }
+}
+
 /** Inspect the exact agent's public inbox without removing a message or reading its body. */
 export function pendingHumanInput(agent: unknown): "step" | "turn" | "none" | undefined {
-  /** A missing destination makes responsive steering unprovable on this host. */
-  const inbox = (agent as { inbox?: { nextStep?: unknown; nextTurn?: unknown } } | null | undefined)?.inbox
-  if (!Array.isArray(inbox?.nextStep) || !Array.isArray(inbox.nextTurn)) return undefined
+  /** Older hosts may lack a reliable inbox snapshot. */
+  const inbox = pendingInbox(agent)
+  if (inbox === undefined) return undefined
   /** Follow the host job-tool convention. Goal and plugin producers use other source kinds. */
   const isHuman = (message: unknown): boolean => {
     /** Read only the host's role and producer marker, including optional legacy fields. */
@@ -3114,6 +3158,38 @@ export function pendingHumanInput(agent: unknown): "step" | "turn" | "none" | un
   }
   if (inbox.nextStep.some(isHuman)) return "step"
   return inbox.nextTurn.some(isHuman) ? "turn" : "none"
+}
+
+/** Public host attribution for a native relay or a child settlement notice. */
+export type DshNativeMemberInput = {
+  /** The normal loop boundary at which the host will admit this message. */
+  readonly destination: "step" | "turn"
+  /** The host producer, distinct from human input and durable Team mail. */
+  readonly source: "agent-message" | "subagent-settled"
+}
+
+/** Return an eligible pending native input without removing it or reading its body. */
+export function pendingNativeMemberInput(agent: unknown, isMember: (sessionId: string) => boolean): DshNativeMemberInput | undefined {
+  /** Only an exact session with observable inbox destinations can provide the signal. */
+  const inbox = pendingInbox(agent)
+  if (inbox === undefined) return undefined
+  /** Reject other host producers before asking the caller to authorize a sender. */
+  const find = (messages: readonly unknown[]): DshNativeMemberInput["source"] | undefined => {
+    for (const message of messages) {
+      if (!isRecord(message) || message.role !== "user" || !isRecord(message.source)) continue
+      /** The installed host pairs each producer kind with an explicit form and sender session. */
+      const { kind, form, senderSessionId } = message.source
+      if (((kind === "agent-message" && form === "relay") || (kind === "subagent-settled" && form === "notice"))
+        && typeof senderSessionId === "string" && isMember(senderSessionId)) return kind
+    }
+    return undefined
+  }
+  /** An eligible next-step item can continue the current turn directly. */
+  const step = find(inbox.nextStep)
+  if (step !== undefined) return { destination: "step", source: step }
+  /** A next-turn item must keep its original host admission boundary. */
+  const turn = find(inbox.nextTurn)
+  return turn === undefined ? undefined : { destination: "turn", source: turn }
 }
 
 // ── workspace root: the ONE resolution every mpd plugin (and only it) uses ────
@@ -5284,6 +5360,8 @@ export function createDshAdapter(ctx: any, config: { defaultTimeoutMs?: number }
   // up), and a handle recorded by one call must still be resolvable by the next.
   /** Native members, by the durable child session id the durable-child seam returned. */
   const nativeMembers = new Map<string, { teamId: string; memberId: string; name: string; description: string }>()
+  /** A worktree-backed resident epoch can be disposed only through its exact host lease. */
+  const worktreeActivations = new Map<string, { dispose(): Promise<void>; result: Promise<unknown> }>()
   /** Official members, by handle, so an interrupt can name the member the way that backend wants. */
   const officialMembers = new Map<string, { teamId: string; memberId: string; name: string }>()
 
@@ -5410,6 +5488,12 @@ export function createDshAdapter(ctx: any, config: { defaultTimeoutMs?: number }
           throw new Error(`mpd-dsh-adapter: the native backend raised "${request.name}" but reported no child id — the activation was RELEASED, so no slot is held`)
         }
         nativeMembers.set(handle, { teamId: request.teamId, memberId: request.memberId, name: request.name, description: request.description })
+        if (request.cwd !== undefined && provider === "spawn" && typeof started.dispose === "function" && typeof started.result?.then === "function") {
+          worktreeActivations.set(handle, started)
+          /** A settled epoch must never be confused with a later cold resume of the same session. */
+          const forget = (): void => { if (worktreeActivations.get(handle) === started) worktreeActivations.delete(handle) }
+          void Promise.resolve(started.result).then(forget, forget)
+        }
         return { handle, executor: "native" }
       },
       /** Deliver one message to a member; the manager cold-resumes a child that is not live. */
@@ -5441,6 +5525,17 @@ export function createDshAdapter(ctx: any, config: { defaultTimeoutMs?: number }
         // The `ancestor` authority is the exact live caller whose lineage must contain the child,
         // which is the form this seam can honestly present: the record carries no human address.
         subagents.interrupt.call(subagents, handle, { kind: "ancestor", agent: caller })
+      },
+      /** Close only the exact worktree-backed epoch minted for this board seat. */
+      async releaseWorktreeActivation(teamId: string, memberId: string, handle: string): Promise<void> {
+        /** A project account can outlive this board, so both board-local ownership keys must match. */
+        const owner = nativeMembers.get(handle)
+        if (owner?.teamId !== teamId || owner.memberId !== memberId) return
+        /** A board task can be terminal while the host is still finishing tools or holding parked input. */
+        const agent = liveAgentExact(handle) as (DshLiveAgent & { inbox?: { nextTurn?: unknown; nextStep?: unknown } }) | undefined
+        if (agent?.status !== "idle" || !Array.isArray(agent.inbox?.nextTurn) || agent.inbox.nextTurn.length > 0
+          || !Array.isArray(agent.inbox.nextStep) || agent.inbox.nextStep.length > 0) return
+        await worktreeActivations.get(handle)?.dispose()
       },
       /** Identify a member this adapter raised, by the handle its own session id carries. */
       membership(agent: unknown): DshTeamMembership | undefined {
@@ -5671,16 +5766,16 @@ export function createDshAdapter(ctx: any, config: { defaultTimeoutMs?: number }
    * (one argument), so the method cannot be introspected directly, and a version string would be a
    * constant this bundle would have to keep in step with every upstream release. 0.2.2 ADDED
    * `executable()` and `resolve()` to the service (and removed `executionMode()`), so either member is
-   * an observable capability only a batch-shaped registry answers. Nothing here is learned by
-   * throwing, so a genuine tool error can never be mistaken for a shape mismatch.
+   * a batch marker. 0.3.0 kept the batch envelope but replaced both markers with root registry
+   * selection (`setRoot`). Never retry after a throw: a tool may already have mutated state.
    *
    * @param registry - the tools service, or an agent-scoped registry on the same seam.
    * @returns true when the registry must be asked with `{ calls: [...] }`.
    */
   function toolRegistrySpeaksBatch(registry: unknown): boolean {
     /** The registry read through the loose member shapes every harness generation is probed with. */
-    const candidate = registry as { executable?: unknown; resolve?: unknown } | null | undefined
-    return typeof candidate?.executable === "function" || typeof candidate?.resolve === "function"
+    const candidate = registry as { setRoot?: unknown; executable?: unknown; resolve?: unknown } | null | undefined
+    return typeof candidate?.setRoot === "function" || typeof candidate?.executable === "function" || typeof candidate?.resolve === "function"
   }
 
   /**
@@ -5689,7 +5784,7 @@ export function createDshAdapter(ctx: any, config: { defaultTimeoutMs?: number }
    * THE TWO CONTRACTS (measured against the installed packages, never the release notes):
    *   · 0.2.1 — `execute({ callId, name, arguments, signal?, agent? })` answers one
    *     `ToolExecutionResult`;
-   *   · 0.2.2 — `execute({ calls: [{ type: "tool-call", id, name, arguments }], signal, agent? })`
+   *   · 0.2.2 and 0.3.0 — `execute({ calls: [{ type: "tool-call", id, name, arguments }], signal, agent? })`
    *     answers a `ToolBatchResult`, where `calls[].arguments` is the RAW JSON STRING and
    *     `results[0].result` is the SAME `ToolExecutionResult` type — so {@link projectToolResult}
    *     reads either answer unchanged.
@@ -5935,6 +6030,42 @@ export function createDshAdapter(ctx: any, config: { defaultTimeoutMs?: number }
 
     // ── live-session plane ──────────────────────────────────────────────────
     liveAgents,
+    agentWorkingDirectory: (agent: DshLiveAgent): string | undefined => {
+      /** The pinned host records effective cwd separately from the original session header. */
+      const directory = service("workingDirectory") as { get?: (session: unknown) => unknown } | undefined
+      if (typeof directory?.get !== "function" || agent.session === undefined) return undefined
+      /** The committed directory projection is synchronous and performs no filesystem changes. */
+      const cwd = directory.get(agent.session)
+      return typeof cwd === "string" ? cwd : undefined
+    },
+    holdColdTeamSession: async (sessionId: string): Promise<(() => Promise<void>) | undefined> => {
+      /** The persistence service owns the same OS write lease taken by a resumed child. */
+      const persistence = service("sessionPersistence") as {
+        stat?: (id: string, options: { signal: AbortSignal }) => Promise<{ formatStatus?: unknown; header?: { id?: unknown }; location?: { kind?: unknown } } | undefined>
+        open?: (id: string, mode: "write", options: { signal: AbortSignal }) => Promise<unknown>
+      } | undefined
+      if (typeof persistence?.open !== "function" || typeof persistence.stat !== "function") return undefined
+      try {
+        /** Bound the combined metadata and ownership read for this existing child. */
+        const options = { signal: AbortSignal.timeout(1000) }
+        /** JSONL is the measured cross-process backend. Avoid its write-open migration path. */
+        const stored = await persistence.stat(sessionId, options)
+        if (stored?.formatStatus !== "current" || stored.header?.id !== sessionId || stored.location?.kind !== "jsonl") return undefined
+        /** An existing current artifact is opened without creating or appending session events. */
+        const handle = await persistence.open(sessionId, "write", options) as {
+          id?: unknown; access?: unknown; header?: { id?: unknown }; close?: () => Promise<void>
+        } | undefined
+        if (typeof handle?.close !== "function") return undefined
+        if (handle.id !== sessionId || handle.header?.id !== sessionId || handle.access !== "write") {
+          await handle.close()
+          return undefined
+        }
+        return async (): Promise<void> => { await handle.close?.() }
+      } catch {
+        // Missing storage, a foreign owner or an unavailable backend all fail closed.
+        return undefined
+      }
+    },
     liveAgent,
     liveAgentExact,
     contextPressure,
@@ -5960,29 +6091,9 @@ export function createDshAdapter(ctx: any, config: { defaultTimeoutMs?: number }
       }
     },
 
-    /**
-     * The HOST'S OWN verdict on one browser request (see the interface for the contract).
-     *
-     * Delegates to the Connection service's `requestRejection`, which composes the Host/Origin fence
-     * and the browser/API credential check in ONE call. An absent Connection service is NOT treated as
-     * "open": a composition that cannot authenticate a request cannot authorize a session-scoped read,
-     * so the route answers 401 rather than leaking. The probe is contained — a throwing service read
-     * refuses too, never crashes the route.
-     * @param request - the route's Node request; only `headers` is read.
-     * @returns 401/403, or undefined when the host admits the request.
-     */
+    /** Delegate browser admission to the same host policy the bundled sidebar uses. */
     webRequestRejection(request: unknown): 401 | 403 | undefined {
-      try {
-        if (typeof ctx?.get !== "function") return 401
-        /** The host's Connection service, or undefined when this composition has none. */
-        const connection = ctx.get("connection", false) as { requestRejection?: (value: unknown) => 401 | 403 | undefined } | undefined
-        if (connection === undefined || typeof connection.requestRejection !== "function") return 401
-        /** The request headers the fence reads; a non-Node request simply carries none. */
-        const headers = (request as { headers?: unknown } | undefined)?.headers
-        return connection.requestRejection({ headers: typeof headers === "object" && headers !== null ? headers : {} }) ?? undefined
-      } catch {
-        return 401
-      }
+      return hostWebRequestRejection(ctx, request)
     },
 
     /** Drive one goal operation through the harness goal tools; a refusal is returned, never thrown. */

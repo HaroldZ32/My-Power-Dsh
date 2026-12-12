@@ -1,0 +1,19 @@
+isolated checkout seeded
+call agent_teams_plan create
+call agent_teams_plan add_member
+call agent_teams_plan add_member
+call agent_teams_plan add_member
+call agent_teams_plan add_member
+call agent_teams_plan add_member
+call agent_teams_plan create_task
+call agent_teams_plan approve
+producer Fixture codegraph: .gitignore, codegraph.db
+producer Fixture unknown: .gitignore, codegraph.db
+call agent_teams_dispatch run
+call agent_teams_task claim
+call agent_teams_task complete
+ended {"reason":"board clean-terminal — auto-ended by re-team gate","changed":true}
+call agent_teams_control end
+local model requests 9, isolated session keys 1
+call agent_teams_plan status
+local model requests 1, isolated session keys 1

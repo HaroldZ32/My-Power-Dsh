@@ -1,0 +1,63 @@
+Baseline b65c5232e with new regression test only
+$ bun test tests/docker-team-probe.test.ts (exit 1)
++   "[docker-probe] AGENT_TEAM_TOOLS=4/4 agent=existing generation=task-board-only scopelessRead=0/4",
++   "[docker-probe] AGENT_TEAM_TOOLS=4/4 agent=fixture generation=task-board-only scopelessRead=0/4",
++   "[docker-probe] AGENT_TEAM_TOOLS=4/4 agent=later generation=task-board-only scopelessRead=0/4",
+(fail) Docker Team tool evidence after reset: ok [2.09ms]
++   "[docker-probe] AGENT_TEAM_TOOLS=4/4 agent=existing generation=task-board-only scopelessRead=0/4",
++   "[docker-probe] AGENT_TEAM_TOOLS=4/4 agent=fixture generation=task-board-only scopelessRead=0/4",
++   "[docker-probe] AGENT_TEAM_TOOLS=fail:reset rejected",
++   "[docker-probe] AGENT_TEAM_TOOLS=4/4 agent=later generation=task-board-only scopelessRead=0/4",
+(fail) Docker Team tool evidence after reset: rejected [0.30ms]
++   "[docker-probe] AGENT_TEAM_TOOLS=4/4 agent=existing generation=task-board-only scopelessRead=0/4",
++   "[docker-probe] AGENT_TEAM_TOOLS=4/4 agent=fixture generation=task-board-only scopelessRead=0/4",
++   "[docker-probe] AGENT_TEAM_TOOLS=fail:Team mode did not reset",
++   "[docker-probe] AGENT_TEAM_TOOLS=4/4 agent=later generation=task-board-only scopelessRead=0/4",
+(fail) Docker Team tool evidence after reset: still-enabled [0.20ms]
+ 0 pass
+ 3 fail
+Candidate
+$ bun test tests/docker-team-probe.test.ts (exit 0)
+tests/docker-team-probe.test.ts:
+(pass) Docker Team tool evidence after reset: ok [1.52ms]
+(pass) Docker Team tool evidence after reset: rejected [0.26ms]
+(pass) Docker Team tool evidence after reset: still-enabled [0.13ms]
+
+ 3 pass
+ 0 fail
+ 3 expect() calls
+Ran 3 tests across 1 file. [43.00ms]
+$ bash -n docker/entrypoint.sh (exit 0)
+Classifier check: source the unchanged AGENT_TOOL_* block through its grading fi with fact suppressed and record reporting its boolean. Each log contains the indicated first line and then a valid 4/4 line from another agent.
+baseline first="fail:reset rejected" then=4/4 graded=true
+baseline first="fail:Team mode did not reset" then=4/4 graded=true
+baseline first="unreadable agent=fixture" then=4/4 graded=true
+baseline first="3/4 agent=fixture generation=task-board-only MISSING=team_task_create" then=4/4 graded=false
+baseline first="4/4 agent=fixture generation=task-board-only" then=4/4 graded=true
+baseline first="9/9 agent=fixture generation=roster-capable" then=4/4 graded=true
+candidate first="fail:reset rejected" then=4/4 graded=false
+candidate first="fail:Team mode did not reset" then=4/4 graded=false
+candidate first="unreadable agent=fixture" then=4/4 graded=false
+candidate first="3/4 agent=fixture generation=task-board-only MISSING=team_task_create" then=4/4 graded=false
+candidate first="4/4 agent=fixture generation=task-board-only" then=4/4 graded=true
+candidate first="9/9 agent=fixture generation=roster-capable" then=4/4 graded=true
+$ bun run verify:comments (exit 0)
+scanned 715 TypeScript file(s) of 715 in the source set; inspected 63422 declaration(s); skipped 31277 inline callback(s) as out of family
+VERDICT: PASS — every declaration in the family carries a precise comment and a full signature.
+$ bun run typecheck (exit 0)
+$ node scripts/docker-e2e.ts --self-test (sandbox exit 1, repeated outside process sandbox with the same isolated HOME, exit 0)
+Sandbox failed checks 9. Repeat passed checks 238.
+[self-test] all arms passed (offline: no docker, no network)
+be03236aad6eeb2b9ac982da3eef21ca21d34c84ba4398237b907e818002a546  docker/probe.ts
+1683810f1279cfe0521252c065a3947bfe1feab7362a97fc6408c049cf058ddd  docker/entrypoint.sh
+66b3c1650ee26f6496f194512744b08c741e594dff95ecb8234ea73b45ca7d72  tests/docker-team-probe.test.ts
+$ node scripts/docker-e2e.ts --mode source --require-docker --no-browser (exit 0)
+[driver] docker mode: ROOTLESS (["name=seccomp,profile=builtin","name=rootless","name=cgroupns"])
+[record] boot.presetMount=true — the gateway created a session with agentPreset=mpd — every row of the mpd preset activated (it refuses on an inactive row)
+[record] boot.agentTeamTools=true — every official agent-team tool for THIS host generation answered from an EXACT AGENT SCOPE after session creation with Team mode enabled — graded set: 4 team_task_* tools (0.2.2-rc.2 lineage)
+[record] isolation.noCredentials=true — no credential file carries a secret-shaped value, and nothing was staged into the container in the first place (the empty .credentials.yaml the harness materializes in the SANDBOX home is expected)
+[record] tui.sessionPreset=true — the session the TUI created records agentPreset=mpd (the D10 default, read from the harness's own store)
+[record] tui.laneExit=true — the TUI lane ran to completion with every assertion green
+[owed-cases] qa.readonlyDeny=true — the live readonly-deny case (a read-only spawn whose child must really be restricted) ran to a clean exit in this run — the case's own assertions are what passed
+[driver] ok=true complete=false passed=165 failed=0 null=83
+[docker-probe] AGENT_TEAM_TOOLS=4/4 agent=<scratch> generation=task-board-only scopelessRead=4/4

@@ -1,0 +1,490 @@
+{
+  "mode": "passive",
+  "failure": "",
+  "version": "0.2.2-rc.5",
+  "before": {
+    "at": 1796198310218,
+    "sha256": "502beeec653feb9f8aebaf7684d9a963e7556ac13f84d34424f5edd631e1dfad"
+  },
+  "after": {
+    "at": 1796198328359,
+    "sha256": "502beeec653feb9f8aebaf7684d9a963e7556ac13f84d34424f5edd631e1dfad"
+  },
+  "clock": {
+    "beforeMailSend": 1796198321290,
+    "passiveStarted": 1796198321337,
+    "passiveEnded": 1796198324839,
+    "genericWindowStart": 1796198324845,
+    "beforeGenericSend": 1796198324845,
+    "genericSeenByCaptainAt": 1796198325011,
+    "genericWindowEnd": 1796198328345
+  },
+  "promptCount": 1,
+  "isolation": {
+    "ok": true,
+    "checked": 1
+  },
+  "captainId": "session-3a4c717a-6047-4678-b580-36ef774107aa",
+  "workerId": "2b0e7c30-c527-49e0-8017-5d5aa71caadb",
+  "captain": {
+    "turns": [
+      {
+        "type": "turn/start",
+        "seq": 4,
+        "time": 1796198319890,
+        "turn": 1
+      },
+      {
+        "type": "turn/end",
+        "seq": 81,
+        "time": 1796198321257,
+        "turn": 1,
+        "reason": {
+          "kind": "completed"
+        }
+      },
+      {
+        "type": "turn/start",
+        "seq": 83,
+        "time": 1796198324863,
+        "turn": 2
+      },
+      {
+        "type": "turn/end",
+        "seq": 102,
+        "time": 1796198325176,
+        "turn": 2,
+        "reason": {
+          "kind": "completed"
+        }
+      }
+    ],
+    "input": [
+      {
+        "seq": 8,
+        "time": 1796198319996,
+        "kind": "user"
+      },
+      {
+        "seq": 9,
+        "time": 1796198319998,
+        "kind": "agent-instructions"
+      },
+      {
+        "seq": 10,
+        "time": 1796198319998,
+        "kind": "runtime-context"
+      },
+      {
+        "seq": 11,
+        "time": 1796198319999,
+        "kind": "skill-catalog"
+      },
+      {
+        "seq": 12,
+        "time": 1796198319999,
+        "kind": "time-context"
+      },
+      {
+        "seq": 46,
+        "time": 1796198320638,
+        "kind": "runtime-context"
+      },
+      {
+        "seq": 54,
+        "time": 1796198320733,
+        "kind": "runtime-context"
+      },
+      {
+        "seq": 62,
+        "time": 1796198320915,
+        "kind": "runtime-context"
+      },
+      {
+        "seq": 70,
+        "time": 1796198321114,
+        "kind": "subagent-settled"
+      },
+      {
+        "seq": 71,
+        "time": 1796198321115,
+        "kind": "runtime-context"
+      },
+      {
+        "seq": 86,
+        "time": 1796198324972,
+        "kind": "agent-message",
+        "genericMarker": true
+      }
+    ],
+    "goalChanges": 2,
+    "receipts": [
+      {
+        "name": "agent_teams_plan",
+        "args": {
+          "action": "create",
+          "name": "Independent native fixture",
+          "description": "Deterministic QA"
+        },
+        "seq": 21,
+        "turn": 1,
+        "at": 1796198320064,
+        "resultAt": 1796198320106,
+        "error": false,
+        "reply": "plan-20261202075840099-t3im-001 (staged): 0 member(s), 0 task(s)"
+      },
+      {
+        "name": "agent_teams_plan",
+        "args": {
+          "action": "add_member",
+          "member": {
+            "name": "QA worker",
+            "prompt": "Follow fixture model decisions."
+          }
+        },
+        "seq": 27,
+        "turn": 1,
+        "at": 1796198320173,
+        "resultAt": 1796198320210,
+        "error": false,
+        "reply": "plan-20261202075840099-t3im-001 (staged): 1 member(s), 0 task(s)"
+      },
+      {
+        "name": "agent_teams_plan",
+        "args": {
+          "action": "create_task",
+          "task": {
+            "subject": "mailer",
+            "description": "Independent QA",
+            "owner": "QA worker",
+            "blocked_by": []
+          }
+        },
+        "seq": 33,
+        "turn": 1,
+        "at": 1796198320268,
+        "resultAt": 1796198320303,
+        "error": false,
+        "reply": "plan-20261202075840099-t3im-001 (staged): 1 member(s), 1 task(s)\nstaged task id=- owner=QA worker blockedBy=- subject=\"mailer\"\nWARNING: task T1 \"mailer\" (work) was created with NO write scopes. Its frozen contract allows NO path: its writer must stop on the first edit and ask the captain. Remedy: declare the scopes now, or amend the contract before the first write — a scope added after approval needs a re-freeze and a new verify loop."
+      },
+      {
+        "name": "agent_teams_plan",
+        "args": {
+          "action": "approve"
+        },
+        "seq": 39,
+        "turn": 1,
+        "at": 1796198320362,
+        "resultAt": 1796198320576,
+        "error": false,
+        "reply": "approved plan-20261202075840099-t3im-001: 1 member(s), 1 task(s)\n  QA worker — none (no-match)"
+      },
+      {
+        "name": "mpd_goal_finish",
+        "args": {
+          "outcome": "complete"
+        },
+        "seq": 49,
+        "turn": 1,
+        "at": 1796198320652,
+        "resultAt": 1796198320675,
+        "error": false,
+        "reply": "mpd goal finish: complete ok=true goal={\"id\":\"goal-7e5c1505-9ec5-41a6-919f-71fcef43d6d9\",\"revision\":2,\"objective\":\"Deterministic QA\",\"phase\":\"complete\",\"maxGoalRounds\":32,\"roundsStarted\":0,\"activation\":\"disarmed\"}"
+      },
+      {
+        "name": "mpd_goal_status",
+        "args": {},
+        "seq": 57,
+        "turn": 1,
+        "at": 1796198320791,
+        "resultAt": 1796198320805,
+        "error": false,
+        "reply": "mpd goal: {\"id\":\"goal-7e5c1505-9ec5-41a6-919f-71fcef43d6d9\",\"revision\":2,\"objective\":\"Deterministic QA\",\"phase\":\"complete\",\"maxGoalRounds\":32,\"roundsStarted\":0,\"activation\":\"disarmed\"} (enabled=true, autoAnchor=true)"
+      },
+      {
+        "name": "agent_teams_dispatch",
+        "args": {
+          "action": "run",
+          "limit": 1
+        },
+        "seq": 65,
+        "turn": 1,
+        "at": 1796198320932,
+        "resultAt": 1796198321035,
+        "error": false,
+        "reply": "mailer -> QA worker"
+      },
+      {
+        "name": "agent_teams_control",
+        "args": {
+          "action": "wake",
+          "wake": {
+            "action": "status"
+          }
+        },
+        "seq": 74,
+        "turn": 1,
+        "at": 1796198321134,
+        "resultAt": 1796198321151,
+        "error": false,
+        "reply": "No captain wake registrations."
+      },
+      {
+        "name": "agent_teams_mail",
+        "args": {
+          "action": "unread"
+        },
+        "seq": 89,
+        "turn": 2,
+        "at": 1796198325016,
+        "resultAt": 1796198325034,
+        "error": false,
+        "reply": "mail-20261202075841-001 from 2b0e7c30-c527-49e0-8017-5d5aa71caadb: QA synthetic member mail"
+      },
+      {
+        "name": "agent_teams_mail",
+        "args": {
+          "action": "read",
+          "ids": [
+            "mail-20261202075841-001"
+          ]
+        },
+        "seq": 95,
+        "turn": 2,
+        "at": 1796198325096,
+        "resultAt": 1796198325110,
+        "error": false,
+        "reply": "acknowledged 1 message(s)"
+      }
+    ]
+  },
+  "worker": {
+    "turns": [
+      {
+        "type": "turn/start",
+        "seq": 4,
+        "time": 1796198320477,
+        "turn": 1
+      },
+      {
+        "type": "turn/end",
+        "seq": 19,
+        "time": 1796198320868,
+        "turn": 1,
+        "reason": {
+          "kind": "completed"
+        }
+      },
+      {
+        "type": "turn/start",
+        "seq": 22,
+        "time": 1796198321001,
+        "turn": 2
+      }
+    ],
+    "input": [
+      {
+        "seq": 8,
+        "time": 1796198320768,
+        "kind": "user"
+      },
+      {
+        "seq": 9,
+        "time": 1796198320769,
+        "kind": "agent-instructions"
+      },
+      {
+        "seq": 10,
+        "time": 1796198320769,
+        "kind": "runtime-context"
+      },
+      {
+        "seq": 11,
+        "time": 1796198320770,
+        "kind": "skill-catalog"
+      },
+      {
+        "seq": 12,
+        "time": 1796198320770,
+        "kind": "time-context"
+      },
+      {
+        "seq": 25,
+        "time": 1796198321226,
+        "kind": "agent-message"
+      },
+      {
+        "seq": 26,
+        "time": 1796198321227,
+        "kind": "runtime-context"
+      }
+    ],
+    "goalChanges": 0,
+    "receipts": [
+      {
+        "name": "agent_teams_mail",
+        "args": {
+          "action": "send",
+          "to": "captain",
+          "subject": "QA synthetic member mail",
+          "body": "QA_SYNTHETIC_MPD_MAIL"
+        },
+        "seq": 30,
+        "turn": 2,
+        "at": 1796198321294,
+        "resultAt": 1796198321314,
+        "error": false,
+        "reply": "sent mail-20261202075841-001 to captain"
+      },
+      {
+        "name": "send_message",
+        "args": {
+          "agent": "lead",
+          "message": "QA_SYNTHETIC_HOST_MESSAGE"
+        },
+        "seq": 36,
+        "turn": 2,
+        "at": 1796198324849,
+        "resultAt": 1796198324886,
+        "error": false,
+        "reply": "message delivered to agent lead"
+      }
+    ]
+  },
+  "mailbox": [
+    {
+      "t": "send",
+      "id": "mail-20261202075841-001",
+      "kind": "message",
+      "threadId": "mail-20261202075841-001",
+      "fromId": "2b0e7c30-c527-49e0-8017-5d5aa71caadb",
+      "fromName": "2b0e7c30-c527-49e0-8017-5d5aa71caadb",
+      "toId": "session-3a4c717a-6047-4678-b580-36ef774107aa",
+      "toName": "captain",
+      "subject": "QA synthetic member mail",
+      "body": "QA_SYNTHETIC_MPD_MAIL",
+      "sentAt": "2026-12-02T07:58:41.311Z",
+      "teamId": "team-20261202075840415-t3im-002",
+      "fromMemberId": "M1",
+      "at": "2026-12-02T07:58:41.311Z"
+    },
+    {
+      "t": "wake",
+      "id": "mail-20261202075841-001",
+      "sent": false,
+      "reason": "captain is the team lead — recorded, not woken",
+      "at": "2026-12-02T07:58:41.313Z"
+    },
+    {
+      "t": "read",
+      "id": "mail-20261202075841-001",
+      "at": "2026-12-02T07:58:45.109Z",
+      "by": "session-3a4c717a-6047-4678-b580-36ef774107aa"
+    }
+  ],
+  "genericTool": {
+    "name": "send_message",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "agent": {
+          "type": "string",
+          "description": "The name of another agent in your subagent tree, as shown by list_agents."
+        },
+        "message": {
+          "type": "string",
+          "description": "The message to deliver to the agent."
+        }
+      },
+      "required": [
+        "agent",
+        "message"
+      ]
+    }
+  },
+  "board": [
+    {
+      "id": "T1",
+      "status": "in_progress",
+      "owner": "QA worker"
+    }
+  ],
+  "trace": [
+    {
+      "at": 1796198320052,
+      "actor": "boot"
+    },
+    {
+      "at": 1796198320055,
+      "actor": "captain",
+      "tool": "agent_teams_plan"
+    },
+    {
+      "at": 1796198320167,
+      "actor": "captain",
+      "tool": "agent_teams_plan"
+    },
+    {
+      "at": 1796198320265,
+      "actor": "captain",
+      "tool": "agent_teams_plan"
+    },
+    {
+      "at": 1796198320359,
+      "actor": "captain",
+      "tool": "agent_teams_plan"
+    },
+    {
+      "at": 1796198320649,
+      "actor": "captain",
+      "tool": "mpd_goal_finish"
+    },
+    {
+      "at": 1796198320746,
+      "actor": "captain",
+      "tool": "mpd_goal_status"
+    },
+    {
+      "at": 1796198320841,
+      "actor": "boot"
+    },
+    {
+      "at": 1796198320929,
+      "actor": "captain",
+      "tool": "agent_teams_dispatch"
+    },
+    {
+      "at": 1796198321129,
+      "actor": "captain",
+      "tool": "agent_teams_control"
+    },
+    {
+      "at": 1796198321210,
+      "actor": "captain"
+    },
+    {
+      "at": 1796198321290,
+      "actor": "T1",
+      "tool": "agent_teams_mail"
+    },
+    {
+      "at": 1796198324845,
+      "actor": "T1",
+      "tool": "send_message"
+    },
+    {
+      "at": 1796198325011,
+      "actor": "captain",
+      "tool": "agent_teams_mail"
+    },
+    {
+      "at": 1796198325093,
+      "actor": "captain",
+      "tool": "agent_teams_mail"
+    },
+    {
+      "at": 1796198325160,
+      "actor": "captain"
+    }
+  ]
+}

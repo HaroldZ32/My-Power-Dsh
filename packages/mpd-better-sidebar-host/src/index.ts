@@ -42,7 +42,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 // The host-plane seams this row injects, named by their adapter constants: the same single source of
 // truth the other rows use, so a harness rename lands in the adapter only.
-import { DSH_SEAM_SESSIONS, DSH_SEAM_TOOLS, DSH_SEAM_WEB_SERVER, rowLogLine } from "../../mpd-dsh-adapter-plugin/src/index"
+import { DSH_SEAM_SESSIONS, DSH_SEAM_TOOLS, DSH_SEAM_WEB_SERVER, hostWebRequestRejection, rowLogLine } from "../../mpd-dsh-adapter-plugin/src/index"
 
 /**
  * The 0.28 host's fourth injected seam: the carrier-neutral connection service whose
@@ -105,10 +105,8 @@ export type SidebarSeamDecision =
 /**
  * Decide whether this composition can drive the pinned 0.28 host.
  *
- * The probe arms on PRESENCE, not on the member: the host declares `connection` itself, so a real
- * loader hands it a real service, and a shape that lacks `requestRejection` fails loudly inside the
- * host's own apply (reported as `seam NOT mounted`) instead of being silently reinterpreted here. The
- * member is still inspected so the boot line says which case the operator is in.
+ * The row mounts with either the legacy connection method or the new host event.
+ * The adapter refuses access when neither is available.
  * @param ctx - the row's context (or any object with a soft `get`).
  * @returns the decision, carrying the service when armed and the reason when not.
  */
@@ -127,7 +125,7 @@ export function probeSidebarSeam(ctx: SoftProbeContext): SidebarSeamDecision {
   return {
     armed: "connection",
     service: connection as ConnectionFenceLike,
-    detail: `${DSH_SEAM_CONNECTION}=${hasFence ? "present with requestRejection()" : "present without requestRejection() — the 0.28 host calls it, so its apply will report the failure"}`,
+    detail: `${DSH_SEAM_CONNECTION}=${hasFence ? "present with requestRejection()" : "present without requestRejection() — using the adapter for required webserver/authorize admission"}`,
   }
 }
 
@@ -271,7 +269,18 @@ function messageOf(error: unknown): string {
  */
 async function mountHost(host: SidebarHost, scoped: SidebarApplyContext, config: unknown): Promise<void> {
   try {
-    await (host.apply as (a: unknown, b: unknown) => unknown)(scoped, config)
+    /** Sidebar 0.28 calls only this connection method. Preserve older hosts' own service
+     * and supply a private facade for 0.3.0 without modifying the shared Cordis context. */
+    const context = typeof (softProbe(scoped, DSH_SEAM_CONNECTION) as ConnectionFenceLike | undefined)?.requestRejection === "function"
+      ? scoped
+      : new Proxy(scoped, {
+        /** Replace only the sidebar's connection read and keep the original scope for all other services. */
+        get(target: SidebarApplyContext, key: string | symbol): unknown {
+          if (key === DSH_SEAM_CONNECTION) return { requestRejection: (req: unknown) => hostWebRequestRejection(target, req) }
+          return Reflect.get(target, key, target)
+        },
+      })
+    await (host.apply as (a: unknown, b: unknown) => unknown)(context, config)
     // REPORTED FROM HERE, because only this point knows the mount actually happened: the `seam
     // armed` decision is written before the injected scope exists, so a line there would promise a
     // sidebar a failing or never-firing callback never delivered.

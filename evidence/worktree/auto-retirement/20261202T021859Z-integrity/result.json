@@ -1,0 +1,75 @@
+{
+  "verdict": "PASS",
+  "commit": "73b5d8586e4f01da296055dd82405a053689814f",
+  "tree": "5698de17e792d013d22b94a411bea4394ae3970e",
+  "trackedEntries": 41226,
+  "trackedContentSha256": "fa945cceb5db3cb09ff7f82c378a5620c4b0157611fcb2c06100cf20d279b6a3",
+  "allTrackedModesAndBytesMatchGitBeforeAndAfter": true,
+  "verifiedBeforeAt": "2026-12-02T02:18:12.100907+00:00",
+  "verifiedAfterAt": "2026-12-02T02:21:40.649244+00:00",
+  "baselineCommit": "c7fd8862e8f0e15da45473691e59b805e0dfd0a1",
+  "baselineTree": "c068bb9e9c33795e4daa495384f71569d6bf97ce",
+  "upgradeCandidateArchivedFrom": "73b5d8586e4f01da296055dd82405a053689814f",
+  "nativePinnedSdk": "0.2.2-rc.5",
+  "bunPin": "1.4.0",
+  "native": [
+    {
+      "mode": "candidate",
+      "result": "../20261202T021859Z-candidate/result.json",
+      "sha256": "ca2695c572bb8f02f950283d185033280f480100d678cf741778506d9d09d48f",
+      "exit": 0
+    },
+    {
+      "mode": "candidate-auto",
+      "result": "../20261202T021859Z-candidate-auto/result.json",
+      "sha256": "cb1d6278a10b5c53fbc32e4b596095df8b29aff2e8f9daefcc9d10a9ca72ae09",
+      "exit": 0
+    },
+    {
+      "mode": "upgrade",
+      "result": "../20261202T021859Z-upgrade/result.json",
+      "sha256": "2b51cddc56720387c7d7232ebb7e0f6921a0816310bad46d826b0801f4197dd5",
+      "exit": 0
+    }
+  ],
+  "gate": {
+    "result": "../20261202T021859Z-gates/result.json",
+    "loopId": "loop-20261202T021900-8aae92",
+    "evidenceId": "ev-20261202T021900-ba7480",
+    "recordId": "rec-20261202T022026-1a778a",
+    "gateFreeze": "frozen",
+    "exit": 0,
+    "rawGateLogSha256VerifiedInSandbox": "043987f33831c8dc96c553746a596d91addaac856143bc2d29ffd6c357db7c03",
+    "redactedOutputSha256": "71d6b3f20bc7497790d15eb1cf7f5151165b71469b16ce1d486b4ca00af74111",
+    "redactedResultSha256": "dc52c9ee4f2753e957dc5d2f1186d7f5ddc329c1b07bad2adcfeeefa6d517356",
+    "exitByLane": {
+      "targeted": 0,
+      "root": 0,
+      "typecheck": 0,
+      "qa": 0,
+      "comments": 0,
+      "docs": 0,
+      "dist": 0
+    }
+  },
+  "counts": {
+    "targetedPassed": 107,
+    "realGitTimeoutCasesPassed": 4,
+    "rootPassed": 4410,
+    "rootSkipped": 6,
+    "distTargetsFresh": 35,
+    "distFilesOutsideTargetMap": 1,
+    "mirrorQaPassed": 54,
+    "mirrorQaSkipped": 4
+  },
+  "cleanup": {
+    "runtimeAndMirrorRootsRemainingInRunSandbox": 0,
+    "reusableDriverRetained": ".qa-retirement-review.wakNNKVZ"
+  },
+  "bounds": [
+    "Black-box verdict from frozen requirements, docs and tests. No inspection of product implementation.",
+    "Native SDK on isolated temporary Git data. External executors, older hosts and live credentialed providers were outside the exercise.",
+    "Mirror skips came from absent staged pack and external conformance fixtures."
+  ],
+  "retry": "A launcher attempt could not see temporary copies prepared by a separate shell call. The recorded run prepared and executed those copies in one shell."
+}

@@ -1,0 +1,135 @@
+{
+  "candidate": "ead214bf4eb56bf1b019bda3f9246709da84b23a",
+  "verifier": "verify (independent static verification)",
+  "verdict": "PASS with explicit skips",
+  "basis": [
+    "AGENTS.md sections 4, 5, 7 and 11",
+    "agent-references/verification-flow.md",
+    "docs/compatibility.md"
+  ],
+  "runtime": {
+    "node": "24.22.3",
+    "bun": "1.4.0",
+    "dsh": "0.3.0-alpha.1",
+    "tui": "0.21.0",
+    "goKit": "f36bf91b0736e81ef40c2a7040b2ec337ca1ab40",
+    "goCheckerEntryBlob": "3ee1a5a1ee187fa32597fa6daa31cc921dbc9bee"
+  },
+  "environment": "Isolated HOME and DSH_HOME with empty fixture. Candidate mirror with all Git-tracked paths including evidence restored and checked by checksum. Dependencies linked from checkout. QA self-tests ran on the clean candidate checkout for Git-aware cases.",
+  "vendorPair": "b65c5232e74bc608c658b9f6b46f019c9a1ad508 changed skills and VENDOR_LOCK.json together. No subsequent skills changes through this candidate.",
+  "results": {
+    "gates": 11,
+    "units": {
+      "passed": 4477,
+      "skipped": 6,
+      "failed": 0
+    },
+    "qa": {
+      "passed": 56,
+      "skipped": 2,
+      "failed": 0
+    },
+    "pack": {
+      "compared": 672,
+      "identical": 672,
+      "drift": 0,
+      "missing": 0
+    }
+  },
+  "checks": {
+    "gates": {
+      "command": "bun run verify:gates",
+      "exit": 0
+    },
+    "manifest": {
+      "command": "bun run verify:manifest",
+      "exit": 0
+    },
+    "comments": {
+      "command": "bun run verify:comments",
+      "exit": 0
+    },
+    "manual": {
+      "command": "node scripts/verify-manual-paths.ts",
+      "exit": 0
+    },
+    "host": {
+      "command": "node scripts/verify-no-host-override.ts",
+      "exit": 0
+    },
+    "vendor": {
+      "command": "bun run verify:vendor",
+      "exit": 0
+    },
+    "repin": {
+      "command": "node scripts/repin-vendor.ts --check",
+      "exit": 0
+    },
+    "docs": {
+      "command": "bun run verify:docs",
+      "exit": 0
+    },
+    "installer": {
+      "command": "node scripts/install-profile.ts --dry-run",
+      "exit": 0
+    },
+    "dshgo": {
+      "command": "node scripts/verify-dshgo-standard.ts",
+      "exit": 0
+    },
+    "types": {
+      "command": "bun run typecheck",
+      "exit": 0
+    },
+    "qa": {
+      "command": "bun run test:qa",
+      "exit": 0
+    },
+    "doccontrol": {
+      "command": "node scripts/verify-docs-parity.ts --self-test",
+      "exit": 0
+    },
+    "hostcontrol": {
+      "command": "node scripts/verify-no-host-override.ts --self-test",
+      "exit": 0
+    },
+    "gocontrol": {
+      "command": "node scripts/verify-dshgo-standard.ts --self-test",
+      "exit": 0
+    },
+    "extension": {
+      "command": "bun scripts/mpd-ext.ts --self-test",
+      "exit": 0
+    },
+    "validate": {
+      "command": "bun scripts/mpd-ext.ts validate extensions/mpd-ext-example",
+      "exit": 0
+    },
+    "packcontrol": {
+      "command": "node scripts/verify-pack-closure.ts --self-test",
+      "exit": 0
+    },
+    "law": {
+      "command": "node skills/dsh-qa/scripts/verify-law.ts --self-test",
+      "exit": 0
+    },
+    "units": {
+      "command": ".toolchain/node_modules/.bin/bun test",
+      "exit": 0
+    },
+    "pack": {
+      "command": "node scripts/pack-mpd.ts",
+      "exit": 0
+    },
+    "closure": {
+      "command": "node scripts/verify-pack-closure.ts",
+      "exit": 0
+    }
+  },
+  "evidence": "output.log",
+  "bounds": [
+    "Six unit skips cover the current live team, Subversion CLI and comment-detector prerequisites. QA skips cover two missing dsh-ecosystem-spec fixtures.",
+    "The vendor-pinned codegraph server has no local rebuild target. Pack closure checks byte identity and completeness.",
+    "This receipt covers static and offline checks only. Native verification, model calls and Docker require separate receipts."
+  ]
+}

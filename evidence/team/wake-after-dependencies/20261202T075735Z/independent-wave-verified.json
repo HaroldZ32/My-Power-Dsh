@@ -1,0 +1,749 @@
+{
+  "mode": "wave",
+  "failure": "",
+  "version": "0.2.2-rc.5",
+  "before": {
+    "at": 1796198310233,
+    "sha256": "502beeec653feb9f8aebaf7684d9a963e7556ac13f84d34424f5edd631e1dfad"
+  },
+  "after": {
+    "at": 1796198325989,
+    "sha256": "502beeec653feb9f8aebaf7684d9a963e7556ac13f84d34424f5edd631e1dfad"
+  },
+  "clock": {
+    "beforeCaptainYield": 1796198321604,
+    "heldSnapshotAt": 1796198323266,
+    "heldTaskState": "pending"
+  },
+  "promptCount": 1,
+  "isolation": {
+    "ok": true,
+    "checked": 1
+  },
+  "captainId": "session-61aa4b9d-5b0f-47d2-bb92-1ad4a42bb79e",
+  "workerId": "fd13e928-e810-4d3c-9d47-755324733fc5",
+  "captain": {
+    "turns": [
+      {
+        "type": "turn/start",
+        "seq": 4,
+        "time": 1796198319777,
+        "turn": 1
+      },
+      {
+        "type": "turn/end",
+        "seq": 104,
+        "time": 1796198321981,
+        "turn": 1,
+        "reason": {
+          "kind": "completed"
+        }
+      },
+      {
+        "type": "turn/start",
+        "seq": 106,
+        "time": 1796198321991,
+        "turn": 2
+      },
+      {
+        "type": "turn/end",
+        "seq": 135,
+        "time": 1796198323518,
+        "turn": 2,
+        "reason": {
+          "kind": "completed"
+        }
+      },
+      {
+        "type": "turn/start",
+        "seq": 137,
+        "time": 1796198323751,
+        "turn": 3
+      },
+      {
+        "type": "turn/end",
+        "seq": 151,
+        "time": 1796198323955,
+        "turn": 3,
+        "reason": {
+          "kind": "completed"
+        }
+      },
+      {
+        "type": "turn/start",
+        "seq": 153,
+        "time": 1796198324857,
+        "turn": 4
+      },
+      {
+        "type": "turn/end",
+        "seq": 161,
+        "time": 1796198324976,
+        "turn": 4,
+        "reason": {
+          "kind": "completed"
+        }
+      }
+    ],
+    "input": [
+      {
+        "seq": 8,
+        "time": 1796198319893,
+        "kind": "user"
+      },
+      {
+        "seq": 9,
+        "time": 1796198319894,
+        "kind": "agent-instructions"
+      },
+      {
+        "seq": 10,
+        "time": 1796198319895,
+        "kind": "runtime-context"
+      },
+      {
+        "seq": 11,
+        "time": 1796198319895,
+        "kind": "skill-catalog"
+      },
+      {
+        "seq": 12,
+        "time": 1796198319896,
+        "kind": "time-context"
+      },
+      {
+        "seq": 64,
+        "time": 1796198320888,
+        "kind": "runtime-context"
+      },
+      {
+        "seq": 72,
+        "time": 1796198320976,
+        "kind": "runtime-context"
+      },
+      {
+        "seq": 87,
+        "time": 1796198321328,
+        "kind": "subagent-settled"
+      },
+      {
+        "seq": 88,
+        "time": 1796198321329,
+        "kind": "runtime-context"
+      },
+      {
+        "seq": 109,
+        "time": 1796198322066,
+        "kind": "mpd-team-wake",
+        "wakeId": "47d63db1-69bf-445d-81fb-a03eaa71d447"
+      },
+      {
+        "seq": 110,
+        "time": 1796198322067,
+        "kind": "runtime-context"
+      },
+      {
+        "seq": 119,
+        "time": 1796198323339,
+        "kind": "subagent-settled"
+      },
+      {
+        "seq": 140,
+        "time": 1796198323835,
+        "kind": "mpd-team-wake",
+        "wakeId": "ac20cd12-5a9b-492d-9cfb-5b8c86319070"
+      },
+      {
+        "seq": 141,
+        "time": 1796198323835,
+        "kind": "runtime-context"
+      },
+      {
+        "seq": 156,
+        "time": 1796198324935,
+        "kind": "subagent-settled"
+      },
+      {
+        "seq": 157,
+        "time": 1796198324936,
+        "kind": "runtime-context"
+      }
+    ],
+    "goalChanges": 2,
+    "receipts": [
+      {
+        "name": "agent_teams_plan",
+        "args": {
+          "action": "create",
+          "name": "Independent native fixture",
+          "description": "Deterministic QA"
+        },
+        "seq": 21,
+        "turn": 1,
+        "at": 1796198319976,
+        "resultAt": 1796198320017,
+        "error": false,
+        "reply": "plan-20261202075840010-0o8j-001 (staged): 0 member(s), 0 task(s)"
+      },
+      {
+        "name": "agent_teams_plan",
+        "args": {
+          "action": "add_member",
+          "member": {
+            "name": "QA worker",
+            "prompt": "Follow fixture model decisions."
+          }
+        },
+        "seq": 27,
+        "turn": 1,
+        "at": 1796198320085,
+        "resultAt": 1796198320115,
+        "error": false,
+        "reply": "plan-20261202075840010-0o8j-001 (staged): 1 member(s), 0 task(s)"
+      },
+      {
+        "name": "agent_teams_plan",
+        "args": {
+          "action": "create_task",
+          "task": {
+            "subject": "root",
+            "description": "Independent QA",
+            "owner": "QA worker",
+            "blocked_by": []
+          }
+        },
+        "seq": 33,
+        "turn": 1,
+        "at": 1796198320182,
+        "resultAt": 1796198320219,
+        "error": false,
+        "reply": "plan-20261202075840010-0o8j-001 (staged): 1 member(s), 1 task(s)\nstaged task id=- owner=QA worker blockedBy=- subject=\"root\"\nWARNING: task T1 \"root\" (work) was created with NO write scopes. Its frozen contract allows NO path: its writer must stop on the first edit and ask the captain. Remedy: declare the scopes now, or amend the contract before the first write — a scope added after approval needs a re-freeze and a new verify loop."
+      },
+      {
+        "name": "agent_teams_plan",
+        "args": {
+          "action": "create_task",
+          "task": {
+            "subject": "held successor",
+            "description": "Independent QA",
+            "owner": "QA worker",
+            "blocked_by": [
+              "T1"
+            ]
+          }
+        },
+        "seq": 39,
+        "turn": 1,
+        "at": 1796198320286,
+        "resultAt": 1796198320323,
+        "error": false,
+        "reply": "task \"held successor\" staged — blocked_by reads as board-id\nWARNING: task T2 \"held successor\" (work) was created with NO write scopes. Its frozen contract allows NO path: its writer must stop on the first edit and ask the captain. Remedy: declare the scopes now, or amend the contract before the first write — a scope added after approval needs a re-freeze and a new verify loop."
+      },
+      {
+        "name": "agent_teams_plan",
+        "args": {
+          "action": "create_task",
+          "task": {
+            "subject": "second successor",
+            "description": "Independent QA",
+            "owner": "QA worker",
+            "blocked_by": [
+              "T2"
+            ]
+          }
+        },
+        "seq": 45,
+        "turn": 1,
+        "at": 1796198320385,
+        "resultAt": 1796198320424,
+        "error": false,
+        "reply": "task \"second successor\" staged — blocked_by reads as board-id\nWARNING: task T3 \"second successor\" (work) was created with NO write scopes. Its frozen contract allows NO path: its writer must stop on the first edit and ask the captain. Remedy: declare the scopes now, or amend the contract before the first write — a scope added after approval needs a re-freeze and a new verify loop."
+      },
+      {
+        "name": "agent_teams_plan",
+        "args": {
+          "action": "create_task",
+          "task": {
+            "subject": "unrelated",
+            "description": "Independent QA",
+            "owner": "QA worker",
+            "blocked_by": []
+          }
+        },
+        "seq": 51,
+        "turn": 1,
+        "at": 1796198320485,
+        "resultAt": 1796198320521,
+        "error": false,
+        "reply": "plan-20261202075840010-0o8j-001 (staged): 1 member(s), 4 task(s)\nstaged task id=- owner=QA worker blockedBy=- subject=\"root\"\nstaged task id=- owner=QA worker blockedBy=T1 subject=\"held successor\"\nstaged task id=- owner=QA worker blockedBy=T2 subject=\"second successor\"\nstaged task id=- owner=QA worker blockedBy=- subject=\"unrelated\"\nWARNING: task T4 \"unrelated\" (work) was created with NO write scopes. Its frozen contract allows NO path: its writer must stop on the first edit and ask the captain. Remedy: declare the scopes now, or amend the contract before the first write — a scope added after approval needs a re-freeze and a new verify loop."
+      },
+      {
+        "name": "agent_teams_plan",
+        "args": {
+          "action": "approve"
+        },
+        "seq": 57,
+        "turn": 1,
+        "at": 1796198320578,
+        "resultAt": 1796198320825,
+        "error": false,
+        "reply": "approved plan-20261202075840010-0o8j-001: 1 member(s), 4 task(s)\n  QA worker — none (no-match)"
+      },
+      {
+        "name": "mpd_goal_finish",
+        "args": {
+          "outcome": "complete"
+        },
+        "seq": 67,
+        "turn": 1,
+        "at": 1796198320907,
+        "resultAt": 1796198320930,
+        "error": false,
+        "reply": "mpd goal finish: complete ok=true goal={\"id\":\"goal-3f9b18f5-5a8e-462b-8485-f80b443aa2ce\",\"revision\":2,\"objective\":\"Deterministic QA\",\"phase\":\"complete\",\"maxGoalRounds\":32,\"roundsStarted\":0,\"activation\":\"disarmed\"}"
+      },
+      {
+        "name": "mpd_goal_status",
+        "args": {},
+        "seq": 75,
+        "turn": 1,
+        "at": 1796198321018,
+        "resultAt": 1796198321029,
+        "error": false,
+        "reply": "mpd goal: {\"id\":\"goal-3f9b18f5-5a8e-462b-8485-f80b443aa2ce\",\"revision\":2,\"objective\":\"Deterministic QA\",\"phase\":\"complete\",\"maxGoalRounds\":32,\"roundsStarted\":0,\"activation\":\"disarmed\"} (enabled=true, autoAnchor=true)"
+      },
+      {
+        "name": "agent_teams_dispatch",
+        "args": {
+          "action": "run",
+          "limit": 1
+        },
+        "seq": 82,
+        "turn": 1,
+        "at": 1796198321156,
+        "resultAt": 1796198321259,
+        "error": false,
+        "reply": "root -> QA worker"
+      },
+      {
+        "name": "agent_teams_control",
+        "args": {
+          "action": "halt",
+          "reason": "QA hold"
+        },
+        "seq": 91,
+        "turn": 1,
+        "at": 1796198321343,
+        "resultAt": 1796198321360,
+        "error": false,
+        "reply": "halted: QA hold"
+      },
+      {
+        "name": "agent_teams_control",
+        "args": {
+          "action": "wake",
+          "wake": {
+            "action": "arm",
+            "task_ids": [
+              "T1"
+            ]
+          }
+        },
+        "seq": 97,
+        "turn": 1,
+        "at": 1796198321417,
+        "resultAt": 1796198321434,
+        "error": false,
+        "reply": "wake 47d63db1-69bf-445d-81fb-a03eaa71d447 · team team-20261202075840640-0o8j-002 · waiting\nEnd your current turn. The host will be asked to start one follow-up when the condition holds."
+      },
+      {
+        "name": "agent_teams_plan",
+        "args": {
+          "action": "status"
+        },
+        "seq": 114,
+        "turn": 2,
+        "at": 1796198323269,
+        "resultAt": 1796198323299,
+        "error": false,
+        "reply": "plan (none) · members 1 · tasks 4 · hold held\nmember id=M1 name=QA worker status=inactive\ntask id=T1 owner=QA worker status=completed kind=work blockedBy=- subject=\"root\"\ntask id=T2 owner=QA worker status=pending kind=work blockedBy=T1 subject=\"held successor\"\ntask id=T3 owner=QA worker status=pending kind=work blockedBy=T2 subject=\"second successor\"\ntask id=T4 owner=QA worker status=pending kind=work blockedBy=- subject=\"unrelated\""
+      },
+      {
+        "name": "agent_teams_control",
+        "args": {
+          "action": "wake",
+          "wake": {
+            "action": "arm",
+            "task_ids": [
+              "T2"
+            ]
+          }
+        },
+        "seq": 122,
+        "turn": 2,
+        "at": 1796198323354,
+        "resultAt": 1796198323373,
+        "error": false,
+        "reply": "wake ac20cd12-5a9b-492d-9cfb-5b8c86319070 · team team-20261202075840640-0o8j-002 · waiting\nEnd your current turn. The host will be asked to start one follow-up when the condition holds."
+      },
+      {
+        "name": "agent_teams_control",
+        "args": {
+          "action": "resume"
+        },
+        "seq": 128,
+        "turn": 2,
+        "at": 1796198323430,
+        "resultAt": 1796198323445,
+        "error": false,
+        "reply": "resumed"
+      },
+      {
+        "name": "agent_teams_plan",
+        "args": {
+          "action": "status"
+        },
+        "seq": 144,
+        "turn": 3,
+        "at": 1796198323855,
+        "resultAt": 1796198323884,
+        "error": false,
+        "reply": "plan (none) · members 1 · tasks 4 · hold none\nmember id=M1 name=QA worker status=inactive\ntask id=T1 owner=QA worker status=completed kind=work blockedBy=- subject=\"root\"\ntask id=T2 owner=QA worker status=completed kind=work blockedBy=T1 subject=\"held successor\"\ntask id=T3 owner=QA worker status=pending kind=work blockedBy=T2 subject=\"second successor\"\ntask id=T4 owner=QA worker status=pending kind=work blockedBy=- subject=\"unrelated\""
+      }
+    ]
+  },
+  "worker": {
+    "turns": [
+      {
+        "type": "turn/start",
+        "seq": 4,
+        "time": 1796198320709,
+        "turn": 1
+      },
+      {
+        "type": "turn/end",
+        "seq": 19,
+        "time": 1796198321121,
+        "turn": 1,
+        "reason": {
+          "kind": "completed"
+        }
+      },
+      {
+        "type": "turn/start",
+        "seq": 22,
+        "time": 1796198321227,
+        "turn": 2
+      },
+      {
+        "type": "turn/end",
+        "seq": 38,
+        "time": 1796198322085,
+        "turn": 2,
+        "reason": {
+          "kind": "completed"
+        }
+      },
+      {
+        "type": "turn/start",
+        "seq": 41,
+        "time": 1796198323561,
+        "turn": 3
+      },
+      {
+        "type": "turn/end",
+        "seq": 57,
+        "time": 1796198324220,
+        "turn": 3,
+        "reason": {
+          "kind": "completed"
+        }
+      },
+      {
+        "type": "turn/start",
+        "seq": 59,
+        "time": 1796198324244,
+        "turn": 4
+      },
+      {
+        "type": "turn/end",
+        "seq": 74,
+        "time": 1796198324830,
+        "turn": 4,
+        "reason": {
+          "kind": "completed"
+        }
+      }
+    ],
+    "input": [
+      {
+        "seq": 8,
+        "time": 1796198321004,
+        "kind": "user"
+      },
+      {
+        "seq": 9,
+        "time": 1796198321005,
+        "kind": "agent-instructions"
+      },
+      {
+        "seq": 10,
+        "time": 1796198321005,
+        "kind": "runtime-context"
+      },
+      {
+        "seq": 11,
+        "time": 1796198321005,
+        "kind": "skill-catalog"
+      },
+      {
+        "seq": 12,
+        "time": 1796198321005,
+        "kind": "time-context"
+      },
+      {
+        "seq": 25,
+        "time": 1796198321479,
+        "kind": "agent-message"
+      },
+      {
+        "seq": 26,
+        "time": 1796198321480,
+        "kind": "runtime-context"
+      },
+      {
+        "seq": 34,
+        "time": 1796198321636,
+        "kind": "runtime-context"
+      },
+      {
+        "seq": 44,
+        "time": 1796198323629,
+        "kind": "agent-message"
+      },
+      {
+        "seq": 45,
+        "time": 1796198323629,
+        "kind": "runtime-context"
+      },
+      {
+        "seq": 53,
+        "time": 1796198323741,
+        "kind": "runtime-context"
+      },
+      {
+        "seq": 62,
+        "time": 1796198324315,
+        "kind": "agent-message"
+      },
+      {
+        "seq": 63,
+        "time": 1796198324315,
+        "kind": "runtime-context"
+      },
+      {
+        "seq": 70,
+        "time": 1796198324399,
+        "kind": "runtime-context"
+      }
+    ],
+    "goalChanges": 0,
+    "receipts": [
+      {
+        "name": "agent_teams_task",
+        "args": {
+          "action": "complete",
+          "task_id": "T1"
+        },
+        "seq": 30,
+        "turn": 2,
+        "at": 1796198321533,
+        "resultAt": 1796198321586,
+        "error": false,
+        "reply": "T1 -> completed (by owner, attempt 1)"
+      },
+      {
+        "name": "agent_teams_task",
+        "args": {
+          "action": "complete",
+          "task_id": "T2"
+        },
+        "seq": 49,
+        "turn": 3,
+        "at": 1796198323667,
+        "resultAt": 1796198323695,
+        "error": false,
+        "reply": "T2 -> completed (by owner, attempt 1)"
+      },
+      {
+        "name": "agent_teams_task",
+        "args": {
+          "action": "complete",
+          "task_id": "T3"
+        },
+        "seq": 66,
+        "turn": 4,
+        "at": 1796198324330,
+        "resultAt": 1796198324362,
+        "error": false,
+        "reply": "T3 -> completed (by owner, attempt 1)"
+      }
+    ]
+  },
+  "mailbox": [],
+  "genericTool": null,
+  "board": [
+    {
+      "id": "T1",
+      "status": "completed",
+      "owner": "QA worker"
+    },
+    {
+      "id": "T2",
+      "status": "completed",
+      "owner": "QA worker"
+    },
+    {
+      "id": "T3",
+      "status": "completed",
+      "owner": "QA worker"
+    },
+    {
+      "id": "T4",
+      "status": "pending",
+      "owner": "QA worker"
+    }
+  ],
+  "trace": [
+    {
+      "at": 1796198319954,
+      "actor": "boot"
+    },
+    {
+      "at": 1796198319969,
+      "actor": "captain",
+      "tool": "agent_teams_plan"
+    },
+    {
+      "at": 1796198320081,
+      "actor": "captain",
+      "tool": "agent_teams_plan"
+    },
+    {
+      "at": 1796198320179,
+      "actor": "captain",
+      "tool": "agent_teams_plan"
+    },
+    {
+      "at": 1796198320283,
+      "actor": "captain",
+      "tool": "agent_teams_plan"
+    },
+    {
+      "at": 1796198320382,
+      "actor": "captain",
+      "tool": "agent_teams_plan"
+    },
+    {
+      "at": 1796198320482,
+      "actor": "captain",
+      "tool": "agent_teams_plan"
+    },
+    {
+      "at": 1796198320575,
+      "actor": "captain",
+      "tool": "agent_teams_plan"
+    },
+    {
+      "at": 1796198320903,
+      "actor": "captain",
+      "tool": "mpd_goal_finish"
+    },
+    {
+      "at": 1796198320987,
+      "actor": "captain",
+      "tool": "mpd_goal_status"
+    },
+    {
+      "at": 1796198321078,
+      "actor": "boot"
+    },
+    {
+      "at": 1796198321147,
+      "actor": "captain",
+      "tool": "agent_teams_dispatch"
+    },
+    {
+      "at": 1796198321340,
+      "actor": "captain",
+      "tool": "agent_teams_control"
+    },
+    {
+      "at": 1796198321415,
+      "actor": "captain",
+      "tool": "agent_teams_control"
+    },
+    {
+      "at": 1796198321517,
+      "actor": "T1",
+      "tool": "agent_teams_task"
+    },
+    {
+      "at": 1796198321964,
+      "actor": "captain"
+    },
+    {
+      "at": 1796198322060,
+      "actor": "T1"
+    },
+    {
+      "at": 1796198323266,
+      "actor": "captain",
+      "tool": "agent_teams_plan"
+    },
+    {
+      "at": 1796198323352,
+      "actor": "captain",
+      "tool": "agent_teams_control"
+    },
+    {
+      "at": 1796198323427,
+      "actor": "captain",
+      "tool": "agent_teams_control"
+    },
+    {
+      "at": 1796198323502,
+      "actor": "captain"
+    },
+    {
+      "at": 1796198323665,
+      "actor": "T2",
+      "tool": "agent_teams_task"
+    },
+    {
+      "at": 1796198323852,
+      "actor": "captain",
+      "tool": "agent_teams_plan"
+    },
+    {
+      "at": 1796198323938,
+      "actor": "captain"
+    },
+    {
+      "at": 1796198324204,
+      "actor": "T2"
+    },
+    {
+      "at": 1796198324327,
+      "actor": "T3",
+      "tool": "agent_teams_task"
+    },
+    {
+      "at": 1796198324813,
+      "actor": "T3"
+    },
+    {
+      "at": 1796198324952,
+      "actor": "captain"
+    }
+  ]
+}

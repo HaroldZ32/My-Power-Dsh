@@ -1,0 +1,58 @@
+{
+  "basis": [
+    "PR #126 Team mode restoration acceptance contract",
+    "docker/README.md step 11",
+    "AGENTS.md sections 4, 5 and 7"
+  ],
+  "baseline": "b65c5232e74bc608c658b9f6b46f019c9a1ad508",
+  "baselineVerdict": "FAIL",
+  "reproduction": "Added the candidate regression test to an unmodified archive of the baseline Docker probe. All three cases failed. An earlier and a later agent each logged a passing count, and the tested agent logged 4/4 before both the rejected and the ineffective reset.",
+  "ci": {
+    "baselineDocker": "https://github.com/HaroldZ32/My-Power-Dsh/actions/runs/48998819013/job/150710351782",
+    "baselineStatic": "https://github.com/HaroldZ32/My-Power-Dsh/actions/runs/48998819070/job/150710351962",
+    "result": "Both checks passed on the baseline. Docker graded boot.agentTeamTools=true and reported 165 passed, 0 failed, 83 null. Static gates reported 11/11. Neither result proves failure handling."
+  },
+  "reviewer": "verify (independent)",
+  "candidateVerdict": "PASS for the restoration contract",
+  "candidate": "Working tree over the baseline, file hashes in output.log. Node 24.22.3 with Bun 1.4.0 for host-side checks.",
+  "checks": [
+    "New Bun regression suite 3/3 passed after repair",
+    "Shell classifier 6/6 outcomes after repair",
+    "Typecheck, declaration comments, shell syntax and offline Docker self-test passed"
+  ],
+  "docker": {
+    "command": "node scripts/docker-e2e.ts --mode source --require-docker --no-browser",
+    "exit": 0,
+    "ok": true,
+    "complete": false,
+    "startedAt": "2026-12-12T17:11:00.000Z",
+    "finishedAt": "2026-12-12T17:15:09.067Z",
+    "docker": "Docker version 29.10.2, build 57d3ebd",
+    "compose": "Docker Compose version v5.8.1",
+    "harness": {
+      "installed": "0.3.0-alpha.1",
+      "expected": "0.3.0-alpha.1",
+      "assertion": "harness.version",
+      "node": "v24.22.3 (npm 11.19.1)",
+      "bun": "1.4.5 (route=official-script, BUN_INSTALL=/opt/toolchain/bun)",
+      "pnpm": "11.23.0",
+      "ubuntu": "ubuntu 24.04 (Ubuntu 24.04.5 LTS)"
+    },
+    "total": 248,
+    "passed": 165,
+    "failed": 0,
+    "null": 83,
+    "selected": [
+      "userSurface.rowsWitness",
+      "qa.readonlyDeny",
+      "boot.agentTeamTools",
+      "boot.presetMount",
+      "isolation.noCredentials",
+      "tui.sessionPreset",
+      "tui.laneExit"
+    ],
+    "evidenceScrubbed": true,
+    "rawResultSha256": "b69743ac7ba5ab17f546399343434d664f2854e3dd95814e205b58d55d0da7ea",
+    "limits": "Credential-free source lane with the existing package stage. Browser, live-model and one-click coverage are outside this run. Null rows are ungraded."
+  }
+}

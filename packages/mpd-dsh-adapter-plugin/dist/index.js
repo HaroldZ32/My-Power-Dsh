@@ -263,6 +263,32 @@ var DSH_SEAM_AGENTS = "agents";
 var DSH_SEAM_COMMANDS = "commands";
 var DSH_SEAM_SESSIONS = "sessions";
 var DSH_SEAM_WEB_SERVER = "webServer";
+function hostWebRequestRejection(ctx, request) {
+  try {
+    const connection = ctx?.get?.("connection", false);
+    if (!connection)
+      return 401;
+    const req = request;
+    const headers = typeof req?.headers === "object" && req.headers !== null ? req.headers : {};
+    if (typeof connection.requestRejection === "function")
+      return connection.requestRejection({ headers }) ?? undefined;
+    const server = ctx.get?.(DSH_SEAM_WEB_SERVER, false);
+    if (!server || typeof ctx.bail !== "function")
+      return 401;
+    const admission = ctx.bail(server, "webserver/authorize", {
+      headers,
+      method: req.method,
+      url: new URL(req.url ?? "/", "http://x"),
+      transport: "http",
+      socket: req.socket
+    }, "required");
+    if (admission?.kind === "allow" && admission.peer?.signal?.aborted === false)
+      return;
+    return admission?.kind === "deny" && admission.status === 403 ? 403 : 401;
+  } catch {
+    return 401;
+  }
+}
 var DSH_SEAM_WEB_RUNTIME = "webRuntime";
 var DSH_SEAM_AGENT_PRESETS = "agentPresets";
 var DSH_SEAM_NAMES = [
@@ -459,9 +485,15 @@ var decision = {
 function canSubmitUserTurn(agent) {
   return typeof agent?.followup === "function";
 }
+function pendingInbox(agent) {
+  const inbox = isRecord(agent) ? agent.inbox : undefined;
+  if (!isRecord(inbox) || !Array.isArray(inbox.nextStep) || !Array.isArray(inbox.nextTurn))
+    return;
+  return { nextStep: inbox.nextStep, nextTurn: inbox.nextTurn };
+}
 function pendingHumanInput(agent) {
-  const inbox = agent?.inbox;
-  if (!Array.isArray(inbox?.nextStep) || !Array.isArray(inbox.nextTurn))
+  const inbox = pendingInbox(agent);
+  if (inbox === undefined)
     return;
   const isHuman = (message) => {
     const entry = message;
@@ -470,6 +502,26 @@ function pendingHumanInput(agent) {
   if (inbox.nextStep.some(isHuman))
     return "step";
   return inbox.nextTurn.some(isHuman) ? "turn" : "none";
+}
+function pendingNativeMemberInput(agent, isMember) {
+  const inbox = pendingInbox(agent);
+  if (inbox === undefined)
+    return;
+  const find = (messages) => {
+    for (const message of messages) {
+      if (!isRecord(message) || message.role !== "user" || !isRecord(message.source))
+        continue;
+      const { kind, form, senderSessionId } = message.source;
+      if ((kind === "agent-message" && form === "relay" || kind === "subagent-settled" && form === "notice") && typeof senderSessionId === "string" && isMember(senderSessionId))
+        return kind;
+    }
+    return;
+  };
+  const step = find(inbox.nextStep);
+  if (step !== undefined)
+    return { destination: "step", source: step };
+  const turn = find(inbox.nextTurn);
+  return turn === undefined ? undefined : { destination: "turn", source: turn };
 }
 function sessionCwdOf(agent) {
   try {
@@ -1536,6 +1588,7 @@ function createDshAdapter(ctx, config = {}) {
     return;
   }
   const nativeMembers = new Map;
+  const worktreeActivations = new Map;
   const officialMembers = new Map;
   const neverAborted = () => new AbortController().signal;
   const sessionIdOfAgent = (agent) => {
@@ -1598,6 +1651,14 @@ function createDshAdapter(ctx, config = {}) {
           throw new Error(`mpd-dsh-adapter: the native backend raised "${request.name}" but reported no child id — the activation was RELEASED, so no slot is held`);
         }
         nativeMembers.set(handle, { teamId: request.teamId, memberId: request.memberId, name: request.name, description: request.description });
+        if (request.cwd !== undefined && provider === "spawn" && typeof started.dispose === "function" && typeof started.result?.then === "function") {
+          worktreeActivations.set(handle, started);
+          const forget = () => {
+            if (worktreeActivations.get(handle) === started)
+              worktreeActivations.delete(handle);
+          };
+          Promise.resolve(started.result).then(forget, forget);
+        }
         return { handle, executor: "native" };
       },
       async send(caller, handle, content, signal) {
@@ -1617,6 +1678,15 @@ function createDshAdapter(ctx, config = {}) {
           throw new Error("mpd-dsh-adapter: the harness subagents service exposes no interrupt() — cannot interrupt a team member");
         }
         subagents.interrupt.call(subagents, handle, { kind: "ancestor", agent: caller });
+      },
+      async releaseWorktreeActivation(teamId, memberId, handle) {
+        const owner = nativeMembers.get(handle);
+        if (owner?.teamId !== teamId || owner.memberId !== memberId)
+          return;
+        const agent = liveAgentExact(handle);
+        if (agent?.status !== "idle" || !Array.isArray(agent.inbox?.nextTurn) || agent.inbox.nextTurn.length > 0 || !Array.isArray(agent.inbox.nextStep) || agent.inbox.nextStep.length > 0)
+          return;
+        await worktreeActivations.get(handle)?.dispose();
       },
       membership(agent) {
         const id = sessionIdOfAgent(agent);
@@ -1734,7 +1804,7 @@ function createDshAdapter(ctx, config = {}) {
   }
   function toolRegistrySpeaksBatch(registry) {
     const candidate = registry;
-    return typeof candidate?.executable === "function" || typeof candidate?.resolve === "function";
+    return typeof candidate?.setRoot === "function" || typeof candidate?.executable === "function" || typeof candidate?.resolve === "function";
   }
   async function executeToolCall(registry, input) {
     const rawArguments = input.arguments === undefined ? "{}" : typeof input.arguments === "string" ? input.arguments : JSON.stringify(input.arguments);
@@ -1870,6 +1940,36 @@ function createDshAdapter(ctx, config = {}) {
     workspaceRootForSession,
     rowLog,
     liveAgents,
+    agentWorkingDirectory: (agent) => {
+      const directory = service("workingDirectory");
+      if (typeof directory?.get !== "function" || agent.session === undefined)
+        return;
+      const cwd = directory.get(agent.session);
+      return typeof cwd === "string" ? cwd : undefined;
+    },
+    holdColdTeamSession: async (sessionId) => {
+      const persistence = service("sessionPersistence");
+      if (typeof persistence?.open !== "function" || typeof persistence.stat !== "function")
+        return;
+      try {
+        const options = { signal: AbortSignal.timeout(1000) };
+        const stored = await persistence.stat(sessionId, options);
+        if (stored?.formatStatus !== "current" || stored.header?.id !== sessionId || stored.location?.kind !== "jsonl")
+          return;
+        const handle = await persistence.open(sessionId, "write", options);
+        if (typeof handle?.close !== "function")
+          return;
+        if (handle.id !== sessionId || handle.header?.id !== sessionId || handle.access !== "write") {
+          await handle.close();
+          return;
+        }
+        return async () => {
+          await handle.close?.();
+        };
+      } catch {
+        return;
+      }
+    },
     liveAgent,
     liveAgentExact,
     contextPressure,
@@ -1889,17 +1989,7 @@ function createDshAdapter(ctx, config = {}) {
       }
     },
     webRequestRejection(request) {
-      try {
-        if (typeof ctx?.get !== "function")
-          return 401;
-        const connection = ctx.get("connection", false);
-        if (connection === undefined || typeof connection.requestRejection !== "function")
-          return 401;
-        const headers = request?.headers;
-        return connection.requestRejection({ headers: typeof headers === "object" && headers !== null ? headers : {} }) ?? undefined;
-      } catch {
-        return 401;
-      }
+      return hostWebRequestRejection(ctx, request);
     },
     async goalControl(input) {
       if (input === null || typeof input !== "object" || typeof input.action !== "string") {
@@ -2915,12 +3005,14 @@ export {
   dshSeamInject,
   errorMessage,
   helperTarget,
+  hostWebRequestRejection,
   inject,
   installChildPersonaSeam,
   isRecord,
   modelDeclaresNoEffort,
   name,
   pendingHumanInput,
+  pendingNativeMemberInput,
   realUserHome,
   resolveDshAdapter,
   resolveRunRoute,

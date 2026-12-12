@@ -76,18 +76,13 @@ const WATCHDOG_FORCE_KEY = "watchdog.forceAfterMs"
 /** The in-flight-tool bound the deadman shares with the watchdog's predicate (contract §S3). */
 const WATCHDOG_TOOL_IN_FLIGHT_KEY = "watchdog.toolInFlightMaxMs"
 
-// Every entry must be a tool this profile actually registers: the harness
-// validates the WHOLE deny list at spawn time and rejects the child when any
-// name is unknown, so one dead entry breaks EVERY read-only spawn. That was the
-// defect here: two legacy editor patch-row names were listed although their row
-// is not composed into this profile. The remaining names are live-registered and
-// deliberately kept — `bash` can write files, so it stays denied (that is the
-// read-only guarantee, not an oversight). roles.test.ts pins all three
-// properties: the coverage, the absence of the dead names, and parity with the
-// workmate plugin's list.
+/** The role and workmate rows deny the same writes and delegation. DSH 0.3.0
+ * enables apply_patch beside edit by default. Older registries reject unknown
+ * names, which the shared restriction applier prunes before its one retry. */
 export const READONLY_DENY = [
   "write",
   "edit",
+  "apply_patch",
   "mpd_hashline_edit",
   "bash",
   "mcp__ast_grep__rewrite",
@@ -96,7 +91,7 @@ export const READONLY_DENY = [
   "mcp__lsp__rename_symbol_strict",
   // The TWO consult surfaces are denied for the same reason the write tools are: a read-only
   // consult must not hand its question to somebody else, and `mpd_role_consult` can CANCEL another
-  // consult, which is a mutation. Ten names, identical to the workmate copy (roles.test.ts pins it).
+  // consult, which is a mutation. Eleven names, identical to the workmate copy (roles.test.ts pins it).
   "mpd_role_spawn_async",
   "mpd_role_consult",
 ]
@@ -112,7 +107,7 @@ export const READONLY_DENY = [
  * CR named: a READ-ONLY child could otherwise pick a write-capable role and have that child do the writing.
  *
  * It is a SEPARATE list from {@link READONLY_DENY} on purpose: that list is the roster's read-only
- * guarantee, exactly ten names and asserted equal to the workmate plugin's copy; this one applies to
+ * guarantee, exactly eleven names and asserted equal to the workmate plugin's copy; this one applies to
  * every child, read-only or not. The workmate row keeps its own copy (no runtime cross-package import) and
  * `test/leaf-boundary.test.ts` pins the two equal.
  */
@@ -928,7 +923,7 @@ export function apply(ctx: Ctx, config: Config = {}): void {
     //       so routing the live deny through it denied nothing;
     //   (2) that same probe PRUNES any name the agent's surface does not currently show. Inside
     //       `agent/created` the child's surface may still be empty, so pruning collapses the
-    //       canonical eight names to `[]`, and `restrict({deny: []})` succeeds while restricting
+    //       canonical names to `[]`, and `restrict({deny: []})` succeeds while restricting
     //       NOTHING — a security control silently degrading to a no-op.
     // The canonical list is therefore applied verbatim: these names ARE the read-only guarantee,
     // and a harness that rejects one must say so loudly rather than quietly narrow the guarantee.
@@ -1372,7 +1367,7 @@ export function apply(ctx: Ctx, config: Config = {}): void {
   // contracts: the roster's mechanical read-only discipline (the shipped profile carried
   // each read-only member's toolDeny) and the session-start complexity gate. Both are
   // restored HERE, on the OFFICIAL plugin's seams, reached only through the adapter:
-  //   1. a tool guard over the SAME eight names the role-spawn path denies;
+  //   1. a tool guard over the SAME names the role-spawn path denies;
   //   2. an AGENT-SCOPED roster section, so an mpd Lead knows the members it can stage;
   //   3. the session-start complexity gate, MECHANICAL by default since the 2026-10-20 restore: an
   //      untouched `team.gate` stages an APPROVABLE PLAN SHELL (0 members, 0 tasks) through the

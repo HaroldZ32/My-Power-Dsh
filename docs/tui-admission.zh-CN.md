@@ -71,17 +71,9 @@
 tag 上**逐字节相同**（指南 blob 为 `6b9dfd3…`，99,723 B；`permissions-0.1.json` 为 `f36cb6e…`），因此
 0.19.0 这次移动不需要任何准入返工。
 
-**本次发布把波段移到五台宿主，目标为 `0.20.2`。** `0.20.2` 相对 `0.20.1` 是**仅坐标的移动**
-（波次契约 §3 F7–F9：每一条 `@deepseek-ai/dsh-*` peer `||` 链都追加 `|| 0.2.2-rc.4 || 0.2.2-rc.5`，
-精确钉定的 `dsh-web` / `dsh-web-deepseek-api` 从 `0.2.2-rc.3` 移到 `0.2.2-rc.5`，
-`lib/types/api.d.ts` 与 `lib/types/panels.d.ts` 逐字节相同，`tuiPanels` 存在且
-`TUI_PANEL_API_VERSION = 1`，`cordis.patch.yml` 长度相同（24,831 字符）、首尾一致），两个清单的
-`compat.hosts` 与 `specs/tui-hosts.json` 现在都以同一份有序集合携带 `0.18.0`、`0.19.0`、`0.20.0`、
-`0.20.1` 与 `0.20.2`，`dsh-distribution.json` 的 `host-tui` 引用为 `0.20.2`。**配对律是这一主张的一部
-分**（F9）：harness rc.4/rc.5 跑在 TUI `0.20.1` 上超出该发布声明的 peer 契约，并会产生启动漂移警告，
-因此两个 pin **必须一起移动**，不存在可接受的部分移动。**本页不为 `0.20.2` 作任何已测量的准入声明：**
-下面带日期的记录是 `0.19.0`、`0.20.0` 与 `0.20.1` 的测量，本波自己的 `verify:gates` 记录文本属于
-`evidence/release/v0.21.0/` 下的验证车道，本页也不声称对 `0.20.2` 做过真机 TTY 抓取。
+当前源码搭配 **DSH 0.3.0-alpha.1** 和 **DSH-TUI 0.21.0**。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。仅使用 Web 时也可以选 DSH `0.3.0-rc.1`。该版本的插件管理器会拒绝安装 TUI `0.21.0`，因为 TUI 的 peer 依赖范围只到 `0.3.0-alpha.1`。旧版组合仍可用 DSH `0.2.2-rc.5` 和 TUI `0.20.2`。
+
+TUI 0.21.0 将 JavaScript 放在 `lib/bundle`，将类型声明放在 `lib/types`。MPD 可以定位打包入口和带源码标记的分块，同时保留对 0.20.2 及更早版本独立 JavaScript 文件的支持。 两个清单及 `specs/tui-hosts.json` 均列出六个宿主。单独运行准入测试时，请按 `.github/workflows/gates.yml` 的方式提供宿主所需的 DSH peer 依赖。
 
 **在 `0.20.0` 代际上实测（2026-11-14），于钉定宿主上的 `verify:gates`）：** `tui-admission` 退出 0，
 `REPORT: PASS — 49 arms passed, 1 allowed deviation(s), 5 bound(s)`，且宿主自己的链把**两个**清单都协商为
@@ -252,8 +244,7 @@ F 的信任声明、G 的展示规则）以 `BOUND` 报告。其中两项还会�
 
 **宿主臂跑宿主自己的链路。** 装了宿主时，两份清单的字节都先过宿主自己的 `parseManifest`（绝不用
 `JSON.parse` 顶替），再过宿主的 `loadSpecData` 及其 registry 自检、`createContractIndex`、
-`validatePlugin`、`projectManifest`，最后用宿主自己的 `buildLegacyHostDescriptor`（由
-`HOST_SUPPORTED_CONTRACTS` 构建）跑 `negotiate`。两份清单都必须回答 `compatible`。
+`validatePlugin`、`projectManifest`，最后根据宿主描述符执行 `negotiate`。0.21 在隔离的 Cordis 上下文中调用插件宿主公开的 `describe()`，早期版本直接提供 `buildLegacyHostDescriptor`。两条路径都核对 `HOST_SUPPORTED_CONTRACTS`。两份清单都必须回答 `compatible`。
 
 **跳过永远不是通过（D5）。** 宿主发现顺序是 `MPD_DSH_TUI_HOST`、`DSH_TUI_ROOT`、
 `<DSH_HOME>/profiles/*/node_modules/@deepseek-harness-tui/dsh-tui`、`~/.dsh` 下的同一路径，以及 PATH

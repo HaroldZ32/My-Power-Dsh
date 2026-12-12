@@ -1,0 +1,41 @@
+{
+  "base": "5c875b7ff6ca1de739c7b961380b8232380945bb",
+  "bun": "1.4.0",
+  "mountedDsh": "0.2.2-rc.5",
+  "teamBundleSha256": "982ae54b0621911556dc049aca8bb725ee6de395cd9d2022be72109f9874fab4",
+  "candidate": {
+    "targetedTests": {"exit": 0, "passed": 58, "failed": 0, "files": 2},
+    "fullTests": {"exit": 0, "passed": 4468, "skipped": 6, "failed": 0, "files": 295},
+    "typecheck": {"exit": 0},
+    "staticGates": {"exit": 0, "passed": 11, "failed": 0},
+    "dist": {"exit": 0, "fresh": 35, "rebuiltTwice": true, "prebuiltOutsideCoverage": 1},
+    "teamDispatchGuard": {"exit": 0, "passed": 21, "failed": 0},
+    "qaSelfTests": {"exit": 1, "passed": 53, "skipped": 4, "failed": 1, "failure": "CodeGraph rejects a fixture checkout path containing .mpd"},
+    "mountedNative": {"exit": 0, "wakeNotices": 1, "subsequentTool": "agent_teams_plan", "dependent": "completed", "unrelatedRoot": "pending"},
+    "mountedSilent": {"exit": 0, "waitResult": "matched", "wakeNotices": 0, "sameTurnBoardRead": true},
+    "mountedCapacity": {"exit": 0, "probeError": "ACTIVATION_LIMIT_REACHED", "pendingWhileFull": true, "assignmentsAfterRelease": 1, "dependent": "completed", "unrelatedRoot": "pending"}
+  },
+  "baselineRegressions": {"exit": 1, "passed": 5, "failed": 8, "filtered": 45},
+  "bounds": [
+    "Wake reconciliation uses a single one-second backstop while an admitted undecided arm is known. After restart, discovery needs a workspace supplied by the host. Delivery still needs the exact original session to be live in its project.",
+    "The eventless and pre-send race cases drive the real registered handlers with a controlled registry and executor. Mounted receipts come from DSH Web under a local scripted provider with isolated HOME, DSH_HOME and session workspace. Older hosts and DSH TUI were not mounted for this replay.",
+    "The initial full suite observed 4466 passes, 6 skips and 2 sidebar-host failures because the worktree had no local sidebar dependency. The repeat linked the existing pinned sidebar package at node_modules/dsh-better-sidebar inside the worktree.",
+    "The stronger persisted terminal-decision control was added after the baseline measurement. The targeted and full green runs include that assertion."
+  ],
+  "commands": [
+    ".toolchain/node_modules/.bin/bun test ./packages/mpd-team-core-plugin/test/captain-wake.test.ts ./packages/mpd-team-core-plugin/test/member-close.test.ts -t 'eventless (captain wake|wake stops)|dependency dispatch (honors|on public fail)'",
+    ".toolchain/node_modules/.bin/bun test ./packages/mpd-team-core-plugin/test/captain-wake.test.ts ./packages/mpd-team-core-plugin/test/member-close.test.ts",
+    ".toolchain/node_modules/.bin/bun test",
+    "PATH=\"$PWD/../../../node_modules/.bin:$PATH\" .toolchain/node_modules/.bin/bun run typecheck",
+    ".toolchain/node_modules/.bin/bun run verify:comments",
+    ".toolchain/node_modules/.bin/bun run verify:docs",
+    ".toolchain/node_modules/.bin/bun run test:qa",
+    ".toolchain/node_modules/.bin/bun build packages/mpd-team-core-plugin/src/index.ts --target node --format esm --outfile packages/mpd-team-core-plugin/dist/index.js",
+    "node scripts/verify-dist-fresh.ts",
+    "PATH=\"$PWD/../../../.qa-tmp/dsh-022/bin:$PWD/../../../node_modules/.bin:$PATH\" MPD_DSHGO_KIT=\"$PWD/../../../.mpd/tmp-dshgo/kit\" .toolchain/node_modules/.bin/bun run verify:gates",
+    ".toolchain/node_modules/.bin/bun skills/dsh-qa/scripts/team-dispatch-guard.ts --out .qa-tmp/review-repairs-dispatch-guard",
+    "With pinned DSH first on PATH: node .qa-previous-review.eVa3HwKf/mounted.mjs --self-test; node .qa-previous-review.eVa3HwKf/mounted.mjs native .qa-tmp/review-repairs-native.json; node .qa-previous-review.eVa3HwKf/mounted.mjs silent .qa-tmp/review-repairs-silent.json",
+    "With pinned DSH first on PATH: node .qa-capacity-review.541hNTtc/mounted.mjs --self-test; node .qa-capacity-review.541hNTtc/mounted.mjs green .qa-tmp/review-repairs-capacity.json",
+    "git diff --check"
+  ]
+}

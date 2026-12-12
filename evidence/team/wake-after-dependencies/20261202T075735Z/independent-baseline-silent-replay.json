@@ -1,0 +1,84 @@
+{
+  "mode": "silent",
+  "failure": "timed out awaiting captain next useful tool result",
+  "version": "0.2.2-rc.5",
+  "isolation": true,
+  "captainId": "session-2baa5386-3c59-4471-8e6f-f2a1d6b3e743",
+  "distSha256": "2593d670803fb08ae2093fcbb386ef52bd57f2b0cc7b93a6b5ab5c46d10ccf63",
+  "promptCount": 1,
+  "finalBoard": [
+    {
+      "id": "T1",
+      "status": "completed"
+    },
+    {
+      "id": "T2",
+      "status": "pending"
+    },
+    {
+      "id": "T3",
+      "status": "pending"
+    }
+  ],
+  "wakeNotices": [],
+  "originalCaptainTurns": [
+    {
+      "type": "turn/start",
+      "time": 1796197877920,
+      "turn": 1
+    }
+  ],
+  "inputSources": [
+    {
+      "seq": 8,
+      "kind": "user"
+    },
+    {
+      "seq": 9,
+      "kind": "agent-instructions"
+    },
+    {
+      "seq": 10,
+      "kind": "runtime-context"
+    },
+    {
+      "seq": 11,
+      "kind": "skill-catalog"
+    },
+    {
+      "seq": 12,
+      "kind": "time-context"
+    }
+  ],
+  "goalChanges": 0,
+  "usefulReceipts": [],
+  "captainReceipts": [
+    {
+      "name": "agent_teams_control",
+      "id": "qa_dag_2",
+      "seq": 21,
+      "turn": 1,
+      "args": {
+        "action": "wake",
+        "wake": {
+          "action": "wait",
+          "task_ids": [
+            "T1"
+          ]
+        }
+      }
+    }
+  ],
+  "workerReceipts": [],
+  "trace": [
+    {
+      "at": 1796197878071,
+      "actor": "worker boot"
+    },
+    {
+      "at": 1796197878220,
+      "actor": "captain",
+      "tool": "agent_teams_control"
+    }
+  ]
+}

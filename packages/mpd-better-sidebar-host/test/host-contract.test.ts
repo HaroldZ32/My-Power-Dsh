@@ -72,16 +72,13 @@ describe("the 0.28 connection seam probe (the webRuntime seam is retired)", () =
     expect(decision.detail).toContain("connection=present with requestRejection()")
   })
 
-  test("connection WITHOUT the member still arms; the host's own apply reports that failure", () => {
-    // A deliberate bound: the probe arms on PRESENCE because that is what the loader guarantees for a
-    // declared inject. Reinterpreting a service shape here would hide a host change instead of
-    // reporting it through `seam NOT mounted`.
+  test("connection WITHOUT the member routes through the adapter", () => {
     /** The probe's verdict for a connection service that lacks the fence member. */
     const decision = probeSidebarSeam(contextWith({ [DSH_SEAM_CONNECTION]: {} }))
     expect(decision.armed).toBe("connection")
     if (decision.armed !== "connection") return
     expect(decision.detail).toContain("present without requestRejection()")
-    expect(decision.detail).toContain("apply will report the failure")
+    expect(decision.detail).toContain("required webserver/authorize admission")
   })
 
   test("no connection service: absent, and the disabled line names it", () => {

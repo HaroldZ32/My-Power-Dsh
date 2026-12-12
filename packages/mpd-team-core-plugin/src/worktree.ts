@@ -40,6 +40,13 @@ export interface WorktreeServiceView {
    * @returns the existing path, or undefined when no active worktree is recorded (never a throw).
    */
   cwdForMember?: (exec: unknown, ref: WorktreeMemberRef) => string | undefined
+  /** The optional indexed retirement added after the create/reseed service contract. */
+  retireTeamWorktrees?: (request: {
+    workspace: string
+    teamId?: string
+    periodic?: boolean
+    decision: (ref: WorktreeMemberRef, path: string) => Promise<string | (() => Promise<void>)>
+  }) => Promise<void>
 }
 
 /** What one spawn site asks the lookup: where the member should work, if anywhere. */

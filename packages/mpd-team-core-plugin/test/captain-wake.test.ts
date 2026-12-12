@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { apply } from "../src/index"
-import { addTeamMember, addTeamTask, bindActiveTeam, createTeam, endTeamRecord, readTeam, updateTeamMember, updateTeamTask, writeTeam, type TaskStatus } from "../src/team-store"
+import { addTeamMember, addTeamTask, bindActiveTeam, createTeam, endTeamRecord, readTeam, updateTeamMember, updateTeamTask, writeTeam, teamRecordPath, type TaskStatus } from "../src/team-store"
 import { readMailbox, send } from "../src/mailbox-store"
-import { decideWake, readWakeHistory, readWakeMatch } from "../src/captain-wake-store"
+import { decideWake, readWakeDecision, readWakeHistory, readWakeMatch } from "../src/captain-wake-store"
 
 /** The tool executor as registered by the production row. */
 interface Tool {
@@ -31,19 +31,22 @@ async function settle(): Promise<void> {
 }
 
 /** Mount a real Team row on an isolated durable board with a controlled host turn seam. */
-function fixture(): {
+function fixture(eventless: boolean = false): {
   workspace: string
   captain: { id: string; status: string; session: { id: string; header: { cwd: string } } }
   submitted: unknown[]
   tool: (wake: unknown, signal?: AbortSignal) => Promise<unknown>
   call: (name: string, args: unknown, member?: boolean, signal?: AbortSignal) => Promise<unknown>
-  steer: (kind: string, options?: { target?: "step" | "turn"; other?: boolean }) => void
+  steer: (kind: string, options?: { target?: "step" | "turn"; other?: boolean; senderSessionId?: string; form?: string }) => void
   concluded: () => number
   listeners: () => number
   closeTask: (id: string, status: TaskStatus, at?: Date) => void
+  silentClose: () => () => void
   closeTeam: (at: Date, reason: string) => void
   injectMail: (at: Date, otherTeam?: boolean) => void
   idle: () => void
+  present: (present: boolean) => void
+  scans: () => number
   detach: () => void
   mount: () => void
   configure: (state: { accepted?: boolean; supported?: boolean; captainSupported?: boolean }) => void
@@ -73,6 +76,10 @@ function fixture(): {
   const emit = (event: string, payload: unknown): void => { for (const listener of listeners.get(event) ?? []) listener(payload) }
   /** Accepted attempts observed at the host boundary. */
   const submitted: unknown[] = []
+  /** Whether the original captain is resident in the host registry. */
+  let captainPresent = true
+  /** Count registry scans so absence and cleanup probes can observe the controller. */
+  let scans = 0
   /** The current row's disposer. */
   let dispose = (): void => {}
   /** The real row exercises only these adapter members in the wake case. */
@@ -80,10 +87,12 @@ function fixture(): {
     registerTool: (tool: Tool): (() => void) => { tools.set(tool.name, tool); return () => {} },
     registerCommand: (): (() => void) => () => {},
     workspaceRoot: (): string => workspace,
-    liveAgents: (): unknown[] => [captain, member],
-    liveAgentExact: (id: string): unknown => id === captain.id ? captain : id === member.id ? member : undefined,
+    workspaceRootsAll: (): string[] => [workspace],
+    liveAgents: (): unknown[] => { scans += 1; return captainPresent ? [captain, member] : [] },
+    liveAgentExact: (id: string): unknown => captainPresent ? id === captain.id ? captain : id === member.id ? member : undefined : undefined,
     capabilities: (): { turnSubmit: boolean } => ({ turnSubmit: host.supported }),
-    onEvent: (event: string, handler: (payload: unknown) => unknown): (() => void) => {
+    onEvent: (event: string, handler: (payload: unknown) => unknown): (() => void) | undefined => {
+      if (eventless) return undefined
       /** A single event can have multiple independent consumers. */
       const eventListeners = listeners.get(event) ?? new Set<(payload: unknown) => unknown>()
       eventListeners.add(handler)
@@ -121,7 +130,7 @@ function fixture(): {
     tool: (wake: unknown, signal?: AbortSignal): Promise<unknown> => call("agent_teams_control", { action: "wake", wake }, false, signal),
     steer: (kind, options): void => {
       /** Only an event for the exact captain comes with a pending input on this inbox. */
-      const message = { role: "user", source: { kind } }
+      const message = { role: "user", source: { kind, senderSessionId: options?.senderSessionId, form: options?.form } }
       if (options?.other !== true) (options?.target === "turn" ? inbox.nextTurn : inbox.nextStep).push(message)
       emit("agent/inbox/inserted", { agent: options?.other === true ? member : captain, message })
     },
@@ -132,6 +141,22 @@ function fixture(): {
       const fresh = readTeam(workspace, team.teamId)
       if (fresh === undefined) throw new Error("missing team")
       writeTeam(workspace, updateTeamTask(fresh, id, { status }, at))
+    },
+    silentClose: (): (() => void) => {
+      /** Put the record bytes outside both watched directories without changing their authoritative read path. */
+      const path = teamRecordPath(workspace, team.teamId)
+      /** Only this filename receives the simulated external commit. */
+      const target = join(workspace, "external-board.json")
+      writeFileSync(target, readFileSync(path))
+      unlinkSync(path)
+      symlinkSync(target, path)
+      /** Return a writer that bypasses both the module hook and directory watches. */
+      return () => {
+        /** The test writes the latest board without using the in-process write hook. */
+        const fresh = readTeam(workspace, team.teamId)
+        if (fresh === undefined) throw new Error("missing team")
+        writeFileSync(target, JSON.stringify(updateTeamTask(fresh, "T1", { status: "completed" }, new Date())))
+      }
     },
     closeTeam: (at, reason): void => { endTeamRecord(workspace, team.teamId, reason, at) },
     injectMail: (at, otherTeam = false): void => {
@@ -145,6 +170,8 @@ function fixture(): {
       captain.status = "idle"
       for (const _event of [1, 2]) emit("agent/status", { agent: captain })
     },
+    present: (present): void => { captainPresent = present },
+    scans: (): number => scans,
     configure: (state): void => { Object.assign(host, state) },
     detach: (): void => { dispose() },
     cleanup: (): void => { dispose(); rmSync(workspace, { recursive: true, force: true }) },
@@ -405,6 +432,128 @@ test("in-turn wait ignores unrelated Team and inbox events and resolves once on 
   } finally { f.cleanup() }
 })
 
+/** A write unseen by the change feed must still release the original parked tool. */
+test("in-turn wait recovers a committed task match without a file change event", async () => {
+  /** The parked tool and the external board writer share only the persisted bytes. */
+  const f = fixture()
+  try {
+    /** Redirect before the tool installs its directory watch. */
+    const close = f.silentClose()
+    /** Bound the regression on the old build without completing the condition through another event. */
+    const waiting = f.tool({ action: "wait", task_ids: ["T1"] }, AbortSignal.timeout(1800))
+    await settle()
+    close()
+    expect(await waiting).toMatchObject({ wait: { state: "matched", match: { tasks: { T1: "completed" } } } })
+    expect(f.submitted).toEqual([])
+  } finally { f.cleanup() }
+})
+
+/** A recorded match must survive a missed idle notification at the turn boundary. */
+test("ready captain wake follows the live idle state without a status event", async () => {
+  /** The original captain starts busy and the match is recorded first. */
+  const f = fixture()
+  try {
+    /** Keep the receipt scoped to this specific arm. */
+    const armed = registration(await f.tool({ action: "arm", task_ids: ["T1"] }))
+    f.closeTask("T1", "completed")
+    await settle()
+    expect(registration(await f.tool({ action: "status", id: armed.id })).state).toBe("ready")
+    expect(f.submitted).toEqual([])
+    f.captain.status = "idle"
+    await Bun.sleep(1400)
+    expect(f.submitted).toHaveLength(1)
+    expect(registration(await f.tool({ action: "status", id: armed.id })).state).toBe("submitted")
+  } finally { f.cleanup() }
+})
+
+/** Wait for a registry observation or durable delivery without stimulating the controller. */
+async function observeUntil(observed: () => boolean, description: string): Promise<void> {
+  /** Monotonic deadline covering the one-second backstop. */
+  const deadline = performance.now() + 1_800
+  while (!observed()) {
+    if (performance.now() >= deadline) throw new Error(`Timed out waiting for ${description}`)
+    await Bun.sleep(10)
+  }
+}
+
+/** No event announces the captain's disappearance, durable match or eventual reopen. */
+test.each(["before match", "after match", "restart before reopen"] as const)("eventless captain wake survives disappearance %s", async (scenario) => {
+  /** A host with durable state and no event subscriptions. */
+  const f = fixture(true)
+  try {
+    /** The immutable workspace and session that own the arm. */
+    const scope = { workspace: f.workspace, sessionId: f.captain.session.id }
+    /** A writer outside both watched directories. */
+    const close = f.silentClose()
+    /** Retain the ID for the final receipt or explicit cancellation. */
+    const armed = registration(await f.tool({ action: "arm", task_ids: ["T1"] }))
+    /** Read the durable arm without triggering reconciliation. */
+    const [record] = readWakeHistory(scope, 1)
+    if (record === undefined) throw new Error("expected a durable registration")
+    if (scenario === "after match") {
+      close()
+      await observeUntil(() => readWakeMatch(scope, record) !== undefined, "the persisted match while the captain is busy")
+    }
+    /** Require a scan beyond the observations already made. */
+    const scanned = f.scans()
+    f.present(false)
+    if (scenario === "restart before reopen") { f.detach(); f.mount() }
+    await observeUntil(() => f.scans() > scanned, "a registry scan without the captain")
+    if (scenario !== "after match") close()
+    expect(f.submitted).toEqual([])
+    // A live agent with the same handle and a different session cannot receive the wake.
+    f.captain.session.id = "other-session"
+    f.captain.status = "idle"
+    f.present(true)
+    /** Ensure that the foreign session was actually visible. */
+    const impostorScanned = f.scans()
+    await observeUntil(() => f.scans() > impostorScanned, "an eventless rescan after the wrong session appears")
+    expect(f.submitted).toEqual([])
+    f.captain.session.id = scope.sessionId
+    await observeUntil(() => f.submitted.length > 0, "one wake for the reopened original session")
+    expect(await f.tool({ action: "status", id: armed.id })).toMatchObject({ registration: { state: "submitted", match: { tasks: { T1: "completed" } } } })
+    await settle()
+    /** A settled arm must schedule no further registry scans. */
+    const submittedScan = f.scans()
+    await Bun.sleep(1_100)
+    expect(f.submitted).toHaveLength(1)
+    expect(f.scans()).toBe(submittedScan)
+  } finally { f.cleanup() }
+}, 8_000)
+
+/** Cancel and unload both remove the missed-event scan even after a durable match. */
+test.each(["cancel", "dispose", "unmet team closed"] as const)("eventless wake stops observation after %s", async (scenario) => {
+  /** A host with durable state and no event subscriptions. */
+  const f = fixture(true)
+  try {
+    /** Retain the ID for the final receipt or explicit cancellation. */
+    const armed = registration(await f.tool({ action: "arm", task_ids: ["T1"] }))
+    /** Require a scan beyond the observations already made. */
+    const scanned = f.scans()
+    await observeUntil(() => f.scans() > scanned, "observation of the pending registration")
+    if (scenario === "cancel") await f.tool({ action: "cancel", id: armed.id })
+    else if (scenario === "dispose") f.detach()
+    else {
+      /** The immutable workspace and session that own the arm. */
+      const scope = { workspace: f.workspace, sessionId: f.captain.session.id }
+      /** Read the durable arm without triggering reconciliation. */
+      const [record] = readWakeHistory(scope, 1)
+      if (record === undefined) throw new Error("expected a durable registration")
+      f.present(false)
+      f.closeTeam(new Date(), "closed with an unmet condition")
+      await observeUntil(() => typeof readWakeDecision(scope, record) === "object", "the durable failure decision with the captain absent")
+      f.present(true)
+      expect(registration(await f.tool({ action: "status", id: armed.id })).state).toBe("failed")
+    }
+    await settle()
+    /** Check for another scan after a full backstop interval. */
+    const stopped = f.scans()
+    await Bun.sleep(1_100)
+    expect(f.scans()).toBe(stopped)
+    expect(f.submitted).toEqual([])
+  } finally { f.cleanup() }
+})
+
 /** Next-step steering and next-turn human follow-ups both open the parked tool. */
 test.each(["step", "turn"] as const)("in-turn wait releases for exact human input queued for the next %s", async (target) => {
   /** A running captain has a valid host inbox and an abortable tool call. */
@@ -422,6 +571,57 @@ test.each(["step", "turn"] as const)("in-turn wait releases for exact human inpu
     expect(f.listeners()).toBe(count)
     expect(f.submitted).toEqual([])
   } finally { f.cleanup() }
+})
+
+/** Only attributed input on the original inbox may release an unfiltered in-turn mail wait. */
+test("unfiltered mail wait releases once on an authorized native relay", async () => {
+  /** Keep the same row, live recipient and durable member handle for all probes. */
+  const f = fixture()
+  try {
+    /** Cleanup must restore the permanent row's listener count. */
+    const count = f.listeners()
+    /** Observe native mail without permitting the tool to hang this test on regression. */
+    const waiting = f.tool({ action: "wait", event: "mail" }, AbortSignal.timeout(1_800))
+    f.closeTask("T1", "completed")
+    f.steer("agent-message", { senderSessionId: "foreign", form: "relay" })
+    f.steer("agent-message", { senderSessionId: "member", form: "notice" })
+    f.steer("agent-message", { senderSessionId: "member", form: "relay", other: true })
+    await settle()
+    expect(f.listeners()).toBeGreaterThan(count)
+    f.steer("agent-message", { senderSessionId: "member", form: "relay" })
+    f.steer("agent-message", { senderSessionId: "member", form: "relay" })
+    expect(await waiting).toMatchObject({ wait: { state: "native-input", reason: expect.stringContaining("agent-message") } })
+    expect(f.listeners()).toBe(count)
+    expect(f.concluded()).toBe(0)
+    expect(f.submitted).toEqual([])
+    expect(readMailbox(f.workspace).messages).toEqual([])
+  } finally { f.cleanup() }
+})
+
+/** A queued settlement crosses only the host's normal next-turn boundary. */
+test("queued native settlement leaves filtered waits on durable mail", async () => {
+  /** This fixture exposes a next-turn inbox but does not claim messages automatically. */
+  const f = fixture()
+  try {
+    f.steer("subagent-settled", { senderSessionId: "member", form: "notice", target: "turn" })
+    /** There is no durable match for the filtered wait yet. */
+    const filtered = f.tool({ action: "wait", event: "mail", from_member: "M1" }, AbortSignal.timeout(1_800))
+    f.injectMail(new Date())
+    expect(await filtered).toMatchObject({ wait: { state: "matched", match: { messageId: expect.any(String) } } })
+    /** The unread durable row still wins over a pending native notice. */
+    expect(await f.tool({ action: "wait", event: "mail" }, AbortSignal.timeout(1_800))).toMatchObject({ wait: { state: "matched" } })
+    expect(f.concluded()).toBe(0)
+  } finally { f.cleanup() }
+
+  /** A fresh board has only the queued native notice and no durable rows. */
+  const queued = fixture()
+  try {
+    queued.steer("subagent-settled", { senderSessionId: "member", form: "notice", target: "turn" })
+    expect(await queued.tool({ action: "wait", event: "mail" }, AbortSignal.timeout(1_800)))
+      .toMatchObject({ wait: { state: "native-input", reason: expect.stringContaining("subagent-settled") } })
+    expect(queued.concluded()).toBe(1)
+    expect(queued.submitted).toEqual([])
+  } finally { queued.cleanup() }
 })
 
 /** Abort, plugin disposal and unsupported synchronous calls are observable boundaries. */

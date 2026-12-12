@@ -60,16 +60,13 @@ STATE_FILE="${STATE_FILE:?}"
 FACTS_FILE="${FACTS_FILE:?}"
 APP_DIR="${APP_DIR:?}"
 WORK_DIR="${WORK_DIR:?}"
-# Same default as docker/entrypoint.sh, and for the same reason: 0.20.2 is the dsh-tui release this
-# bundle targets, and its 37 `@deepseek-ai/dsh-*` peers all admit the 0.2.2-rc.5 pin (0.20.2 appended
-# 0.2.2-rc.4 and rc.5 to the chain) and keep 0.2.1-rc.4/rc.5, so one pin serves the current baseline
-# and the older-host arm.
+# Match the supported DSH/TUI pair in docker/entrypoint.sh.
 # A TUI pin whose peer range excludes the harness pin is REFUSED by `dsh plugin --profile dsh-tui add`
 # — the lane then REDDENS at that step and the row's
 # raw quotes the host's own refusal, because the `add-host.log` capture below copies the step log into
 # the evidence tree (`tui-logs/`) and clips its first/error lines. (0.20.0, 0.19.0, 0.18.0, 0.16.1,
 # 0.15.0, 0.14.0, 0.13.0 and 0.12.0 were the pins before it.) Keep the two in step.
-TUI_VERSION="${TUI_VERSION:-0.20.2}"
+TUI_VERSION="${TUI_VERSION:-0.21.0}"
 # The apparatus library (docker/lib/live-verdict.ts) and the caller's live-arm switch. Both are handed
 # over by docker/entrypoint.sh, which also owns the credential staging — the TUI cannot run a real
 # turn without them, and a missing LIB_DIR then reddens live.tui.* instead of passing silently.
@@ -1129,7 +1126,7 @@ capture_pane teamClosed
 # the SAME discriminator the sandbox lane uses (`hostPanelSeam()`): the composed host row AND the
 # shipped module, so a half-migrated host cannot be misread as either generation.
 TUI_PANEL_ROW="$(grep -cE '^- id: dsh-tui-panels$' "$TUI_DIR/dump.yml" 2>/dev/null || true)"
-TUI_PANEL_MODULE="$(find -L "$DSH_HOME/profiles" -path '*/@deepseek-harness-tui/dsh-tui/lib/types/dsh-adapter/panels.js' -print -quit 2>/dev/null || true)"
+TUI_PANEL_MODULE="$(find -L "$DSH_HOME/profiles" \( -path '*/@deepseek-harness-tui/dsh-tui/lib/types/dsh-adapter/panels.js' -o -path "*/@deepseek-harness-tui/dsh-tui/lib/bundle/panels.js" \) -print -quit 2>/dev/null || true)"
 if [ "${TUI_PANEL_ROW:-0}" -gt 0 ] && [ -n "$TUI_PANEL_MODULE" ]; then
   PANEL_SEAM="present"
 else

@@ -61,6 +61,7 @@ import {
   removeTeamMember,
   sanitizeId,
   settleMember,
+  taskOwnerMatches,
   updateTeamMember,
   updateTeamTask,
   withDerivedPhase,
@@ -94,6 +95,7 @@ import {
 } from "./dispatch"
 import { withIdlePreamble } from "./idle-guard"
 import { memberWorktreeLookup, type MemberWorktreeAssignment } from "./worktree.ts"
+import { beginWorktreeWake, finishTeamWorktrees, reconcileTeamWorktrees, type WorktreeResident } from "./worktree-retirement.ts"
 import { readLedger, writeLedger } from "./dispatch-ledger"
 import { appendTeamJournal } from "./team-journal"
 import { HANDOFF_SECTIONS, handoffWrittenDirective, parseHandoff, teamHandoffPath, validateHandoffText, writeHandoffDocument } from "./team-handoff"
@@ -188,6 +190,12 @@ export interface TeamActionDeps {
    * offers no removal seam — the member-row cleanup then runs alone, exactly as before.
    */
   releaseWorktree?: (agent: unknown, ref: { teamId: string; member: string }) => Promise<void> | void
+  /** A trustworthy registry snapshot, or undefined if the host cannot provide negative liveness. */
+  worktreeResidents?: (caller: TeamActionCaller) => readonly WorktreeResident[] | undefined
+  /** Hold the same host lease a resumable child must own before it can write. */
+  holdColdWorktreeSession?: (sessionId: string) => Promise<(() => Promise<void>) | undefined>
+  /** True while dispatch is allowed to cold-start this member, even before it enters the registry. */
+  worktreeDispatchInFlight?: (memberId: string) => boolean
   /** The row's diagnostic sink; the caller prefixes the row name. */
   log: (line: string) => void
   /** Open the idle guard's dispatch window for one member; the returned release must always run. */
@@ -357,6 +365,20 @@ export interface TeamDispatchInput {
    * Raw for the same reason: one validator, one refusal, whichever surface asked.
    */
   reassign?: unknown
+}
+
+/** Internal dispatch authority for task revisions unblocked by a committed closure. */
+export interface DependentDispatch {
+  /** The exact board whose closure scheduled these rows. */
+  readonly teamId: string
+  /** Pending task revisions the closure actually released. */
+  readonly revisions: ReadonlyMap<string, number>
+  /** Preserve the host's own busy state in addition to the board's assignment state. */
+  readonly memberBusy: (handle: string) => boolean
+  /** Consume a candidate just before transport, since a failed return may still have enqueued it. */
+  readonly beginSend: (id: string) => boolean
+  /** Requeue only the structured native refusal known to precede inbox admission. */
+  readonly deferCapacity: (id: string) => void
 }
 
 /** What one fence change produced. */
@@ -608,6 +630,8 @@ const approvalsInFlight = new Set<string>()
 
 /** The dispatch pass's in-flight slots; separate from approval's, so one never blocks the other. */
 const dispatchesInFlight = new Set<string>()
+/** A manual pass from a member and a captain's automatic pass also share the board slot. */
+const dispatchTeamsInFlight = new Set<string>()
 
 /**
  * The slot key one caller occupies: its workspace plus its session, NUL-separated.
@@ -1341,6 +1365,7 @@ async function approveTeamBody(
     // same roster predicate the dispatch guard uses) or for any degrade.
     /** Where each member of this approval should work, if its own worktree is available. */
     const worktreeOf = backend.kind === "native" ? memberWorktreeLookup(deps.service, deps.log) : undefined
+    await reconcileTeamWorktrees(deps, { ...caller, workspace }, undefined, undefined, false)
     if (worktreeOf === undefined) deps.log("[mpd-team-core] the " + backend.kind + " executor cannot set cwd — team members spawn in the shared checkout (no per-member worktree)")
     for (const [index, staged] of buildPlan.members.entries()) {
       if (!currentPlan()) return { ok: false, error: `plan ${plan.planId} was replaced or discarded during activation` }
@@ -1556,29 +1581,28 @@ async function approveTeamBody(
  * projected, the ledger is pruned, the pure engine decides, and only then are messages delivered and
  * pairings compare-and-set onto the record before the ledger is merged.
  *
- * THE IN-FLIGHT SLOT IS TAKEN BEFORE THE FIRST AWAIT and released in `finally`. Its key is the CALLER
- * (`workspace + sessionId`), never the team id: a pass may legitimately resolve NO team yet (nothing is
- * staged, the record is ambiguous), and the duplicate this closes — two passes computing the same pairs
- * and each delivering before the compare-and-set could reject the second — happens before any team
- * lookup would be meaningful.
+ * Acquire the caller slot before the first await, then the board slot when a team resolves. The
+ * board slot prevents a member's manual pass and a captain's automatic pass from sending the same
+ * assignment while either awaits the executor. Both slots are process-local and released in `finally`.
  * @param deps - the row seams this action needs; see {@link TeamActionDeps}.
  * @param caller - who is dispatching, in which workspace and under which cancellation.
  * @param input - the optional cap and the `dryRun` preview.
+ * @param dependency - a scoped automatic pass, absent for public dispatch.
  * @returns the pass's payload, or one refusal sentence.
  */
 export async function runDispatch(
   deps: TeamActionDeps,
   caller: TeamActionCaller,
   input: TeamDispatchInput = {},
+  dependency?: DependentDispatch,
 ): Promise<TeamActionResult<TeamDispatchPayload>> {
-  /** The one in-flight slot this pass occupies, keyed by workspace + session. */
+  /** Keep the caller slot even when the caller has no resolvable board. */
   const slot = actionSlotKey(caller)
   if (dispatchesInFlight.has(slot)) return { ok: false, error: "a dispatch pass for this session is already running" }
   dispatchesInFlight.add(slot)
   try {
-    return await runDispatchBody(deps, caller, input)
+    return await runDispatchBody(deps, caller, input, dependency)
   } finally {
-    // RELEASED ON EVERY EXIT — a refusal payload, an unexpected throw, a completed pass.
     dispatchesInFlight.delete(slot)
   }
 }
@@ -1591,12 +1615,14 @@ export async function runDispatch(
  * @param deps - the row seams this action needs; see {@link TeamActionDeps}.
  * @param caller - who is dispatching, in which workspace and under which cancellation.
  * @param input - the optional cap and the `dryRun` preview.
+ * @param dependency - a scoped automatic pass, absent for public dispatch.
  * @returns the pass's payload, or one refusal sentence.
  */
 async function runDispatchBody(
   deps: TeamActionDeps,
   caller: TeamActionCaller,
   input: TeamDispatchInput,
+  dependency?: DependentDispatch,
 ): Promise<TeamActionResult<TeamDispatchPayload>> {
   // Same rule as approval: a pass with no live agent can neither send nor be authorized, and it must
   // refuse before the consistency pass writes a ledger row.
@@ -1618,6 +1644,8 @@ async function runDispatchBody(
   const mode: DispatchMode | undefined = requestedMode
   /** The dispatching caller's workspace, session and recorded ancestors. */
   const { workspace, sessionId, lineage } = caller
+  /** Release the exact board slot only if this pass acquired it. */
+  let teamSlot: string | undefined
   try {
     /** The workspace hold, if any; its reason refuses the WHOLE pass inside `planDispatch`. */
     const hold = readHold(workspace)
@@ -1628,7 +1656,7 @@ async function runDispatchBody(
     // It runs on the `run` action whatever `dryRun` says: the repair is not a dispatch, `dryRun`
     // scopes the PAIRING ("send nothing"), and a ghost left on disk is the defect itself.
     /** The team ids this pass marked terminal on disk. */
-    const reaped = reapReapedTeams(workspace, deps.now())
+    const reaped = dependency === undefined ? reapReapedTeams(workspace, deps.now()) : []
     // A TERMINAL RECORD KEEPS NO DISPATCH ROWS (R1). The prune is anchored on the ONE terminal write
     // path above: the ids it reports are the teams that just ended, and their ledger rows are dropped
     // here so a later team reusing `T1..Tn` cannot inherit a dead pairing. Reported in `forgotten`.
@@ -1665,6 +1693,14 @@ async function runDispatchBody(
     if (resolvedDispatch.record === undefined) return { ok: true, pairs: [], skipped: [], refused: resolvedDispatch.refusal ?? "no team record in this workspace — approve a plan first", ...(reaped.length === 0 ? {} : { reaped }) }
     /** The team this pass dispatches. */
     let record: TeamRecord = resolvedDispatch.record
+    if (dependency !== undefined && (record.teamId !== dependency.teamId || record.leadSessionId !== sessionId)) {
+      return { ok: true, pairs: [], skipped: [], refused: "the dependency dispatch no longer has the recorded captain and team" }
+    }
+    /** Serialize callers across the executor await while preserving agentless and missing-team refusals. */
+    const boardSlot = `${workspace}\u0000${record.teamId}`
+    if (dispatchTeamsInFlight.has(boardSlot)) return { ok: false, error: "a dispatch pass for this team is already running" }
+    dispatchTeamsInFlight.add(boardSlot)
+    teamSlot = boardSlot
     // C7-2's SOURCE, read PER CALL and never copied: mpd-roles-plugin's OWN published service, whose
     // `readonly` flag is the same one that decides whether a spawn passes `READONLY_DENY`. The guard
     // FAILS OPEN when the row is absent (no read-only key, so the pairing is left as it was) and says
@@ -1708,7 +1744,10 @@ async function runDispatchBody(
         now: deps.now(),
         readonlyKeys,
         send: async (handle: string, content: string): Promise<void> => {
-          await deps.executor().send(caller.agent, handle, content, caller.signal)
+          if (readTeam(workspace, record.teamId)?.endedAt !== undefined) throw new Error("team ended before reassignment delivery")
+          /** A reassign can cold-start a member just like an ordinary dispatch. */
+          const closeWindow = beginWorktreeWake(handle)
+          try { await deps.executor().send(caller.agent, handle, content, caller.signal) } finally { closeWindow() }
         },
       })
       reassigned.push(...outcomes)
@@ -1723,7 +1762,7 @@ async function runDispatchBody(
     /** The tasks this pass may dispatch, by the store's own OPT-1 readiness rule. */
     const readyIds = new Set(readyTasks(opened).filter((candidate) => resplitTicketAccepted(workspace, opened.teamId, candidate)).map((candidate) => candidate.id))
     /** The board, in the dispatch engine's shape. */
-    const tasks = opened.tasks.map((task) => ({
+    const tasks = opened.tasks.filter((task) => dependency === undefined || dependency.revisions.get(task.id) === task.revision).map((task) => ({
       id: task.id,
       subject: task.subject,
       status: task.status,
@@ -1735,7 +1774,8 @@ async function runDispatchBody(
       teamId: opened.teamId,
       // C7-2: a task with write scopes is a WRITE task, whatever its kind says.
       writeScopes: task.writeScopes,
-      ...(task.owner === undefined ? {} : { ownerName: task.owner }),
+      ...(task.owner === undefined ? {} : { ownerName: dependency === undefined ? task.owner
+        : opened.members.find((member) => taskOwnerMatches(opened, task.owner, [member.id]))?.name ?? task.owner }),
     }))
     // The roster, in the dispatch engine's shape; the engine pairs only with `inactive` (idle).
     // `idleMembers` counts a SETTLED member (`inactive`) as free, which is what keeps the pool
@@ -1746,7 +1786,7 @@ async function runDispatchBody(
     const members = opened.members.map((member) => ({
       id: member.executorRef ?? member.id,
       name: member.name,
-      status: idle.has(member.name) ? "inactive" : "running",
+      status: idle.has(member.name) && (dependency === undefined || (member.executorRef !== undefined && !dependency.memberBusy(member.executorRef))) ? "inactive" : "running",
       // C7-1: the SAME record's team id on the member side; the guard refuses any mismatch.
       teamId: opened.teamId,
       // C7-2: readonly when the record's role label OR its display name is a read-only roster member
@@ -1762,7 +1802,7 @@ async function runDispatchBody(
     // PRUNE FIRST: a task deleted or completed out of band must not keep its member busy forever.
     // TEAM-SCOPED (R1): this team's rows are pruned against THIS board, other teams' rows pass
     // through untouched, and a LEGACY bare-key row is dropped and reported in `forgotten`.
-    const pruned = reconcile(readLedger(workspace), opened.teamId, tasks)
+    const pruned = reconcile(readLedger(workspace), opened.teamId, opened.tasks)
     /** Everything this pass forgot: the ended teams' rows plus the prune's own drops, deduplicated. */
     const forgotten = [...new Set([...terminalForgotten, ...pruned.forgotten])]
     /** The pure decision for this pass: the pairs to dispatch and a reason for every task left out. */
@@ -1787,9 +1827,29 @@ async function runDispatchBody(
     let ledger = pruned.ledger
     /** The pairs the transport actually accepted, which are the ones recorded. */
     const sent: typeof plan.pairs = []
-    /** The plan's skips plus any pairing whose message failed, so nothing is dropped silently. */
+    /** The plan's skips plus every planned pairing that could not be delivered or claimed. */
     const skipped = [...plan.skipped]
-    for (const pair of plan.pairs) {
+    for (const [index, pair] of plan.pairs.entries()) {
+      /** A previous send may have yielded to team end or another board update. */
+      const current = readTeam(workspace, opened.teamId)
+      if (current?.endedAt !== undefined || current?.phase === "ended") {
+        for (const unsent of plan.pairs.slice(index)) {
+          skipped.push({ taskId: unsent.taskId, subject: unsent.subject, reason: "team ended before dispatch delivery" })
+        }
+        break
+      }
+      if (dependency !== undefined) {
+        if (current === undefined || current.leadSessionId !== sessionId
+          || readHold(workspace) !== undefined || deps.readWatchdogHold(workspace, sessionId, lineage).state === "held") break
+        /** Match the latest open seat and its persisted executor handle. */
+        const member = idleMembers(current).find((candidate) => candidate.name === pair.memberName && candidate.executorRef === pair.memberId)
+        /** This revision must still be ready on the exact board, including the Cellwork dispatch gate. */
+        const task = readyTasks(current).find((candidate) => candidate.id === pair.taskId)
+        if (member === undefined || memberFenceReason(member) !== undefined || dependency.memberBusy(pair.memberId)
+          || task === undefined || task.revision !== dependency.revisions.get(task.id)
+          || !taskOwnerMatches(current, task.owner, [member.id]) || !resplitTicketAccepted(workspace, current.teamId, task)
+          || !dependency.beginSend(task.id)) continue
+      }
       // THE DISPATCH WINDOW (CodeRabbit #81 D2): the send below cold-resumes an absent child, whose
       // first `agent/pre-step` runs BEFORE this pass writes the owner. The window is open around the
       // WHOLE pairing — send, re-read and compare-and-set — so that first step is neither marked idle
@@ -1807,7 +1867,22 @@ async function runDispatchBody(
         try {
           // DELIVERED THROUGH THE EXECUTOR, which on the native backend cold-resumes a child that
           // is not currently live — the behaviour a dispatch pass depends on.
-          await deps.executor().send(caller.agent, pair.memberId, dispatchMessage({ id: pair.taskId, subject: pair.subject, status: "pending", ready: true }, task === undefined ? "" : String(task.description ?? "")), caller.signal)
+          /** Only the native transport has a known pre-admission capacity error. */
+          const executor = deps.executor()
+          /** The same assignment delivered by manual and automatic passes. */
+          const message = dispatchMessage({ id: pair.taskId, subject: pair.subject, status: "pending", ready: true }, task === undefined ? "" : String(task.description ?? ""))
+          try {
+            await executor.send(caller.agent, pair.memberId, message, caller.signal)
+          } catch (error) {
+            // The pinned native host raises this SubagentError when pool.reserve fails, before inbox
+            // admission. Check the structured identity on send itself, never a message or a CAS error.
+            if (dependency !== undefined && executor.kind === "native" && error instanceof Error
+              && error.name === "SubagentError" && "code" in error && error.code === "ACTIVATION_LIMIT_REACHED") {
+              dependency.deferCapacity(pair.taskId)
+              continue
+            }
+            throw error
+          }
           // COMPARE-AND-SET (T2), AFTER the await and never before it. `opened` was read before the
           // loop, and another caller — a member's own `agent_teams_task {action:"claim"}` — may have
           // written the record while this pass was suspended. Re-reading here and applying the patch
@@ -1876,7 +1951,7 @@ async function runDispatchBody(
       if (task !== undefined && (task.status === "claimed" || task.status === "in_progress")
         && (task.owner === pair.memberId || task.owner === pair.memberName) && ledger[key] !== undefined) merged[key] = ledger[key]
     }
-    writeLedger(workspace, merged)
+    if (dependency === undefined || sent.length > 0 || fresh.forgotten.length > 0) writeLedger(workspace, merged)
     return { ok: true, pairs: sent, skipped, forgotten, ...(holdNote === undefined ? {} : { holdRead: holdNote }), ...(reaped.length === 0 ? {} : { reaped }), ...(reassigned.length === 0 ? {} : { reassigned }) }
   } catch (error) {
     // UNEXPECTED, like approval's catch: a missing team is a `refused` PAYLOAD above, a per-pair send
@@ -1884,6 +1959,8 @@ async function runDispatchBody(
     // is a real store failure whose sentence may embed a path. Marked for the route's generic 500; the
     // sentence survives for the row log and for the tool path, which rethrows it unchanged.
     return unexpectedRefusalOf(error)
+  } finally {
+    if (teamSlot !== undefined) dispatchTeamsInFlight.delete(teamSlot)
   }
 }
 
@@ -2223,10 +2300,9 @@ function boundEndedTeamOf(caller: TeamActionCaller): TeamRecord | undefined {
  * ancestor, or by the persona title matching a seat's ROLE, then its stored name — cannot borrow captaincy. A
  * session the record cannot name at all is still read as a Lead fork (the plane's stated bound).
  *
- * AN ALREADY-ENDED TEAM IS A REPORTED NO-OP (`changed: false`) that returns the FIRST ending's instant
- * and reason — for a declared id AND for the default target, where {@link boundEndedTeamOf} recovers
- * the ended team the session's index still names. A retry is therefore safe, and the audit trail is
- * never restamped.
+ * A repeat returns `changed: false` for the team record and keeps the first ending's instant and reason.
+ * This applies to a declared id and to the default target recovered by {@link boundEndedTeamOf}.
+ * Both paths retry checkout cleanup without restamping the archive or appending a second journal row.
  *
  * IT DOES NOT LIFT A WORKSPACE HALT. The hold `halt` writes is WORKSPACE-WIDE, not team-scoped: it
  * pauses every team of the workspace, so clearing it from one team's ending would silently resume a
@@ -2291,6 +2367,7 @@ export async function endTeam(deps: TeamActionDeps, caller: TeamActionCaller, in
         deps.log(`team ${outcome.record.teamId} ended but its journal row was not written: ${refusalOf(error)}`)
       }
     }
+    await finishTeamWorktrees(deps, caller, outcome.record)
     return {
       ok: true,
       teamId: outcome.record.teamId,
