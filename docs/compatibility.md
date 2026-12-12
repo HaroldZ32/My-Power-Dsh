@@ -2,7 +2,7 @@
 
 **English** | [中文](./compatibility.zh-CN.md)
 
-This page is the **three-plane compatibility matrix** for this checkout: what each upstream plane
+This page is the **three-plane compatibility matrix** for MPD `0.22.0`: what each upstream plane
 guarantees, what degrades on an older host, and what is **not available** there. Every line is traceable to
 a gate run, a mounted boot in an isolated `DSH_HOME`, or a source of the upstream package named beside it —
 never to a device, because this repository contains no Flutter host and no phone.
@@ -21,7 +21,7 @@ Three words are used with one meaning each. **Guaranteed** means a check in this
 **Degrades** means a documented fallback takes over on a host that lacks the capability. **Not available**
 means the capability is absent on that host and nothing here pretends otherwise.
 
-This checkout pairs **DSH 0.3.0-alpha.1** with **DSH-TUI 0.21.0**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`. For Web only, MPD also supports DSH `0.3.0-rc.1`. Its plugin manager rejects TUI `0.21.0` because the TUI peer ranges stop at `0.3.0-alpha.1`. For the earlier pair, use DSH `0.2.2-rc.5` with TUI `0.20.2`.
+MPD `0.22.0` pairs **DSH 0.3.0-alpha.1** with **DSH-TUI 0.21.0**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`. For Web only, MPD also supports DSH `0.3.0-rc.1`. Its plugin manager rejects TUI `0.21.0` because the TUI peer ranges stop at `0.3.0-alpha.1`. For the earlier pair, use DSH `0.2.2-rc.5` with TUI `0.20.2`.
 
 **Experimental RC pairing.** In a disposable rootless container, a profile-specific version exemption let TUI `0.21.0` start on DSH `0.3.0-rc.1`. The MPD status line and the empty `/mpd team` view rendered. The exemption requires the profile owner to accept the risk of crashes or data loss. MPD never grants it automatically. Use the default pair above for a normal install. See `evidence/dsh-030rc1-tui-021/install/20261212T163450Z/result.json` in the repository.
 
@@ -335,8 +335,7 @@ bound is that the *page* is a markdown file the host renders, and its content is
 
 ## 7. Where the detail lives
 
-[`../CHANGELOG.md`](../CHANGELOG.md) covers the `0.21.1` changes and records the upstream host adaptation in
-its `0.21.0` entry. The two upstream adaptation sources this page rests on are the measured evidence bundle
+[`../CHANGELOG.md`](../CHANGELOG.md) covers the `0.22.0` changes. The DSH 0.3 and TUI 0.21 checks are under `evidence/dsh-030rc1-tui-021/`. Earlier measurements are preserved
 under `evidence/upstream/0.2.2/2026-11-07T05-45Z/` (mount, routing, row parity, the `0.19.0` negotiation probe and
 the batch-API finding) and the gate transcripts beside it. The DSH-Go standard is
 [`dsh-go-standard.md`](dsh-go-standard.md); the TUI lane is [`tui.md`](tui.md) and
