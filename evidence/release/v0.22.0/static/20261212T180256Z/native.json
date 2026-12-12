@@ -1,0 +1,35 @@
+{
+  "candidate": "ead214bf4eb56bf1b019bda3f9246709da84b23a",
+  "tree": "33ed6d88815b89348c5e7bca2c0516f1e27c2d3d",
+  "checkout": "Checksum-verified candidate mirror. Both DSH session headers and the recorded workspace refer to this mirror. No tracked source drift after the check.",
+  "runtime": "DSH 0.3.0-alpha.1, isolated HOME and DSH_HOME, synthetic API key, local deterministic Messages transport.",
+  "reviewerSession": "session-baeb2693-9c7c-4e8e-9292-87d39fa4fba6",
+  "writerSession": "session-9f8cfdae-8160-4133-812d-d6786e94a4bb",
+  "calls": [
+    "mpd_verify_open",
+    "mpd_verify_seat",
+    "mpd_verify_evidence",
+    "mpd_verify_record"
+  ],
+  "allNativeCallResultsSuccessful": true,
+  "loop": "loop-20261212T180658-af7eb1",
+  "gateEvidence": "ev-20261212T180705-008d29",
+  "command": "bun run typecheck",
+  "gateExit": 0,
+  "gateFreeze": "frozen",
+  "gateLogSha256": "5807b741e34f6eade618c88c42d085614350df5188a5d100def2dd77d86183f1",
+  "record": "rec-20261212T180706-d35775",
+  "verdict": "PASS",
+  "basis": "blind",
+  "frozenContract": {
+    "path": "AGENTS.md",
+    "sha256": "1b35544587a40b1a7f5f3ca7144d3e84af0d3d4898e81581fd6ba4daaea2f664"
+  },
+  "sources": [
+    "AGENTS.md",
+    "docs/compatibility.md",
+    "packages/mpd-verify-plugin/README.md"
+  ],
+  "nativeToolProofSha256": "8d875d0b4ab1d844a8e49df1da81426f82d66fb349e63cbb1ba5a245f11bcf77",
+  "bounds": "The two local DSH sessions exercise writer and verifier roles on the prepared candidate. The writer session opens the verification loop only. This receipt covers the native typecheck gate and validator. The blind basis is declared. No live model was used."
+}

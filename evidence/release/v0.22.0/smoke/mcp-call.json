@@ -1,0 +1,35 @@
+{
+  "task": "mcp-call",
+  "version": "0.22.0",
+  "time": "2026-12-12T18:02:58.425Z",
+  "args": [
+    "node",
+    "skills/dsh-qa/scripts/mcp-call.ts"
+  ],
+  "ok": true,
+  "sourceFiles": 1443,
+  "sourceSha256": "0ccf69e479bd8971cab7685a9096bde25043520944cf47deaa363eae3d52ed5f",
+  "node": "v24.22.3",
+  "dsh": "0.3.0-alpha.1",
+  "bun": "1.4.0",
+  "packExit": 0,
+  "exit": 0,
+  "durationMs": 41178,
+  "records": [
+    {
+      "ok": true,
+      "sha256": "d933eaf1ce92662f887511cdb05e1d715833eef84145c09799b0ca2c272dde2e",
+      "enumExit": 0,
+      "recordedToolCount": 127,
+      "hasAstGrep": true,
+      "hasLsp": true,
+      "callExit": 0,
+      "tool": "mcp__ast_grep__search",
+      "called": true,
+      "succeeded": true,
+      "resultHasFixtureLine": true
+    }
+  ],
+  "candidate": "ead214bf4eb56bf1b019bda3f9246709da84b23a",
+  "sourceDigest": "SHA-256 of tracked paths outside evidence in git ls-files order, each followed by NUL, the file SHA-256 in hex, then LF."
+}
