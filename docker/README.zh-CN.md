@@ -32,7 +32,7 @@ GitHub Actions 使用相同的命令，并为托管环境的守护进程加上 `
 4. 安装 `pnpm`（`npm i -g pnpm@…`）。这不是装饰：`dsh plugin <args>` 会在 profile 目录里转发给
    `pnpm`，缺少它时 harness 会打印 `pnpm was not found; install pnpm and make it available on PATH`。
    没有 pnpm 的机器根本无法安装 bundle。
-5. `npm i -g @deepseek-ai/dsh@0.2.2-rc.5`（默认 pin；可用 `MPD_E2E_DSH_VERSION=<版本>` 覆盖 ——
+5. `npm i -g @deepseek-ai/dsh@0.3.0-alpha.1`（默认 pin；可用 `MPD_E2E_DSH_VERSION=<版本>` 覆盖 ——
    `docker/docker-compose.yml` 负责透传，`docker/entrypoint.sh` 负责读取），然后断言 `dsh --version`
    打印的字符串**完全等于**该版本号。`0.2.2-rc.3`、`0.2.2-rc.2`、`0.2.2-rc.1` 与 `0.2.1-rc.5` 仍被支持，由单独的向后兼容启动步骤
    安装 `0.2.2-rc.1`。
@@ -83,15 +83,7 @@ GitHub Actions 使用相同的命令，并为托管环境的守护进程加上 `
     让任何 token 形状残留其中（`evidenceScrubbed`；一旦泄漏即判定为红，并用定向清洗重写两个文件）。
 14. 把 `boot.llmTurn` 记为 **`null` 并附原因**——见下。
 15. **跑一遍 DSH-TUI 版本**（`docker/tui-lane.sh`）——这是开发机唯一无法演练的 profile：TUI 宿主必须从 npm
-    装进一个可写的全局前缀，并在真正的 PTY 上启动。该步安装 `@deepseek-harness-tui/dsh-tui@0.20.2`
-    —— 即本 bundle 现在对标的 dsh-tui 版本。它的每一条 `@deepseek-ai/dsh-*` peer 链都追加了 harness
-    `0.2.2-rc.4` 与 `0.2.2-rc.5`（该版本存在的目的正是抬高这个上限），同时保留 `0.2.2-rc.3`、
-    `0.2.2-rc.2`、`0.2.2-rc.1` 与 `0.2.1-rc.4`/`rc.5`，因此一个 pin 同时服务
-    当前基线与旧宿主臂；`0.20.1`、`0.20.0`、`0.19.0` 与 `0.18.0` 仍为已准入宿主（`0.18.0` 只接受 `0.2.1` 这一波），`0.17.0` 只排到 `0.2.1-rc.3`，`0.16.1` 的范围只到
-    `0.2.1-rc.2`，`0.15.0` 只覆盖到 `0.2.0-rc.2`，`0.11.2` 只到 `0.2.0-rc.1`，那时
-    `dsh plugin --profile dsh-tui add` 会因 peer 范围被拒——此时 lane 在该步直接判红，并由
-    `tui-logs/add-host.log` 捕获引用宿主自己的拒绝原文，而不是用一句歉意换绿。此前的 `0.20.1`、`0.20.0`、
-    `0.19.0`、`0.18.0`、`0.16.1`、`0.15.0`、`0.14.0`、`0.13.0`、`0.12.0` 为历次钉定版本。
+    装进一个可写的全局前缀，并在真正的 PTY 上启动。当前源码搭配 **DSH 0.3.0-alpha.1** 和 **DSH-TUI 0.21.0**。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。仅使用 Web 时也可以选 DSH `0.3.0-rc.1`。该版本的插件管理器会拒绝安装 TUI `0.21.0`，因为 TUI 的 peer 依赖范围只到 `0.3.0-alpha.1`。旧版组合仍可用 DSH `0.2.2-rc.5` 和 TUI `0.20.2`。
     可用 `MPD_E2E_TUI_VERSION` 覆盖，并与 `MPD_E2E_DSH_VERSION` 保持配套。它把本 bundle 作为第三层 patch 装进 `dsh-tui`
     profile，并记下二十二条 `tui.*` 断言：宿主安装、两次 `plugin add`、组合、**用户级预设偏好**（见下）、
     `preset-mpd` / `mpd-tui` / 官方团队行、种子看板**绑定到 TUI 实际运行的那个会话**（产品自身 `createTeam` 的两种写法都写上）、
@@ -236,7 +228,7 @@ Dockerfile 把该上下文复制到 `/src`。**磁盘上不存在任何暂存目
 上下文仍被使用，且**不会复制任何凭据文件**。手工执行时，先 `export BUILDX_CONFIG=$(mktemp -d)` 再调用
 compose。
 
-构建还需要**守护进程**（而不是驱动进程）能从 Docker Hub 解析两个基础镜像——`node:24-bookworm` 与
+构建还需要**守护进程**（而不是驱动进程）能从 Docker Hub 解析两个基础镜像——`node:24.22.3-bookworm` 与
 `ubuntu:24.04`；本地镜像库为空时这就是硬前置条件而非缓存命中：路由不通时运行会在 buildx 的
 `load metadata` 阶段就失败，此时一层都还没构建。2026-10-02 在一台「IPv6 出网全部被重置、IPv4 可达
 registry」的机器上实测：守护进程拨的是 AAAA 记录，连续三次运行都死在
@@ -247,8 +239,8 @@ AAAA 记录**的镜像源拉取（这样只能走 IPv4），再打回 Dockerfile
 # 实测使用 docker.m.daocloud.io；任何纯 IPv4 镜像源同样可行
 docker pull docker.m.daocloud.io/library/ubuntu:24.04
 docker tag  docker.m.daocloud.io/library/ubuntu:24.04 ubuntu:24.04
-docker pull docker.m.daocloud.io/library/node:24-bookworm
-docker tag  docker.m.daocloud.io/library/node:24-bookworm node:24-bookworm
+docker pull docker.m.daocloud.io/library/node:24.22.3-bookworm
+docker tag  docker.m.daocloud.io/library/node:24.22.3-bookworm node:24.22.3-bookworm
 ```
 
 此后 `docker compose build` 会直接从本地镜像库解析两个 `FROM` 阶段，lane 无需任何改动即可运行。

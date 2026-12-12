@@ -1,0 +1,9 @@
+bun skills/dsh-qa/scripts/tui-mount.ts --sandbox-root <sandbox> --install (exit 1)
+[tui-mount] dump-config exit=0 bundles=["@deepseek-ai/dsh-base","@deepseek-harness-tui/dsh-tui","@mpd-dsh/mpd"] rowComposed=true
+[tui-mount] statusLine=false counters=true crashes=[]
+[tui-mount] session keys created=[] inherited=[]
+bun run test:qa (exit 1, scratch mirror)
+[test:qa] FAILED: codegraph-smoke.ts (exit 1)
+[test:qa] FAILED: install-dependencies.ts (exit 1)
+[test:qa] FAILED: wave2b-lane-d.ts (exit 1)
+[test:qa] FAIL - 51 passed, 4 skipped, 3 failed (58 total)

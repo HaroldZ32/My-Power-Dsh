@@ -25,7 +25,8 @@
 //   HOST (host-bound) — the installed `@deepseek-harness-tui/dsh-tui`'s own chain against both
 //   manifests: `loadSpecData` -> the registry profile self-checks -> `createContractIndex` ->
 //   `parseManifest` -> `validatePlugin` -> `projectManifest` -> `negotiate`, against the host's own
-//   `buildLegacyHostDescriptor` built from the host's own `HOST_SUPPORTED_CONTRACTS`. The manifest BYTES
+//   legacy descriptor. Bundled hosts supply it through the public plugin-host service on a temporary
+//   Cordis context. Earlier hosts export `buildLegacyHostDescriptor` directly. The manifest BYTES
 //   go through the host's OWN `parseManifest`, never a `JSON.parse` substitute: the previous wave
 //   recorded that a `JSON.parse` probe proves less than it claims, and this gate must not repeat it.
 //   The host's `package.json#exports` has no `./lib/*` subpath, so the modules are reached by absolute
@@ -69,6 +70,8 @@
 //
 // Exit codes: 0 every arm passed · 1 at least one finding · 2 usage/config error · 3 the host arm was
 // not run (a skip is never a pass).
+import { resolveTuiModule } from "../packages/mpd-tui-adapter-plugin/src/host-module.ts"
+import { createRequire } from "node:module"
 import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import type { Dirent } from "node:fs"
@@ -116,15 +119,6 @@ const DECLARED_HOSTS_FILE: string = "specs/tui-hosts.json"
 const HOST_COORDINATE: RegExp = /^(@[^/@\s]+\/[^@\s/]+)@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/
 /** One `dsh-distribution.json` component ref: the `pkg:npm/` spelling of the same coordinate. */
 const PACKAGE_REF: RegExp = /^(?:pkg:npm\/)?(@[^@\s/]+\/[^@\s/]+)@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/
-/** The host modules the admission chain lives in, relative to the host package root. */
-const HOST_MODULES: { readonly manifest: string; readonly registry: string; readonly admission: string; readonly descriptor: string; readonly constants: string } = {
-  manifest: "node_modules/@dsh-std/manifest/lib/index.js",
-  registry: "lib/types/adapter/standard/registry.js",
-  admission: "lib/types/adapter/standard/admission.js",
-  descriptor: "lib/types/adapter/standard/descriptor.js",
-  constants: "lib/types/adapter/spec/protocol-constants.js",
-}
-
 // ─── THE R5 ALLOWANCE (a named deviation, not a silent pass) ──────────────────────────────────────
 
 /** One user-data root the R5 deviation records, with the bytes that prove it is still written. */
@@ -276,7 +270,7 @@ interface HostChain {
   /** The host's own five-state negotiation. */
   readonly negotiate: (index: unknown, manifest: unknown, host: unknown, grants: readonly unknown[]) => unknown
   /** The host's own legacy-compatibility descriptor builder. */
-  readonly buildLegacyHostDescriptor: (options: Record<string, unknown>) => unknown
+  readonly buildDescriptor: () => Promise<unknown>
   /** The contracts the installed host can support, read from its own pinned registry. */
   readonly supportedContracts: readonly unknown[]
 }
@@ -1330,11 +1324,52 @@ function hostConstant<T>(module: Record<string, unknown>, name: string, file: st
   return value as unknown as T
 }
 
+/**
+ * 0.21 keeps its descriptor builder private. Ask the real plugin-host service to describe the
+ * same synthetic legacy topology, with command presence and decision dispatch declared explicitly.
+ * No interactive TUI or live command execution is claimed by this arm.
+ */
+async function bundledDescriptor(root: string): Promise<unknown> {
+  /** Resolve the host's own Cordis instance so its service and context use the same identity. */
+  const require = createRequire(join(root, "package.json"))
+  /** The host dependency is runtime-only and does not belong in MPD's dependencies. */
+  const { Context } = await import(pathToFileURL(require.resolve("@deepseek-ai/cordis")).href)
+  /** The public plugin-host entry mounts the supported storage and observer services as well. */
+  const plugin = await import(pathToFileURL(join(root, "lib", "bundle", "plugin-host.js")).href)
+  /** The same dispatch marker the host uses to declare its active decision coordinates. */
+  const guard = await import(pathToFileURL(resolveTuiModule(root, "dsh-adapter/decision-guard")).href)
+  /** One disposable composition for this negotiation. */
+  const ctx = new Context()
+  try {
+    ctx.provide("commands", {})
+    await ctx.plugin(plugin)
+    /** Release the static topology before disposing its host. */
+    const release = guard.markDecisionDispatchTopology(ctx)
+    try {
+      return ctx.get("tuiPluginHost").describe()
+    } finally {
+      release()
+    }
+  } finally {
+    await ctx.fiber.dispose()
+  }
+}
+
 /** Load the installed host's own admission modules by absolute file URL. */
 async function loadHostChain(root: string): Promise<{ readonly chain: HostChain; readonly paths: readonly string[] }> {
+  /** Resolve the same source modules against either standalone or bundled JavaScript. */
+  const modules = {
+    manifest: "node_modules/@dsh-std/manifest/lib/index.js",
+    registry: relative(root, resolveTuiModule(root, "adapter/standard/registry")),
+    admission: relative(root, resolveTuiModule(root, "adapter/standard/admission", "adapter/standard/negotiate")),
+    descriptor: existsSync(join(root, "lib", "types", "adapter", "standard", "descriptor.js"))
+      ? "lib/types/adapter/standard/descriptor.js"
+      : "lib/bundle/plugin-host.js",
+    constants: relative(root, resolveTuiModule(root, "adapter/spec/protocol-constants")),
+  }
   /** Every module path this chain needs, with the module that owns it. */
   const paths: string[] = []
-  for (const relativePath of Object.values(HOST_MODULES)) {
+  for (const relativePath of Object.values(modules)) {
     /** The absolute module path inside the host payload. */
     const absolute = join(root, relativePath)
     if (!existsSync(absolute)) throw new Error("the host module " + relativePath + " is missing at " + absolute)
@@ -1348,27 +1383,33 @@ async function loadHostChain(root: string): Promise<{ readonly chain: HostChain;
     return namespace
   }
   /** The vendored manifest parser the host itself loads. */
-  const manifestModule = await load(HOST_MODULES.manifest)
+  const manifestModule = await load(modules.manifest)
   /** The host's own spec-data loader and registry self-checks. */
-  const registryModule = await load(HOST_MODULES.registry)
+  const registryModule = await load(modules.registry)
   /** The host's own contract index, validator and negotiation. */
-  const admissionModule = await load(HOST_MODULES.admission)
-  /** The host's own legacy-descriptor builder. */
-  const descriptorModule = await load(HOST_MODULES.descriptor)
+  const admissionModule = await load(modules.admission)
+  /** Older hosts expose their legacy builder as a standalone function. */
+  const builder = modules.descriptor === "lib/bundle/plugin-host.js"
+    ? undefined
+    : hostFunction<(options: Record<string, unknown>) => unknown>(await load(modules.descriptor), "buildLegacyHostDescriptor", modules.descriptor)
   /** The host's own supported-contract coordinates. */
-  const constantsModule = await load(HOST_MODULES.constants)
+  const constantsModule = await load(modules.constants)
+  /** The advertised topology is the same on both packaging layouts. */
+  const supportedContracts = hostConstant<readonly unknown[]>(constantsModule, "HOST_SUPPORTED_CONTRACTS", modules.constants)
   /** The extracted chain, one checked export at a time. */
   const chain: HostChain = {
-    parseManifest: hostFunction(manifestModule, "parseManifest", HOST_MODULES.manifest),
-    projectManifest: hostFunction(manifestModule, "projectManifest", HOST_MODULES.manifest),
-    loadSpecData: hostFunction(registryModule, "loadSpecData", HOST_MODULES.registry),
-    verifyRegistry: hostFunction(registryModule, "verifyRegistry", HOST_MODULES.registry),
-    verifyContractProfiles: hostFunction(registryModule, "verifyContractProfiles", HOST_MODULES.registry),
-    createContractIndex: hostFunction(admissionModule, "createContractIndex", HOST_MODULES.admission),
-    validatePlugin: hostFunction(admissionModule, "validatePlugin", HOST_MODULES.admission),
-    negotiate: hostFunction(admissionModule, "negotiate", HOST_MODULES.admission),
-    buildLegacyHostDescriptor: hostFunction(descriptorModule, "buildLegacyHostDescriptor", HOST_MODULES.descriptor),
-    supportedContracts: hostConstant<readonly unknown[]>(constantsModule, "HOST_SUPPORTED_CONTRACTS", HOST_MODULES.constants),
+    parseManifest: hostFunction(manifestModule, "parseManifest", modules.manifest),
+    projectManifest: hostFunction(manifestModule, "projectManifest", modules.manifest),
+    loadSpecData: hostFunction(registryModule, "loadSpecData", modules.registry),
+    verifyRegistry: hostFunction(registryModule, "verifyRegistry", modules.registry),
+    verifyContractProfiles: hostFunction(registryModule, "verifyContractProfiles", modules.registry),
+    createContractIndex: hostFunction(admissionModule, "createContractIndex", modules.admission),
+    validatePlugin: hostFunction(admissionModule, "validatePlugin", modules.admission),
+    negotiate: hostFunction(admissionModule, "negotiate", modules.admission),
+    buildDescriptor: async () => builder === undefined
+      ? bundledDescriptor(root)
+      : builder({ generationId: "verify-tui-admission", headless: false, supported: supportedContracts, decisionFeatures: [] }),
+    supportedContracts,
   }
   return { chain, paths }
 }
@@ -1393,6 +1434,27 @@ function descriptorFacts(built: unknown): { readonly descriptor: unknown; readon
     contracts.push(String(contract["apiVersion"] ?? "?") + "#" + String(contract["kind"] ?? "?"))
   }
   return { descriptor, warnings, contracts }
+}
+
+/** The bundled plugin-host reads grants at construction. Isolate every host import and mount. */
+async function isolatedHostArm(files: readonly string[], hostDir: string | undefined): Promise<HostArmOutcome> {
+  /** Discover against the caller's profile before isolating the runtime. */
+  const selected = probeHosts(hostDir).find((probe) => probe.problem === undefined && probe.dir !== undefined)
+  if (!selected?.dir) return runHostArm(files, hostDir)
+  /** The isolated descriptor uses a fresh grants home even if user settings request another mode. */
+  const home = mkdtempSync(join(tmpdir(), "mpd-tui-admission-"))
+  /** Keep the process environment intact after the gate returns. */
+  const original = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, DSH_HOME: process.env.DSH_HOME, DSH_TUI_ADAPTER_MODE: process.env.DSH_TUI_ADAPTER_MODE }
+  try {
+    Object.assign(process.env, { HOME: home, USERPROFILE: home, DSH_HOME: join(home, ".dsh"), DSH_TUI_ADAPTER_MODE: "legacy" })
+    return await runHostArm(files, selected.dir)
+  } finally {
+    for (const [key, value] of Object.entries(original)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+    rmSync(home, { recursive: true, force: true })
+  }
 }
 
 /** Run the host arm: discovery, module loading, the profile self-checks and both negotiations. */
@@ -1469,13 +1531,18 @@ async function runHostArm(files: readonly string[], hostDir: string | undefined)
   try {
     index = chain.createContractIndex(data["registry"], data["permissions"])
     /** The descriptor build result, as the host's own builder returned it. */
-    const built = chain.buildLegacyHostDescriptor({ generationId: "verify-tui-admission", headless: false, supported: chain.supportedContracts, decisionFeatures: [] })
+    const built = await chain.buildDescriptor()
     /** The descriptor and its facts, read tolerantly. */
     const facts = descriptorFacts(built)
     descriptor = facts.descriptor
     warnings = facts.warnings
     contracts = facts.contracts
-    if (descriptor === undefined) throw new Error("buildLegacyHostDescriptor() produced no descriptor")
+    if (descriptor === undefined) throw new Error("the host produced no descriptor")
+    for (const coordinate of chain.supportedContracts) {
+      /** Each published coordinate must actually survive the fixture. */
+      const contract = asRecord(coordinate)
+      if (!contracts.includes(String(contract?.apiVersion) + "#" + String(contract?.kind))) throw new Error("missing host contract " + show(coordinate))
+    }
     arms.push(arm("H.descriptor", "pass", "the host's own legacy descriptor advertises " + String(contracts.length) + " contract(s): " + contracts.join(", ")))
   } catch (error) {
     arms.push(arm("H.descriptor", "fail", error instanceof Error ? error.message : String(error)))
@@ -1686,7 +1753,7 @@ async function runGate(cli: CliOptions): Promise<number> {
     return failures === 0 ? EXIT.NOT_PASSED : EXIT.FINDINGS
   }
   /** The host arm's outcome. */
-  const hostResult = await runHostArm(files, cli.hostDir)
+  const hostResult = await isolatedHostArm(files, cli.hostDir)
   say("")
   for (const result of hostResult.arms) reportArm(result)
   /** Every arm of the full run. */

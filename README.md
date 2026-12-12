@@ -109,7 +109,7 @@ capability.
 
 ## Install
 
-Requires **Node.js ≥ 24.9.0**, `pnpm` on `PATH`, and a compatible **DSH** install. The TUI profile
+Requires **Node.js ^24.22.3 or ≥26.13.1** for DSH 0.3 (MPD itself requires ≥24.9.0), `pnpm` on `PATH`, and a compatible **DSH** install. The TUI profile
 also requires the [DSH-TUI host](./docs/tui.md). Configure model credentials in DSH.
 
 ```bash
@@ -161,7 +161,7 @@ supported harness range in `engines.dsh`. The `compat.hosts` lists in
 [`packages/mpd-tui-plugin/dsh-plugin.json`](./packages/mpd-tui-plugin/dsh-plugin.json)
 declare which TUI hosts the bundle admits. Pin both hosts to the versions listed for your release.
 
-**The newest row describes this release. The rows below list the host pins for earlier releases.**
+The table records published versions. The development checkout uses the pair described below.
 
 | `@mpd-dsh/mpd` | DeepSeek Harness | DSH-TUI | Notes |
 |---|---|---|---|
@@ -187,14 +187,9 @@ declare which TUI hosts the bundle admits. Pin both hosts to the versions listed
 | 0.15.0 | 0.2.1-rc.2 | 0.16.1 | previous |
 | 0.14.0 | 0.2.1-rc.2 | 0.16.1 | previous (the harness-0.2.1 adaptation release) |
 
-Release `0.21.1` pairs harness `0.2.2-rc.5` with DSH-TUI `0.20.2`. If you use DSH-TUI with
-harness `0.2.2-rc.5`, use TUI `0.20.2`. The older hosts stay supported within their declared peer ranges.
-`engines.dsh` spans `>=0.2.1-rc.5 <0.3.0-0`, harness `0.2.2-rc.3`,
-`0.2.2-rc.2`, `0.2.2-rc.1` and `0.2.1-rc.5` keep mounting and running, and the `compat.hosts` band keeps
-DSH-TUI `0.18.0`, `0.19.0`, `0.20.0` and `0.20.1` beside the new `0.20.2`. Harness `0.2.2-rc.4` is
-admitted by that `engines.dsh` range but is **not separately claimed or measured** by this release.
-The full matrix is
-[`docs/compatibility.md`](./docs/compatibility.md).
+This checkout pairs **DSH 0.3.0-alpha.1** with **DSH-TUI 0.21.0**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`. For Web only, MPD also supports DSH `0.3.0-rc.1`. Its plugin manager rejects TUI `0.21.0` because the TUI peer ranges stop at `0.3.0-alpha.1`. For the earlier pair, use DSH `0.2.2-rc.5` with TUI `0.20.2`.
+
+See the [full compatibility matrix](./docs/compatibility.md).
 
 ## Quick start
 

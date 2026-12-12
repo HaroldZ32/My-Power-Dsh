@@ -9,7 +9,7 @@
 // default `todo,jobs,agents` while the user layer is unset, so the appended ids are dropped and the
 // sidebar paints the host's three builtins only — the reported symptom 「只有任务/待办/代理」.
 //
-// THE RELEASE THIS BUNDLE NOW TARGETS IS 0.20.2, and since 0.15.0 the host SELF-HEALS the sidebar CSV: a
+// Since 0.15.0 the host SELF-HEALS the sidebar CSV: a
 // successful registration unions its panel id back into `dsh-tui.sidePanel.panels`, and the only CSV
 // writer left is the `/settings` apply hop (measured,
 // `evidence/tui/dsh-tui-015/host-diff/FACTS.md`), so the remedy below is the LEGACY-HOST path.
@@ -87,6 +87,7 @@
 // Exit: 0 dry run printed / write landed; 1 for an unprovable path, unprovable ids, or a failed
 //       self-test arm.
 
+import { resolveTuiModule } from "../packages/mpd-tui-adapter-plugin/src/host-module.ts"
 import { spawnSync } from "node:child_process"
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
@@ -525,8 +526,10 @@ export function composeEntry(profileDir: string, rowId: string): ComposedEntry |
  */
 function hostDefaultPanelCsv(profileDir: string): string | undefined {
   /** The installed host's display-preferences module, whose export holds the default. */
-  const file = join(profileDir, "node_modules", ...HOST_PACKAGE.split("/"), "lib", "types", "tuiDisplayPrefs.js")
+  const root = join(profileDir, "node_modules", ...HOST_PACKAGE.split("/"))
   try {
+    /** Source of the installed default in either published layout. */
+    const file = resolveTuiModule(root, "tuiDisplayPrefs")
     /** The module's source; the default is a plain string literal in it (not a computed value). */
     const text = readFileSync(file, "utf8")
     return /DEFAULT_SIDE_PANEL_IDS\s*=\s*['"]([^'"]+)['"]/u.exec(text)?.[1]

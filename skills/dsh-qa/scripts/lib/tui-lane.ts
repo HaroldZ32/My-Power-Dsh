@@ -7,7 +7,7 @@
 //     plus a `pipe-pane` raw ANSI log;
 //   • a tmux server does not survive across shell invocations, so ONE process owns
 //     the whole lifecycle (spawn, drive, capture, kill);
-//   • `dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.20.2` needs
+//   • `dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.0` needs
 //     network on first run, so the lanes take an EXPLICIT sandbox/cache root
 //     (`--sandbox-root`, recorded in every result) and reuse a warm profile instead
 //     of reinstalling: a verification run that is handed a different root proves it
@@ -754,7 +754,9 @@ export function hostPanelSeam(profileDir: string): HostPanelSeam {
   /** The host's own patch layer, which declares every row it owns. */
   const patch = join(hostRoot, "cordis.patch.yml")
   /** The seam's payload module, the runtime half of the same claim. */
-  const module = join(hostRoot, "lib", "types", "dsh-adapter", "panels.js")
+  const module = existsSync(join(hostRoot, "lib", "bundle", "panels.js"))
+    ? join(hostRoot, "lib", "bundle", "panels.js")
+    : join(hostRoot, "lib", "types", "dsh-adapter", "panels.js")
   /** The host's manifest, read only for the version the evidence quotes. */
   const manifest = join(hostRoot, "package.json")
   /** The declared version, `undefined` when the manifest is missing or malformed. */
@@ -771,7 +773,7 @@ export function hostPanelSeam(profileDir: string): HostPanelSeam {
     rowDeclared,
     modulePresent,
     reason: rowDeclared && modulePresent
-      ? "host " + String(hostVersion) + " declares the dsh-tui-panels row and ships lib/types/dsh-adapter/panels.js — the panel seam is PRESENT, so the Ctrl+A contact must stay inert"
+      ? "host " + String(hostVersion) + " declares the dsh-tui-panels row and ships a panels module — the panel seam is PRESENT, so the Ctrl+A contact must stay inert"
       : "host " + String(hostVersion) + " (rowDeclared=" + rowDeclared + " modulePresent=" + modulePresent + ") — the panel seam is ABSENT, so the legacy contact arms",
   }
 }
@@ -1282,7 +1284,7 @@ export interface TuiPrereqOptions {
 /** Declared prerequisites, in check order. */
 export function tuiPrereqs({ sandboxPresent, hostInstallRefusal }: TuiPrereqOptions): TuiPrereq[] {
   return [
-    { code: "absent-dsh-binary", probe: "dsh-tui", remedy: "npm i -g @deepseek-harness-tui/dsh-tui@0.20.2", present: tuiBinaryPresent },
+    { code: "absent-dsh-binary", probe: "dsh-tui", remedy: "npm i -g @deepseek-harness-tui/dsh-tui@0.21.0", present: tuiBinaryPresent },
     { code: "absent-runtime", probe: "tmux", remedy: "apt-get install tmux (a real TTY is required; stdout must not be a pipe)", present: tmuxPresent },
     // CHECKED BEFORE `absent-fixture`, and it exists because that one LIED. When `--install` ran and
     // the harness REFUSED the host on peer ranges, the run fell through to `requested-absent-fixture`

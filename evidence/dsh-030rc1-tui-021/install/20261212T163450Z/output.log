@@ -1,0 +1,19 @@
+1570f21bcd8e1959fbf5002d32283f2f956b718c8330afa96ecb740273270cd9  <scratch>/mpd-dsh-mpd-0.21.1.tgz
+web node=v24.22.3 pnpm=12.16.1 dsh=0.3.0-alpha.1 tui=0.21.0
+Installed web from <scratch>/mpd-dsh-mpd-0.21.1.tgz (AST launcher bytes match)
+web: mcp__ast_grep__search matched one fixture declaration and zero for the negative control
+Isolated session store: 0 workspace key(s) checked
+<scratch>/mpd-dsh-mpd-0.21.1.tgz: OK
+dsh-tui node=v24.22.3 pnpm=12.16.1 dsh=0.3.0-alpha.1 tui=0.21.0
+Installed dsh-tui from <scratch>/mpd-dsh-mpd-0.21.1.tgz (AST launcher bytes match)
+dsh-tui: mcp__ast_grep__search matched one fixture declaration and zero for the negative control
+Isolated session store: 0 workspace key(s) checked
+<scratch>/mpd-dsh-mpd-0.21.1.tgz: OK
+DSH RC Web AST probe: [{"count":1},{"count":0}]
+Disposable Docker RC TUI probe:
+installation rejected: Plugin @deepseek-harness-tui/dsh-tui@0.21.0 is incompatible with dsh 0.3.0-rc.1
+dsh: warning: allowing incompatible plugin versions can break the application or corrupt data. Approval applies only to the exact package and DSH versions.
+dsh: allowed @deepseek-harness-tui/dsh-tui@0.21.0 for DSH 0.3.0-rc.1
+mpd: team - · plans 0 · workmates 0
+│ ○ MPD team — (none) · 206x46
+│ no team in this session — stage one with agent_teams_plan, then approve it

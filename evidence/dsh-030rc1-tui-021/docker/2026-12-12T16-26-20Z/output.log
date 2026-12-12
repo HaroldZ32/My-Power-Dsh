@@ -1,0 +1,33 @@
+[driver] docker mode: ROOTLESS (["name=seccomp,profile=builtin","name=rootless","name=cgroupns"])
+[record] boot.presetMount=true — the gateway created a session with agentPreset=mpd — every row of the mpd preset activated (it refuses on an inactive row)
+[record] boot.agentTeamTools=false — the official agent-team tools were not visible in an agent scope for a KNOWN generation (graded=0/4 generation=task-board-only; an 'absent' line is NOT a pass)
+[record] team.routesAll=false — all four /plugins/mpd-team routes are registered by the mounted row and answer ok:true
+[record] tui.teamSceneOpened=false — the /mpd team scene opened on a real terminal (the capture waited for the scene's own header or for the product's empty-state line, so a pane still on the host's startup frame is no longer judged as a drawing)
+[record] tui.mergedPanelOpens=false — the MPD combo did NOT open the merged panel on the captured pane, or the capture cannot attribute the panel to the combo: the captured pane does NOT carry the merged panel: titleHits=0 subagentHits=0 teamHits=0 subagentMarker=line 0 teamMarker=line 0 header=line 0 emptyState=line 0 (each family must be > 0, pre-key control hits = 0)
+[record] tui.sessionPreset=true — the session the TUI created records agentPreset=mpd (the D10 default, read from the harness's own store)
+[record] tui.laneExit=false — the TUI lane finished with failing or missing assertions
+[owed-cases] qa.readonlyDeny=false — the live readonly-deny case (a read-only spawn whose child must really be restricted) did NOT pass in this run (exit=1); this is the case's real outcome, not the host's excuse
+[driver] ok=false complete=false passed=142 failed=23 null=83 FAILED=[pack.staticCoherence,pack.distFreshRebuild,userSurface.rowsWitness,userSurface.command.mpd,userSurface.command.mpd-model,boot.mcpToolNaming,qa.readonlyDeny,boot.agentTeamTools,tui.mergedPanelOpens,tui.mergedPanelOrder,team.route.state,team.route.plan,team.route.task,team.route.mail,team.routesAll,team.planLookup,tui.teamSceneOtherSessionInvisible,tui.teamSceneOpened,tui.teamGraphDrawn,tui.teamGraphEdges,tui.teamGraphContent,tui.laneExit,userSurface.row.mpd-tui]
+[driver] FAIL pack.staticCoherence — the artifact does NOT agree with the tree it was cut from — it is stale or was edited after the pack: 6 differing file(s), 0 carried file(s) with no twin
+[driver] FAIL pack.distFreshRebuild — the packed artifact's built entries do not match this container's from-source rebuild: 2 differing, 0 not produced by the rebuild. Both the artifact and this rebuild are under bun 1.4.0 (the declared bun@1.4.0, see pack.rebuildToolchain), so the difference is NOT explained by the compiler version
+[driver] FAIL userSurface.rowsWitness — 1 declared row(s) are not effective: mpd-tui
+[driver] FAIL userSurface.command.mpd — the command palette drew no row for it (TUI-only plane)
+[driver] FAIL userSurface.command.mpd-model — the command palette drew no row for it (TUI-only plane)
+[driver] FAIL boot.mcpToolNaming — the registered MCP surface is not the declared row set: malformed=none undeclaredServers=none silentLocalServers=ast_grep,lsp,codegraph missingAstGrepTools=search,rewrite,scan
+[driver] FAIL qa.readonlyDeny — the live readonly-deny case (a read-only spawn whose child must really be restricted) did NOT pass in this run (exit=1); this is the case's real outcome, not the host's excuse
+[driver] FAIL boot.agentTeamTools — the official agent-team tools were not visible in an agent scope for a KNOWN generation (graded=0/4 generation=task-board-only; an 'absent' line is NOT a pass)
+[driver] FAIL tui.mergedPanelOpens — the MPD combo did NOT open the merged panel on the captured pane, or the capture cannot attribute the panel to the combo: the captured pane does NOT carry the merged panel: titleHits=0 subagentHits=0 teamHits=0 subagentMarker=line 0 teamMarker=line 0 header=line 0 emptyState=line 0 (each family must be > 0, pre-key control hits = 0)
+[driver] FAIL tui.mergedPanelOrder — the subagent section is NOT above the team body on the captured pane (or a marker is missing, or the panel did not open — an order claim about a panel that is not on screen is not a measurement): the captured pane does NOT carry the merged panel: titleHits=0 subagentHits=0 teamHits=0 subagentMarker=line 0 teamMarker=line 0 header=line 0 emptyState=line 0 (each family must be > 0, pre-key control hits = 0)
+[driver] FAIL team.route.state — the mpd team route answered a JSON payload from a REAL mounted row
+[driver] FAIL team.route.plan — the mpd team route answered a JSON payload from a REAL mounted row
+[driver] FAIL team.route.task — the mpd team route answered a JSON payload from a REAL mounted row
+[driver] FAIL team.route.mail — the mpd team route answered a JSON payload from a REAL mounted row
+[driver] FAIL team.routesAll — all four /plugins/mpd-team routes are registered by the mounted row and answer ok:true
+[driver] FAIL team.planLookup — the plan route answered a plan SHAPE for the live session (null when nothing is staged, which is the honest pre-approval answer)
+[driver] FAIL tui.teamSceneOtherSessionInvisible — the session-empty state did NOT hold: the marker [no team in this session] is absent from the captured pane (markerHits=0) and/or the SIBLING session's board WAS drawn — ids found as node labels=[none] out of [T1,T2,T3], rounded corners on the pane=4
+[driver] FAIL tui.teamSceneOpened — the /mpd team scene opened on a real terminal (the capture waited for the scene's own header or for the product's empty-state line, so a pane still on the host's startup frame is no longer judged as a drawing)
+[driver] FAIL tui.teamGraphDrawn — the boxes were NOT drawn one per task: the record carries 3 task(s) and the pane's rounded corners are ╭1 ╮1 ╰1 ╯1, each of which must equal the task count.
+[driver] FAIL tui.teamGraphEdges — the dependency graph contains connector arrowheads between rendered node boxes
+[driver] FAIL tui.teamGraphContent — the pane does not carry the record's own data: ids read from the record=3 missing=[T1,T2,T3] pinnedFocus=[none] — each record id must be DRAWN, and one 'j' keystroke must reach a task's own subject in the pinned detail body.
+[driver] FAIL tui.laneExit — the TUI lane finished with failing or missing assertions
+[driver] FAIL userSurface.row.mpd-tui — the row offers a surface witness (a non-empty log sink plus a live registration get_goal,plan) but its fiber is in state 3 (FAILED or DISPOSED): its apply() threw or it was torn down — only an ACTIVE (2), non-disabled entry with a runtime is a mounted row, so neither witness can prove this one

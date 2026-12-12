@@ -1,0 +1,10 @@
+[driver] docker mode: ROOTLESS (["name=seccomp,profile=builtin","name=rootless","name=cgroupns"])
+[record] boot.presetMount=true — the gateway created a session with agentPreset=mpd — every row of the mpd preset activated (it refuses on an inactive row)
+[record] boot.agentTeamTools=true — every official agent-team tool for THIS host generation answered from an EXACT AGENT SCOPE after session creation with Team mode enabled — graded set: 4 team_task_* tools (0.2.2-rc.2 lineage)
+[record] team.routesAll=true — all four /plugins/mpd-team routes are registered by the mounted row and answer ok:true
+[record] tui.teamSceneOpened=true — the /mpd team scene opened on a real terminal (the capture waited for the scene's own header or for the product's empty-state line, so a pane still on the host's startup frame is no longer judged as a drawing)
+[record] tui.mergedPanelOpens=true — the MPD combo (alt+a, sent as tmux M-a from the plain chat state) opened the MERGED panel on a real terminal, and the PRE-KEY capture proves the combo is what opened it: the captured pane carries the merged panel: titleHits=1 subagentHits=2 teamHits=2 subagentMarker=line 7 teamMarker=line 11 header=line 7 emptyState=line 8 (each family must be > 0, pre-key control hits = 0)
+[record] tui.sessionPreset=true — the session the TUI created records agentPreset=mpd (the D10 default, read from the harness's own store)
+[record] tui.laneExit=true — the TUI lane ran to completion with every assertion green
+[owed-cases] qa.readonlyDeny=true — the live readonly-deny case (a read-only spawn whose child must really be restricted) ran to a clean exit in this run — the case's own assertions are what passed
+[driver] ok=true complete=false passed=165 failed=0 null=83

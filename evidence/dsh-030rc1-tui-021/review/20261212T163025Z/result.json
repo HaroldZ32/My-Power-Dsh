@@ -1,0 +1,29 @@
+{
+  "verdict": "PASS with stated bounds",
+  "reviewer": "verify (independent)",
+  "basis": ["AGENTS.md sections 4, 5 and 7", "docs/development.md", "docs/compatibility.md", "agent-references/verification-flow.md"],
+  "revision": "09b62af38 plus candidate changes",
+  "candidate": "20261212T163025Z",
+  "followup": "20261212T163116Z after two declaration comments, docs and Docker changes. Repeated static gates, typecheck, targeted Web tests and packaging. The shipped plugin dist bytes remained identical across both snapshots.",
+  "sha256": {
+    "method": "git ls-files -z --cached --others --exclude-standard -- . ':!evidence' | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum",
+    "candidate": "34bd4e5f8b8cd0ff5eb1216c74b8ddc5c5790b36d31447d4c3ebb49f2f6be03b",
+    "followup": "d1094f8b7f34293801fc90fc015c805aa10add20d45fe4ffa1bd6ea6b3967ea2"
+  },
+  "environment": "Node 24.22.3, Bun 1.4.0, isolated HOME and DSH_HOME, per-case temporary workspaces. Static and mounted cases used scratch mirrors. QA self-tests used the checkout for Git and codegraph path checks and an empty credential fixture.",
+  "mounts": [
+    {"dsh":"0.2.2-rc.5","tui":"0.20.2","mpdPreset":true,"readOnly":true,"statusLine":true},
+    {"dsh":"0.3.0-alpha.1","tui":"0.21.0","mpdPreset":true,"readOnly":true,"statusLine":true},
+    {"dsh":"0.3.0-rc.1","tui":null,"mpdPreset":true,"readOnly":true}
+  ],
+  "tests": {"passed":4474,"failed":0,"skipped":6},
+  "qa": {"passed":56,"failed":0,"skipped":2},
+  "evidence": "output.log",
+  "bounds": [
+    "TUI status line, counters, composition and absence of apply crashes observed on a PTY. No turn or TUI session record. Preset session headers and negative controls verified separately on Web.",
+    "No rc.1 plus TUI pairing claim. Admission used the host negotiation API.",
+    "Unit skips cover a live project record, SVN tooling and comment detector. QA skips cover two dsh-ecosystem-spec fixtures.",
+    "Read-only cases used a local model stub. The separate bundle-lifecycle attempt required credentials and did not run. Docker is a separate lane.",
+    "Pack closure checks completeness and byte identity. Dist freshness excludes the prebuilt codegraph server."
+  ]
+}

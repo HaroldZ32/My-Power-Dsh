@@ -62,8 +62,8 @@ install reads this repository. Where
 build scripts (only the sidebar's terminal panel degrades; the transitive `node-pty` this flag used to
 be needed for is gone since `0.24.1`, measured 2026-10-02, and `0.28.0` ships no install script,
 measured 2026-10-21). `0.28.0` requires harness **DSH 0.2.1-rc.1+** (this repository pins harness
-`0.2.2-rc.5` and still supports `0.2.2-rc.3`, `0.2.2-rc.2`, `0.2.2-rc.1` and `0.2.1-rc.5`) and fences its routes through the `connection` service, whose inject list the
-`packages/mpd-better-sidebar-host` shim restates. A packed install gets it from pnpm.
+`0.3.0-alpha.1` and still supports `0.2.2-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.2`, `0.2.2-rc.1` and `0.2.1-rc.5`) and fences its routes through the `connection` service, whose inject list the
+`packages/mpd-better-sidebar-host` shim restates. The shim forwards admission to `webserver/authorize` on DSH 0.3 and keeps `connection.requestRejection` for older hosts. A packed install gets it from pnpm.
 
 **There is NO MCP build step.** The MCP servers come from DECLARED npm packages, started by thin
 launchers that resolve them wherever the installing profile materialized them: `cclsp` (the LSP

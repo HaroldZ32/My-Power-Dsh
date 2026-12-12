@@ -14,6 +14,7 @@
 import { describe, expect, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
+import { resolveTuiModule, readPanelOrder } from "../src/host-module"
 import { dirname, join } from "node:path"
 import { pathToFileURL } from "node:url"
 import {
@@ -190,7 +191,7 @@ function installedHostRoot(): string {
     if (parent === dir) break
     dir = parent
   }
-  for (const candidate of candidates) if (existsSync(join(candidate, "lib", "types", "tuiDisplayPrefs.js"))) return candidate
+  for (const candidate of candidates) if (existsSync(resolveTuiModule(candidate, "tuiDisplayPrefs"))) return candidate
   throw new Error(`dsh-tui launcher ${launcher}: no installed host package found (tried ${candidates.join(", ")})`)
 }
 
@@ -331,10 +332,14 @@ describe("T1 · the host's default is READ from the host module, never hardcoded
     /** The installed host's root. */
     const host = installedHostRoot()
     /** The host's own display-prefs module, loaded by the same absolute-file-URL route the probe uses. */
-    const prefs = await import(pathToFileURL(join(host, HOST_PREFS_MODULE)).href) as { DEFAULT_SIDE_PANEL_IDS?: unknown; normalizeSidePanelPanels?: (value: unknown) => string }
-    expect(typeof prefs.DEFAULT_SIDE_PANEL_IDS).toBe("string")
+    const path = resolveTuiModule(host, "tuiDisplayPrefs")
+    /** An exported CSV on older hosts, an internal ordering constant on bundled hosts. */
+    const prefs = await import(pathToFileURL(path).href) as { DEFAULT_SIDE_PANEL_IDS?: unknown; normalizeSidePanelPanels?: (value: unknown) => string }
+    /** The host ordering used to validate migration. */
+    const order = prefs.DEFAULT_SIDE_PANEL_IDS ?? readPanelOrder(path)
+    expect(typeof order).toBe("string")
     /** The host's own default list, through the host's OWN normalizer. */
-    const live = String(prefs.normalizeSidePanelPanels?.(prefs.DEFAULT_SIDE_PANEL_IDS))
+    const live = String(prefs.normalizeSidePanelPanels?.(order))
     expect(live.length).toBeGreaterThan(0)
     /** The contact's answer for that install. */
     const probe = await probeHostPrefs([host])

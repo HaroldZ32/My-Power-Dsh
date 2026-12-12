@@ -1,0 +1,64 @@
+{
+  "base": "09b62af38 plus candidate",
+  "artifact": "npm pack --ignore-scripts before final documentation and CI edits",
+  "sha256": "1570f21bcd8e1959fbf5002d32283f2f956b718c8330afa96ecb740273270cd9",
+  "node": "24.22.3",
+  "mpd": "0.21.1",
+  "tui": "0.21.0",
+  "smoke": {
+    "command": "bash docker/verify-release-tarball.sh <archive> <scratch>",
+    "exit": 0,
+    "dsh": "0.3.0-alpha.1",
+    "pnpm": "12.16.1",
+    "web": [
+      {
+        "count": 1
+      },
+      {
+        "count": 0
+      }
+    ],
+    "tui": [
+      {
+        "count": 1
+      },
+      {
+        "count": 0
+      }
+    ]
+  },
+  "webRC": {
+    "dsh": "0.3.0-rc.1",
+    "pnpm": "12.16.1",
+    "command": "dsh plugin --profile web add <archive>, then boot dsh --profile web with docker/probe.ts and the tarball smoke fixture",
+    "probe": [
+      {
+        "count": 1
+      },
+      {
+        "count": 0
+      }
+    ]
+  },
+  "experimentalTuiRC": {
+    "dsh": "0.3.0-rc.1",
+    "pnpm": "11.23.0",
+    "environment": "Disposable rootless Ubuntu 24.04 Docker container, private HOME and DSH_HOME. Only the tarball bind mount, read-only.",
+    "defaultInstall": "refused",
+    "commands": [
+      "dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.0",
+      "dsh plugin --profile dsh-tui allow-version @deepseek-harness-tui/dsh-tui@0.21.0 --dsh-version 0.3.0-rc.1 --accept-risk",
+      "repeat host add, then dsh plugin --profile dsh-tui add /tmp/mpd.tgz",
+      "launch profile TUI in tmux with mpd preset preference, then /mpd team"
+    ],
+    "observations": [
+      "installation rejected: Plugin @deepseek-harness-tui/dsh-tui@0.21.0 is incompatible with dsh 0.3.0-rc.1",
+      "dsh: warning: allowing incompatible plugin versions can break the application or corrupt data. Approval applies only to the exact package and DSH versions.",
+      "dsh: allowed @deepseek-harness-tui/dsh-tui@0.21.0 for DSH 0.3.0-rc.1",
+      "mpd: team - · plans 0 · workmates 0",
+      "│ ○ MPD team — (none) · 206x46",
+      "│ no team in this session — stage one with agent_teams_plan, then approve it"
+    ],
+    "limits": "Only the status line and empty team view were observed with the exemption. No normal installation claim, model turn, browser or persistent settings."
+  }
+}

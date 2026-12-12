@@ -40,7 +40,7 @@ if ! command -v bun >/dev/null 2>&1 || ! command -v dsh >/dev/null 2>&1 || ! com
   # `node` itself may already exist (baked into the image); it is installed only when absent, because
   # overwriting the image's own node under a different prefix is how two `node`s end up disagreeing.
   if ! command -v node >/dev/null 2>&1; then
-    curl -fsSL "https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz" -o /tmp/node.tar.xz 2>>"$LOG_DIR/apt.log"
+    curl -fsSL "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.xz" -o /tmp/node.tar.xz 2>>"$LOG_DIR/apt.log"
     mkdir -p /opt/toolchain/node && tar -xJf /tmp/node.tar.xz -C /opt/toolchain/node --strip-components=1
     export PATH="/opt/toolchain/node/bin:$PATH"
   fi
@@ -52,7 +52,7 @@ if ! command -v bun >/dev/null 2>&1 || ! command -v dsh >/dev/null 2>&1 || ! com
   command -v pnpm >/dev/null 2>&1 || npm i -g pnpm@11.23.0 >>"$LOG_DIR/apt.log" 2>&1
   # The harness CLI: the Web app and both `plugin add` calls are all `dsh`, so a container without it
   # cannot produce a single screenshot.
-  command -v dsh >/dev/null 2>&1 || npm i -g "@deepseek-ai/dsh@${MPD_UI_DSH_VERSION:-0.2.2-rc.5}" >>"$LOG_DIR/apt.log" 2>&1
+  command -v dsh >/dev/null 2>&1 || npm i -g "@deepseek-ai/dsh@${MPD_UI_DSH_VERSION:-0.3.0-alpha.1}" >>"$LOG_DIR/apt.log" 2>&1
 fi
 export PATH="/opt/toolchain/node/bin:/root/.bun/bin:$PATH"
 # Fail LOUDLY and EARLY rather than booting into a silently half-built container.
@@ -170,9 +170,9 @@ printf '{\n  "completed": true,\n  "version": 1\n}\n' >/data/home-tui/.dsh-tui/o
 printf '{\n  "preset": "mpd"\n}\n' >/data/home-tui/.dsh-tui/agent-preset.json
 export DSH_TUI_NO_LAUNCHPAD=1
 log "starting the TUI inside tmux (socket /data/tui.sock)"
-npm i -g "@deepseek-harness-tui/dsh-tui@${MPD_UI_TUI_VERSION:-0.20.2}" >>"$LOG_DIR/tui-install.log" 2>&1
+npm i -g "@deepseek-harness-tui/dsh-tui@${MPD_UI_TUI_VERSION:-0.21.0}" >>"$LOG_DIR/tui-install.log" 2>&1
 DSH_HOME=/data/dsh-tui HOME=/data/home-tui mkdir -p /data/dsh-tui /data/home-tui /data/ws
-DSH_HOME=/data/dsh-tui HOME=/data/home-tui dsh plugin --profile dsh-tui add "@deepseek-harness-tui/dsh-tui@${MPD_UI_TUI_VERSION:-0.20.2}" >>"$LOG_DIR/tui-add.log" 2>&1
+DSH_HOME=/data/dsh-tui HOME=/data/home-tui dsh plugin --profile dsh-tui add "@deepseek-harness-tui/dsh-tui@${MPD_UI_TUI_VERSION:-0.21.0}" >>"$LOG_DIR/tui-add.log" 2>&1
 ( cd /src && DSH_HOME=/data/dsh-tui HOME=/data/home-tui dsh plugin --profile dsh-tui add . >>"$LOG_DIR/tui-add.log" 2>&1 )
 tmux -f /dev/null -S /data/tui.sock new-session -d -s tui -x 220 -y 50 -c /data/ws
 tmux -S /data/tui.sock pipe-pane -t tui -o "cat > /data/tui-pane.log" 2>/dev/null || true

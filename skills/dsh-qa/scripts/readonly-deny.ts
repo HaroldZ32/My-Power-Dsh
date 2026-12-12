@@ -6,23 +6,10 @@
 // the whole restriction list while composing the child, so EVERY read-only spawn died with
 // `tools.restrict() names unknown global tools "..."` and no child was ever created.
 //
-// THE TWO ROUTES, and which one this case MEASURES (re-derived 2026-10-10, when the tolerant-restriction
-// contract replaced the pre-fix loud refusal): `@deepseek-ai/dsh-tools` still THROWS
-// (`tools.restrict() names unknown global tool…`) for a name outside `view(scope).restrictableNames`,
-// while `@deepseek-ai/dsh-subagent` applies the filter only when `composition.toolFilter` is defined.
-// The wave's IMPLANT changed what the throw COSTS: `restrictToolsTolerant`
-// (packages/mpd-dsh-adapter-plugin) catches that rejection, prunes exactly the names the harness
-// reported as unknown, retries ONCE with the survivors and rethrows a second failure — so the row
-// now EMITS A PRUNE RECORD and the child is created, restricted, instead of the spawn dying. The
-// silent route (a restriction that never applies) stays a DECLARED classifier for a different input.
-//
-// THE CONTROL LANE below therefore asserts the NEW loud degradation, not a refusal: (a) PROVENANCE —
-// the injected unregistered names really reached the adapter, which the prune record proves, because
-// the record can only name names the harness itself rejected (a mutation that never loaded emits no
-// record); (b) the record is the VERBATIM line the roles row logged; (c) the restriction handed to the
-// harness is the pruned canonical eight, the single retry's outcome; and (d) the child EXISTS and
-// stays restricted — zero write-capable names in its own requests. A lane that silently un-guarded
-// (the child sees write tools) and a lane whose mutation never loaded both go RED.
+// DSH 0.3.0 enables apply_patch and accepts deny names even before registration.
+// Its mutation control must therefore show both extra entries in the applied count.
+// Earlier hosts prune unknown names and identify them in the child or caller log.
+// Both paths also require the parent and child tool sets to be checked separately.
 //
 // WHERE THE RECORD IS OBSERVED (measured 2026-10-10): the row calls `ctx.logger.warn`, and the harness's
 // logger service keeps only an in-memory ring (app-boot adds a startup collector, printed on a STARTUP
@@ -91,20 +78,20 @@ const repoRoot: string = dirname(dirname(dirname(dirname(fileURLToPath(import.me
 /** The case slug, which prefixes every failure banner and names the evidence slug. */
 const SLUG: string = "readonly-deny"
 
-// The TEN names every read-only deny list must carry: live-registered AND write-capable. The last two
+// The eleven names every read-only deny list must carry: live-registered AND write-capable. The last two
 // are the ASYNC/consult surfaces (§D2.7): a read-only consult must not hand its question to somebody
 // else, and `mpd_role_consult` can CANCEL another consult, which is a mutation.
-const EXPECTED_DENY: readonly string[] = ["write", "edit", "mpd_hashline_edit", "bash", "mcp__ast_grep__rewrite", "mcp__ast_grep__scan", "mcp__lsp__rename_symbol", "mcp__lsp__rename_symbol_strict", "mpd_role_spawn_async", "mpd_role_consult"]
+const EXPECTED_DENY: readonly string[] = ["write", "edit", "apply_patch", "mpd_hashline_edit", "bash", "mcp__ast_grep__rewrite", "mcp__ast_grep__scan", "mcp__lsp__rename_symbol", "mcp__lsp__rename_symbol_strict", "mpd_role_spawn_async", "mpd_role_consult"]
 /**
  * The LEAF boundary's own four names (CR repair E + §D2.7), denied in the SAME child-scope restriction
- * as the canonical ten: a consult that could raise another consult — blocking OR async — is not the
+ * as the canonical eleven: a consult that could raise another consult — blocking OR async — is not the
  * leaf the depth cap exists to draw. The host treats `maxDepth` as an absolute cap, so relying on it
  * alone would let a consult at depth 1 raise a child that then fails — the four make every consult a
  * leaf BY CONSTRUCTION, and the two consult names are what stop a depth-1 child from opening an async
  * consult that sidesteps the boundary.
  */
 const EXPECTED_LEAF_DENY: readonly string[] = ["mpd_role_spawn", "mpd_role_spawn_async", "mpd_role_consult", "mpd_workmate_spawn"]
-/** Every name ONE read-only child's scope must end up denying: the canonical ten PLUS the leaf four. */
+/** Every name ONE read-only child's scope must end up denying: the canonical eleven PLUS the leaf four. */
 const EXPECTED_CHILD_DENY: readonly string[] = [...EXPECTED_DENY, ...EXPECTED_LEAF_DENY]
 // The LSP row's DECLARED dependency (`packages/mpd-mcp-lsp/src/launch.ts` resolves this name). Two of
 // the eight names above are cclsp's own tools, and the row exposes ZERO tools without it, so the
@@ -119,7 +106,7 @@ const LSP_DEPENDENCY: string = "cclsp"
 const WRITE_CAPABLE: readonly string[] = EXPECTED_DENY
 // Names that are NOT registered in this profile: the harness rejects the whole list over them.
 // Assembled from fragments so this case does not itself embed the literals it forbids.
-const DEAD_NAMES: readonly string[] = ["str_replace" + "_editor", "apply" + "_patch"]
+const DEAD_NAMES: readonly string[] = ["str_replace" + "_editor", "mpd_qa_absent_editor"]
 // Verbatim harness error (the defect signature). The message reads
 // `tools.restrict() names unknown global tool[s] "…"; known global tools: …` — the noun is SINGULAR
 // for one unknown name, so matching the plural form makes a detector blind to the very error it looks
@@ -146,7 +133,17 @@ const LOGGER_PROBE_PREFIX: string = "[LOGGER-PROBE] "
  * sentence carries the leaf marker, so neither an "applied 0 denials" regression nor a PRE-LEAF row
  * (which denied the eight and left a consult free to delegate) can match it.
  */
-const CHILD_SCOPE_RECORD: string = "read-only child: applied " + EXPECTED_CHILD_DENY.length + " denials (+ the leaf spawn boundary) to its own tool scope"
+const CHILD_SCOPE_RECORD: string = "read-only child: applied "
+/** Match the exact count for a normal restriction, a pruned older host, or a 0.3.0 mutation. */
+function childScopeLine(count: number): string {
+  return CHILD_SCOPE_RECORD + count + " denials (+ the leaf spawn boundary) to its own tool scope"
+}
+
+/** Older hosts must explicitly report that the missing patch tool was pruned. */
+function parentHasDenyTools(visible: readonly string[], appliedLine: string): boolean {
+  return WRITE_CAPABLE.every((name) => visible.includes(name)
+    || (name === "apply_patch" && appliedLine.includes("pruned as unknown in this composition:") && appliedLine.includes(name)))
+}
 /** The ROLES row's own record that the child-scope apply FAILED — the control lane's provenance signal. */
 const CHILD_SCOPE_FAILURE: string = "read-only child: the deny could NOT be applied"
 
@@ -586,10 +583,12 @@ function findChildScopeRecord(ws: string, dshHome: string, out: string): ChildSc
   }
   /** The applied line, which proves the mechanism ran on the child's own scope. */
   const applied = find(CHILD_SCOPE_RECORD)
+  /** Older hosts omit apply_patch only if the active scope explicitly pruned it. */
+  const expectedCount = EXPECTED_CHILD_DENY.length - (applied[1].includes("pruned as unknown in this composition: apply_patch)") ? 1 : 0)
   /** The failure line, which is the control lane's provenance signal. */
   const failed = find(CHILD_SCOPE_FAILURE)
   return {
-    applied: applied[0] !== "none",
+    applied: applied[1].includes(childScopeLine(expectedCount)),
     appliedLine: applied[1],
     appliedSource: applied[0],
     failed: failed[0] !== "none",
@@ -617,8 +616,8 @@ function selfTest(): void {
   const srcDeny = parseToolArray(rolesSrc, "READONLY_DENY", "roles src")
   // The deny list extracted from the roles plugin's built row.
   const distDeny = parseToolArray(rolesDist, "READONLY_DENY", "roles dist")
-  checks.push(["roles src carries exactly the expected ten names", JSON.stringify(srcDeny) === JSON.stringify(EXPECTED_DENY)])
-  checks.push(["roles dist carries exactly the expected ten names", JSON.stringify(distDeny) === JSON.stringify(EXPECTED_DENY)])
+  checks.push(["roles src carries exactly the expected eleven names", JSON.stringify(srcDeny) === JSON.stringify(EXPECTED_DENY)])
+  checks.push(["roles dist carries exactly the expected eleven names", JSON.stringify(distDeny) === JSON.stringify(EXPECTED_DENY)])
   checks.push(["roles src === roles dist (dist is not stale)", JSON.stringify(srcDeny) === JSON.stringify(distDeny)])
   // CR repair E (the leaf boundary): the CANONICAL eight is no longer the whole child deny. The pair is
   // declared beside it in BOTH files, and the pre-leaf state — the eight alone — is exactly what made a
@@ -635,7 +634,7 @@ function selfTest(): void {
   if (existsSync(wmDistPath)) {
     // The deny list extracted from the workmate plugin's built row.
     const wmDeny = parseToolArray(readFileSync(wmDistPath, "utf8"), "READONLY_DENY", "workmate dist")
-    checks.push(["workmate dist is rebuilt and denies exactly the ten names", JSON.stringify(wmDeny) === JSON.stringify(EXPECTED_DENY)])
+    checks.push(["workmate dist is rebuilt and denies exactly the eleven names", JSON.stringify(wmDeny) === JSON.stringify(EXPECTED_DENY)])
     // THE LEAF PAIR IS A CROSS-ROW INVARIANT (CR repair E): the two rows keep their OWN copy of it (no
     // runtime cross-package import) while `test/leaf-boundary.test.ts` pins them equal, so this case
     // reads the built bytes of BOTH — a row that dropped its copy would leave a delegating consult.
@@ -812,6 +811,11 @@ function selfTest(): void {
   checks.push(["roles suite keeps the no-shell/AST/LSP-bypass coverage test", rolesTest.includes("no shell/AST/LSP write bypass")])
   checks.push(["roles suite keeps the dead-name guard", rolesTest.includes("DEAD_TOOL_NAMES") && rolesTest.includes("not.toContain")])
   checks.push(["roles suite keeps the roles/workmate parity guard", rolesTest.includes("drift guard")])
+
+  /** A missing patch tool is legitimate only with the older host's explicit prune record. */
+  const legacyNames = WRITE_CAPABLE.filter((name) => name !== "apply_patch")
+  checks.push(["patch baseline requires visible tool or explicit prune", parentHasDenyTools(WRITE_CAPABLE, "") && !parentHasDenyTools(legacyNames, "") && parentHasDenyTools(legacyNames, "(pruned as unknown in this composition: apply_patch)")])
+  checks.push(["normal child count cannot witness the extra deny names", !childScopeLine(EXPECTED_CHILD_DENY.length).includes(childScopeLine(EXPECTED_CHILD_DENY.length + DEAD_NAMES.length))])
 
   // THE UNPROVEN-vs-LEAKED CONTROLS (T20). They call the SAME decision function the live verdict uses,
   // so a regression in the split reddens HERE instead of on the next in-container run.
@@ -1218,14 +1222,14 @@ function runReal(): Promise<void> {
     const parentReq = positiveRun.stubTrace.find((c) => c.toolCount > 0)
     // The parent's tool names, recorded so a caller can compare a child's set against it.
     const parentNames = new Set(parentReq?._toolNames ?? [])
-    /** Whether one traced request is the CHILD: it is not the parent and carries a restricted toolset. */
-    const isChildReq = (c: StubTraceEntry): boolean => c !== parentReq && c.toolCount > 0 && c.writeCapableVisible.length === 0 && c._toolNames.includes("structured_output")
+    /** Whether one traced request is the CHILD: use its structured output marker even if a write tool leaked. */
+    const isChildReq = (c: StubTraceEntry): boolean => c !== parentReq && c.toolCount > 0 && c._toolNames.includes("structured_output")
     // Every traced request that matches the child's own signature.
     const childReqs = positiveRun.stubTrace.filter(isChildReq)
     // The child requests that carry a toolset, which are the ones that can leak a name.
     const childSpy = childReqs.filter((c) => c.toolCount > 0)
     // The parent must actually show the eight, or "the child lacks them" would be vacuous.
-    const parentShowsAllDenied = (parentReq?.writeCapableVisible.length ?? 0) === WRITE_CAPABLE.length
+    const parentShowsAllDenied = parentHasDenyTools(parentReq?.writeCapableVisible ?? [], positiveRun.childScope.appliedLine)
     /**
      * THE DISCRIMINATING FACT, on the NEW mechanism (2026-10-17).
      *
@@ -1347,14 +1351,18 @@ function runReal(): Promise<void> {
     // accepts EITHER trace; a mutation that never loaded emits neither and goes RED.
     const diagChildScopeFailure = diagRun.childScope.failed
     // Whether both injected names really reached the ACTIVE mechanism — what proves the mutation loaded.
-    const mutationLoaded = (diagChildScopeFailure && DEAD_NAMES.every((n) => diagRun.childScope.failedLine.includes(n)))
+    const acceptedExtraNames = diagRun.childScope.appliedLine.includes(childScopeLine(EXPECTED_CHILD_DENY.length + DEAD_NAMES.length))
+    /** On a rejecting host the retained applier reports the exact pruned names. */
+    const prunedInChild = DEAD_NAMES.every((n) => diagRun.childScope.appliedLine.includes(n))
+    /** A normal, unmodified child cannot satisfy the count or name checks. */
+    const mutationLoaded = acceptedExtraNames || prunedInChild || (diagChildScopeFailure && DEAD_NAMES.every((n) => diagRun.childScope.failedLine.includes(n)))
       || DEAD_NAMES.every((n) => diagPrune.line.includes(n))
     /** Which mechanism carried the mutated list: `child-scope` (0.2.1) or `start-spec` (measured on 0.2.0). */
-    const mutationMechanism: string = diagChildScopeFailure ? "child-scope" : (diagPrune.seen ? "start-spec" : "none")
+    const mutationMechanism: string = acceptedExtraNames ? "child-scope-retained" : prunedInChild ? "child-scope-pruned" : diagChildScopeFailure ? "child-scope" : (diagPrune.seen ? "start-spec" : "none")
     // The prune record with its provenance; it is one of the two LEGITIMATE traces, not a legacy leftover.
     const pruneRecorded = diagPrune.seen
     // The parent's own toolset, which must still expose all eight or "the child lacks them" is vacuous.
-    const diagParentSeesAll = (diagParent?.writeCapableVisible.length ?? 0) === WRITE_CAPABLE.length
+    const diagParentSeesAll = parentHasDenyTools(diagParent?.writeCapableVisible ?? [], diagRun.childScope.appliedLine)
     // Whether the mutated list still produced a child with a restricted header — REPORTED, not asserted:
     // under the child-scope mechanism a dead name makes the apply fail, and whether the host's own
     // composition still restricts the child afterwards is a fact about the host, not this case's contract.
@@ -1371,7 +1379,8 @@ function runReal(): Promise<void> {
       // The child-scope trace, verbatim when present (absent on a host that does not run that mechanism).
       childScopeFailureRecorded: diagChildScopeFailure,
       childScopeFailureLine: diagRun.childScope.failedLine,
-      injectedNamesSeenByAdapter: DEAD_NAMES.filter((n) => diagRun.childScope.failedLine.includes(n) || diagPrune.line.includes(n)),
+      childScopeAppliedLine: diagRun.childScope.appliedLine,
+      injectedNamesSeenByAdapter: DEAD_NAMES.filter((n) => diagRun.childScope.appliedLine.includes(n) || diagRun.childScope.failedLine.includes(n) || diagPrune.line.includes(n)),
       pruneRecorded,
       // The LEGACY prune record VERBATIM when some surface still carries it (reported, never required).
       pruneRecordLine: diagPrune.line,
@@ -1402,7 +1411,7 @@ function runReal(): Promise<void> {
       // Informational: under the tolerant contract this must be FALSE (the rejection was caught by the
       // adapter, not surfaced), and it is recorded so a regression that lets it escape is visible.
       refusalInStdout: diagRun.restrictError,
-      note: "control (mechanism-aware since 2026-10-17): the mutation provably loaded on the " + mutationMechanism + " mechanism — " + JSON.stringify(diagRun.childScope.failedLine !== "" ? diagRun.childScope.failedLine : diagPrune.line) + " — the parent still shows " + (diagParent?.writeCapableVisible.length ?? 0) + "/" + WRITE_CAPABLE.length + " write-capable names (so the baseline is real), and the child's own header carried " + JSON.stringify(diagChildLeaks) + " leaked name(s) over " + diagChild.length + " restricted request(s)",
+      note: "control (mechanism-aware since 2026-10-17): the mutation provably loaded on the " + mutationMechanism + " mechanism — " + JSON.stringify(diagRun.childScope.failedLine || diagPrune.line || diagRun.childScope.appliedLine) + " — the parent still shows " + (diagParent?.writeCapableVisible.length ?? 0) + "/" + WRITE_CAPABLE.length + " write-capable names (so the baseline is real), and the child's own header carried " + JSON.stringify(diagChildLeaks) + " leaked name(s) over " + diagChild.length + " restricted request(s)",
     }
     // THE MECHANISM WITNESS (2026-10-17): read-only authority is carried by ONE of two mechanisms, and this
     // entry names which one this host runs. It is a verdict clause on PURPOSE — a composition in which
@@ -1457,7 +1466,7 @@ function runReal(): Promise<void> {
       const neg = steps.reinjectionDiagnostic
       return neg.reason
         ? "diagnostic lane could not be prepared: " + neg.reason
-        : "with the unregistered names re-injected, the " + (diagChildScopeFailure ? "CHILD-SCOPE apply refused the list and the roles row said so on disk: " + JSON.stringify(neg.childScope.failedLine) : "START-SPEC path pruned them and the roles row logged: " + JSON.stringify(neg.pruneRecord.line)) + " — the injected names are named either way, which is what proves the mutation loaded"
+        : "injected names, mechanism " + mutationMechanism + " " + JSON.stringify(neg.childScope.failedLine || neg.pruneRecord.line || neg.childScope.appliedLine)
     })()
     steps.isolation = {
       ok: JSON.stringify(fpTree(realWm)) === JSON.stringify(realFpBefore),

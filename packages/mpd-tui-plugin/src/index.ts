@@ -498,8 +498,9 @@ export function apply(ctx: PluginContextLike, config: Config = {}): ApplyReport 
   const resolved = resolveConfig(config)
   /** The one adapter every harness seam of this row goes through. */
   const adapter = resolveAdapter(ctx)
-  /** The ONE DSH-TUI seam adapter: every `tui*` service, `commands` and `settings` goes through it. */
-  const tui: TuiAdapter = resolveTuiAdapter(ctx)
+  /** TUI 0.21 can finish the adapter row before this row starts. Bind services to this activation
+   * so the host accepts the caller of each registration and its panel read-back. */
+  const tui: TuiAdapter = resolveTuiAdapter(ctx, { activationLocal: true })
   /** The per-call workspace resolver (the calling session's workspace, never the process cwd). */
   const workspaceRoot = workspaceResolver(ctx, adapter)
   /** The prefixed diagnostic sink: the host logger when present, else a FILE (never a terminal). */

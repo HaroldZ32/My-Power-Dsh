@@ -248,6 +248,33 @@ function capLine(body, maxLineBytes) {
 }
 // packages/mpd-dsh-adapter-plugin/src/index.ts
 var DSH_SEAM_TOOLS = "tools";
+var DSH_SEAM_WEB_SERVER = "webServer";
+function hostWebRequestRejection(ctx, request) {
+  try {
+    const connection = ctx?.get?.("connection", false);
+    if (!connection)
+      return 401;
+    const req = request;
+    const headers = typeof req?.headers === "object" && req.headers !== null ? req.headers : {};
+    if (typeof connection.requestRejection === "function")
+      return connection.requestRejection({ headers }) ?? undefined;
+    const server = ctx.get?.(DSH_SEAM_WEB_SERVER, false);
+    if (!server || typeof ctx.bail !== "function")
+      return 401;
+    const admission = ctx.bail(server, "webserver/authorize", {
+      headers,
+      method: req.method,
+      url: new URL(req.url ?? "/", "http://x"),
+      transport: "http",
+      socket: req.socket
+    }, "required");
+    if (admission?.kind === "allow" && admission.peer?.signal?.aborted === false)
+      return;
+    return admission?.kind === "deny" && admission.status === 403 ? 403 : 401;
+  } catch {
+    return 401;
+  }
+}
 function dshSeamInject(...names) {
   return [...names];
 }
@@ -1581,7 +1608,7 @@ function createDshAdapter(ctx, config = {}) {
   }
   function toolRegistrySpeaksBatch(registry) {
     const candidate = registry;
-    return typeof candidate?.executable === "function" || typeof candidate?.resolve === "function";
+    return typeof candidate?.setRoot === "function" || typeof candidate?.executable === "function" || typeof candidate?.resolve === "function";
   }
   async function executeToolCall(registry, input) {
     const rawArguments = input.arguments === undefined ? "{}" : typeof input.arguments === "string" ? input.arguments : JSON.stringify(input.arguments);
@@ -1766,17 +1793,7 @@ function createDshAdapter(ctx, config = {}) {
       }
     },
     webRequestRejection(request) {
-      try {
-        if (typeof ctx?.get !== "function")
-          return 401;
-        const connection = ctx.get("connection", false);
-        if (connection === undefined || typeof connection.requestRejection !== "function")
-          return 401;
-        const headers = request?.headers;
-        return connection.requestRejection({ headers: typeof headers === "object" && headers !== null ? headers : {} }) ?? undefined;
-      } catch {
-        return 401;
-      }
+      return hostWebRequestRejection(ctx, request);
     },
     async goalControl(input) {
       if (input === null || typeof input !== "object" || typeof input.action !== "string") {

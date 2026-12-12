@@ -35,10 +35,10 @@ cordis 从"行所命名的那个模块"（也就是本包）取**声明的** `in
 ## 接缝：`connection`，不是 `webRuntime`
 
 `dsh-better-sidebar@0.28.0` 用 `ctx.connection.requestRejection(req) === undefined` 为 `/sidebar/api` 做围栏，
-并在自己的 inject 列表里声明 `connection`。该服务由 harness **0.2.1-rc.1+** 的
-`@deepseek-ai/dsh-client-connection` 提供 —— 本仓库固定的是 `0.2.2-rc.2`，因此在所有受支持的组合里该行都会挂载。
-适配层以服务**存在**为条件武装，把宿主挂进一个声明了该服务的注入作用域；否则用
-`[mpd-better-sidebar] disabled: … [reason=absent]` 自行禁用并点出缺失的服务。它绝不会等待一个没有构建会提供的服务。
+并在自己的 inject 列表里声明 `connection`。DSH 0.2.x 直接提供该方法。在 DSH 0.3.0 上，
+侧边栏通过专用适配器以 `required` 策略调用宿主的 `webserver/authorize` 事件。
+只有宿主明确允许且返回有效的对端身份时才能访问。共享连接服务不会被修改。
+缺少连接服务时，插件会自行禁用并记录缺失的服务。
 
 ## 配置
 

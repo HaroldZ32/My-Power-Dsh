@@ -2,7 +2,7 @@
 
 [English](./compatibility.md) | **中文**
 
-本页是 `0.21.1` 版本的**三平面兼容矩阵**：每个上游平面保证什么、在旧宿主上什么会降级、以及在旧宿主上
+本页是当前源码的**三平面兼容矩阵**：每个上游平面保证什么、在旧宿主上什么会降级、以及在旧宿主上
 什么**不可用**。每一行都能追溯到一次门禁运行、一次在隔离 `DSH_HOME` 里的挂载启动，或旁边点名的上游包
 源码——绝不能追溯到真机，因为本仓库里没有 Flutter 宿主，也没有手机。
 
@@ -12,19 +12,22 @@
 
 | 平面 | 最低支持 | 当前目标 | 该声明在哪里被断言 |
 |---|---|---|---|
-| DSH 核心（`@deepseek-ai/dsh`） | `0.2.1-rc.5` | `0.2.2-rc.5` | `package.json` 的 `engines.dsh`、`dsh-distribution.json` 的 `host-base`、隔离挂载启动、`preset-conformance` |
-| DSH-TUI（`@deepseek-harness-tui/dsh-tui`） | `0.18.0` | `0.20.2` | 两个清单的 `compat.hosts`、`dsh-distribution.json` 的 `host-tui`、`verify:tui-admission`、宿主自己的协商 |
+| DSH 核心（`@deepseek-ai/dsh`） | `0.2.1-rc.5` | `0.3.0-alpha.1` | `package.json` 的 `engines.dsh`、`dsh-distribution.json` 的 `host-base`、隔离挂载启动、`preset-conformance` |
+| DSH-TUI（`@deepseek-harness-tui/dsh-tui`） | `0.18.0` | `0.21.0` | 两个清单的 `compat.hosts`、`dsh-distribution.json` 的 `host-tui`、`verify:tui-admission`、宿主自己的协商 |
 | DSH-Go（`dsh-Go`，协议 v1） | 视图 v1，永远 | 在应用能接受的范围内用视图 v2 | `dshGo` 清单、`verify:dshgo` |
 
 三个词各只有一个含义。**保证**意味着本仓库里有检查真正演练过它。**降级**意味着在缺少该能力的宿主上，
 有写明的兜底接手。**不可用**意味着该能力在那台宿主上就是不存在，本页不会假装它存在。
 
-`engines.dsh` 刻意同时覆盖两个波段：`"dsh": ">=0.2.1-rc.5 <0.3.0-0"`。把发布锁死在新波段，会在安装阶段
-就拒绝旧宿主，而这正是本波的向后兼容规则所禁止的。
+当前源码搭配 **DSH 0.3.0-alpha.1** 和 **DSH-TUI 0.21.0**。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。仅使用 Web 时也可以选 DSH `0.3.0-rc.1`。该版本的插件管理器会拒绝安装 TUI `0.21.0`，因为 TUI 的 peer 依赖范围只到 `0.3.0-alpha.1`。旧版组合仍可用 DSH `0.2.2-rc.5` 和 TUI `0.20.2`。
 
-## 2. DSH 核心：`0.2.1-rc.5` 到 `0.2.2-rc.5`
+**RC 组合的实验结果。** 在一次性 rootless 容器中，为临时 profile 授予精确版本豁免后，TUI `0.21.0` 能在 DSH `0.3.0-rc.1` 上启动。实测可见 MPD 状态栏和 `/mpd team` 的空团队页面。版本豁免需要 profile 所有者自行接受崩溃或数据丢失的风险，MPD 不会自动授权。常规安装建议使用上方的默认组合。测试记录见仓库中的 `evidence/dsh-030rc1-tui-021/install/20261212T163450Z/result.json`。
 
-**这个平面接纳五台宿主。** `0.2.2-rc.5` 是当前目标；`0.2.2-rc.3`、`0.2.2-rc.2`、`0.2.2-rc.1` 与 `0.2.1-rc.5`
+## 2. DSH 核心从 `0.2.1-rc.5` 到 `0.3.0-rc.1`
+
+保留原来的引擎版本范围，只增加上述两个 0.3 预发布版本。预设会探测 `tool-document` 和 `tool-cordis`，并在旧宿主上保留 `tool-office`。适配器会识别根工具注册表，在新旧两代注册表上均采用批量执行。
+
+DSH `0.2.2-rc.5`、`0.2.2-rc.3`、`0.2.2-rc.2`、`0.2.2-rc.1` 与 `0.2.1-rc.5`
 继续保持接纳。**`0.2.2-rc.4` 被 `engines.dsh` 范围接纳，但本发布既没有单独声明、也没有单独测量它**：
 它由范围接纳，从不单独成行。rc.2 → rc.3 这一跳是**纯打包**（波次契约 §3 F1–F5）：宿主自己的层仍在相同行号声明
 `agent-team` / `tool-agent-team` / `ui-agent-team`，`ctx.agentTeams` 仍是那六个成员的任务看板服务，
@@ -174,14 +177,16 @@ bundle 行就是**重复注册**——实测启动报 `service "agentTeams" has 
 **边界。** 以上记录的是 patch、preset 与适配器**实际做什么**；重复注册是**实测的启动失败**，而完整
 挂载中的逐行激活测量属于本波自己的挂载车道（`evidence/` 下），不在本页。
 
-## 3. dsh-TUI：`0.18.0`、`0.19.0`、`0.20.0`、`0.20.1` 与 `0.20.2` 都被接纳
+## 3. dsh-TUI：`0.18.0`、`0.19.0`、`0.20.0`、`0.20.1`、`0.20.2` 与 `0.21.0` 都被接纳
 
 `dsh-plugin.json` 与 `packages/mpd-tui-plugin/dsh-plugin.json` 都声明
 `compat.hosts: ["@deepseek-harness-tui/dsh-tui@0.18.0", "@deepseek-harness-tui/dsh-tui@0.19.0",
 "@deepseek-harness-tui/dsh-tui@0.20.0", "@deepseek-harness-tui/dsh-tui@0.20.1",
-"@deepseek-harness-tui/dsh-tui@0.20.2"]`，而
-`dsh-distribution.json` 的 `host-tui` 引用写的是 `0.20.2`。`verify:tui-admission` 断言这份已发布的
+"@deepseek-harness-tui/dsh-tui@0.20.2", "@deepseek-harness-tui/dsh-tui@0.21.0"]`，而
+`dsh-distribution.json` 的 `host-tui` 引用写的是 `0.21.0`。`verify:tui-admission` 断言这份已发布的
 波段，而不再只是相信字段。
+
+TUI 0.21.0 将 JavaScript 放在 `lib/bundle`，将类型声明放在 `lib/types`。MPD 可以定位打包入口和带源码标记的分块，同时保留对 0.20.2 及更早版本独立 JavaScript 文件的支持。
 
 **`0.20.2` 相对 `0.20.1` 是仅坐标的移动**（波次契约 §3 F7–F9）：它存在的目的正是抬高已声明的 harness
 上限。每一条 `@deepseek-ai/dsh-*` peer `||` 链都追加 `|| 0.2.2-rc.4 || 0.2.2-rc.5`，精确钉定的
