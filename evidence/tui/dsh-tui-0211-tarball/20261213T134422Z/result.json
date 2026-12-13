@@ -1,0 +1,68 @@
+{
+  "verdict": "PASS",
+  "revision": "aa506c09fb9a267aef8089aaddc2c295959c56de",
+  "verifier": "docs (V3, independent of plugin and QA implementation)",
+  "contract": [
+    "AGENTS.md §§4,7",
+    "agent-references/verification-flow.md",
+    ".github/workflows/publish.yml (release-smoke)",
+    "docker/verify-release-tarball.sh"
+  ],
+  "startedUTC": "20261213T134422Z",
+  "host": {
+    "node": "24.22.3",
+    "npm": "11.19.0",
+    "pnpm": "11.23.0",
+    "dsh": "0.3.0-rc.1",
+    "tui": "0.21.1"
+  },
+  "archive": {
+    "filename": "mpd-dsh-mpd-0.22.0.tgz",
+    "sha256": "35dff51f19041abb5d3e276ad7a820549105a4dbb42ccf2fd6afb7c3294bf6d3",
+    "bytes": 12842875,
+    "unchangedAfterEachProfile": true
+  },
+  "commands": [
+    [
+      "npm pack --quiet --ignore-scripts --pack-destination <scratch>",
+      0
+    ],
+    [
+      "bash docker/verify-release-tarball.sh --self-test",
+      0
+    ],
+    [
+      "bash docker/verify-release-tarball.sh <scratch>/mpd-dsh-mpd-0.22.0.tgz <scratch>/smoke",
+      0
+    ]
+  ],
+  "profiles": [
+    {
+      "name": "web",
+      "isolatedHomeDshHomeAndWorkspace": true,
+      "installedLauncherMatchesArchive": true,
+      "tool": "mcp__ast_grep__search",
+      "counts": [
+        1,
+        0
+      ],
+      "sessionStoreKeysChecked": 0
+    },
+    {
+      "name": "dsh-tui",
+      "isolatedHomeDshHomeAndWorkspace": true,
+      "installedLauncherMatchesArchive": true,
+      "tool": "mcp__ast_grep__search",
+      "counts": [
+        1,
+        0
+      ],
+      "sessionStoreKeysChecked": 0
+    }
+  ],
+  "notes": [
+    "V2 confirmed DSH-Go passed before npm pack. A workflow-only commit d8d1e51e6 landed during verification. Its sole changed file is absent from the archive. All 1,328 archived regular files matched the checkout after the smoke test.",
+    "pnpm warned about peer dependencies during both MPD installs. The TUI host install recorded a minimumReleaseAgeExclude entry for 0.21.1 in its temporary profile. No DSH version exemption was used.",
+    "Local credential-free smoke test of a fresh npm archive. The TUI boot used a PTY. This checks the mounted AST tool, without asserting visual behavior, a model turn, session persistence, Docker or publication."
+  ]
+}
