@@ -75,6 +75,12 @@ tag 上**逐字节相同**（指南 blob 为 `6b9dfd3…`，99,723 B；`permissi
 
 TUI 0.21.0 和 0.21.1 将 JavaScript 放在 `lib/bundle`，将类型声明放在 `lib/types`。MPD 可以定位打包入口和带源码标记的分块，同时保留对 0.20.2 及更早版本独立 JavaScript 文件的支持。两个清单及 `specs/tui-hosts.json` 均列出七个宿主。单独运行准入测试时，请按 `.github/workflows/gates.yml` 的方式提供宿主所需的 DSH peer 依赖。
 
+要运行上游一致性测试，请将 `MPD_TUI_SPEC_ROOT` 指向
+[0.21.1 源码中的 `tui-profile` 目录](https://github.com/ccch1mneyyy/dsh-TUI/tree/v0.21.1/tui-profile)，
+将 `DSH_TUI_ROOT` 指向已安装的 0.21.1 包。在源码目录中构建配套的 `vendor/dsh-std` 子模块后，
+运行 `node skills/dsh-qa/scripts/tui-spec-conformance.ts --no-skip`。
+其中 `TUI-BACKEND-001` 使用上游测试样例验证后端协议。MPD 本身没有提供后端。
+
 **在 `0.20.0` 代际上实测（2026-11-14），于钉定宿主上的 `verify:gates`）：** `tui-admission` 退出 0，
 `REPORT: PASS — 49 arms passed, 1 allowed deviation(s), 5 bound(s)`，且宿主自己的链把**两个**清单都协商为
 `compatible`（`arm H.chain:bundle PASS`、`arm H.chain:package PASS`）。记录见
