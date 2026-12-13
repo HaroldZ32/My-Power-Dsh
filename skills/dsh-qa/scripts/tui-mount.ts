@@ -14,7 +14,7 @@
 // so the boot happens inside tmux and this process owns the whole lifecycle; the
 // profile is WARM in the sandbox root and is never silently reinstalled.
 //
-// PREREQ: absent-dsh-binary dsh-tui "npm i -g @deepseek-harness-tui/dsh-tui@0.21.0"
+// PREREQ: absent-dsh-binary dsh-tui "npm i -g @deepseek-harness-tui/dsh-tui@0.21.1"
 // PREREQ: absent-runtime tmux "install tmux; the TUI requires a real TTY"
 // PREREQ: absent-fixture tui profile in the sandbox root "bun skills/dsh-qa/scripts/tui-mount.ts --sandbox-root <root> --install"
 //
@@ -29,7 +29,7 @@ import { pathToFileURL } from "node:url"
 import {
   REPO, artifactRevision, classifyAdmissionPane, crashSignatures, dumpConfig, extractBundles, gateTuiPrereqs,
   laneEvidenceDir, makeChecks, manifestDigest, parseSandboxArgs, profileState, provisionTuiHome, readSessionHeaders, runInSandbox,
-  runTuiSession, sandboxEnv, sandboxProjectKey, sandboxSessionIds, sessionStoreKeys, sha256File, tuiPrereqs, writeLaneEvidence, writeRevisionFile,
+  runTuiSession, sandboxEnv, sandboxProjectKey, sandboxSessionIds, sessionStoreKeys, sha256File, tuiHostSpec, tuiPrereqs, writeLaneEvidence, writeRevisionFile,
   writeSessionExcerpt,
 } from "./lib/tui-lane.ts"
 
@@ -151,6 +151,9 @@ import type { TuiHomeFixture } from "./lib/tui-lane.ts"
 /**
  * The dsh-tui host this lane installs into the sandbox profile.
  *
+ * 0.21.1 adds DSH 0.3.0-rc.1 to the peer ranges while keeping 0.3.0-alpha.1.
+ * Set MPD_E2E_TUI_VERSION=0.21.0 with the alpha harness to replay the previous pair.
+ *
  * MOVED 0.16.1 -> 0.17.0 (2026-10-25): 0.17.0 is the first dsh-tui release whose declared peer bands
  * include harness 0.2.1-rc.3 (36 of its 39 `@deepseek-ai/dsh-*` peers append that band), while 0.16.1's
  * lists stop at 0.2.1-rc.2 and are REFUSED against a 0.2.1-rc.3 harness. The fifteen seam declarations
@@ -195,7 +198,7 @@ import type { TuiHomeFixture } from "./lib/tui-lane.ts"
  *
  * The env override matches the Docker lane's knob, so one variable moves both.
  */
-const TUI_HOST_SPEC: string = "@deepseek-harness-tui/dsh-tui@" + (process.env.MPD_E2E_TUI_VERSION ?? "0.21.0")
+const TUI_HOST_SPEC: string = tuiHostSpec(process.env.MPD_E2E_TUI_VERSION)
 
 /** What the `--install` arm attempted, and where it recorded the attempt. */
 interface InstallAttempt {
@@ -267,10 +270,18 @@ export function assertBootFace({ pane, log, bundles, sessions }: BootFaceInput):
   }
 }
 
-/** The offline arm: layering, crash scan, boot face and the sandbox isolation predicates. */
+/** The offline arm covers the host pin, layering, crash scan, boot face and sandbox isolation. */
 function selfTest(): void {
   // The bound assertion collector: `check` records failures into `problems`.
   const { check, problems } = makeChecks()
+
+  // Read the published coordinate independently of the environment used to replay a previous host.
+  const descriptor: { protocols: { spec: { components?: { id: string; ref: string }[] } }[] } =
+    JSON.parse(readFileSync(join(REPO, "dsh-distribution.json"), "utf8"))
+  // The mount default must exercise the distribution's selected host even when older versions remain admitted.
+  const host = descriptor.protocols.flatMap(protocol => protocol.spec.components ?? []).find(component => component.id === "host-tui")
+  check(host?.ref === "pkg:npm/" + tuiHostSpec(), "the default TUI fixture must match the host-tui distribution ref")
+  check(tuiHostSpec("0.21.0") === "@deepseek-harness-tui/dsh-tui@0.21.0", "an explicit older TUI fixture must keep its version")
 
   // A dump-config fragment declaring the full triple, which the layering rule must accept.
   const fixture = "  dsh:\n    profile:\n      bundles: ['@deepseek-ai/dsh-base', '@deepseek-harness-tui/dsh-tui', '@mpd-dsh/mpd']"

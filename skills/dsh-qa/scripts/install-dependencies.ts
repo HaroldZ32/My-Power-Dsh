@@ -58,7 +58,7 @@ import { fileURLToPath } from "node:url"
 import { assertSessionsSandboxed } from "./lib/workspace-isolation.ts"
 import type { SessionSandboxVerdict } from "./lib/workspace-isolation.ts"
 import { seedSandboxCredentials } from "./lib/credentials.ts"
-import { emitMarker, runTuiSession } from "./lib/tui-lane.ts"
+import { emitMarker, runTuiSession, tuiHostSpec } from "./lib/tui-lane.ts"
 import { DSH_MISSING, dshCommand, resolveDshLauncher } from "./lib/dsh-launcher.ts"
 
 /** The directory holding this script, from which the repository root is derived. */
@@ -635,7 +635,7 @@ const FIXTURES: Record<"aggregate" | "tui", Fixture> = {
   tui: {
     reason: "absent-harness-closure",
     probe: "<real dsh-tui profile>/node_modules/@deepseek-harness-tui/dsh-tui/package.json + tmux + dsh-tui",
-    remedy: "dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.0",
+    remedy: "dsh plugin --profile dsh-tui add " + tuiHostSpec(),
     present: () => existsSync(join(REAL_TUI_NODE_MODULES, TUI_BUNDLE, "package.json"))
       && spawnSync("tmux", ["-V"], { encoding: "utf8" }).status === 0
       && spawnSync("dsh-tui", ["--version"], { encoding: "utf8" }).status === 0,

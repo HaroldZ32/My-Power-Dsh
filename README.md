@@ -5,7 +5,7 @@
 [![Version](https://img.shields.io/badge/version-0.22.0-blue.svg)](https://github.com/HaroldZ32/My-Power-Dsh/releases)
 [![npm](https://img.shields.io/badge/npm-%40mpd--dsh%2Fmpd-CB3837.svg)](https://www.npmjs.com/package/@mpd-dsh/mpd)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE.md)
-[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.3.0--alpha.1-4B32C3.svg)](#acknowledgements)
+[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.3.0--rc.1-4B32C3.svg)](#acknowledgements)
 [![Platforms](https://img.shields.io/badge/platforms-Web%20GUI%20%7C%20DSH--TUI-informational.svg)](#one-plugin-two-surfaces)
 [![Runtime](https://img.shields.io/badge/runtime-Bun%201.4.0-black.svg)](https://bun.sh)
 [![Gates](https://github.com/HaroldZ32/My-Power-Dsh/actions/workflows/gates.yml/badge.svg)](https://github.com/HaroldZ32/My-Power-Dsh/actions/workflows/gates.yml)
@@ -155,13 +155,13 @@ the dependency closure and what the install mounts.
 
 Each row is the host pair a release was **built and verified against**: the Docker real-machine lanes
 run the install and the mount on exactly that pair. [`dsh-distribution.json`](./dsh-distribution.json)
-pins the tested pair through `host-base` and `host-tui`. [`package.json`](./package.json) declares the
+pins the pair for this checkout through `host-base` and `host-tui`. [`package.json`](./package.json) declares the
 supported harness range in `engines.dsh`. The `compat.hosts` lists in
 [`dsh-plugin.json`](./dsh-plugin.json) and
 [`packages/mpd-tui-plugin/dsh-plugin.json`](./packages/mpd-tui-plugin/dsh-plugin.json)
 declare which TUI hosts the bundle admits. Pin both hosts to the versions listed for your release.
 
-The first row lists the host pair for this release.
+The table lists published releases only.
 
 | `@mpd-dsh/mpd` | DeepSeek Harness | DSH-TUI | Notes |
 |---|---|---|---|
@@ -188,7 +188,7 @@ The first row lists the host pair for this release.
 | 0.15.0 | 0.2.1-rc.2 | 0.16.1 | previous |
 | 0.14.0 | 0.2.1-rc.2 | 0.16.1 | previous (the harness-0.2.1 adaptation release) |
 
-MPD `0.22.0` pairs **DSH 0.3.0-alpha.1** with **DSH-TUI 0.21.0**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`. For Web only, MPD also supports DSH `0.3.0-rc.1`. Its plugin manager rejects TUI `0.21.0` because the TUI peer ranges stop at `0.3.0-alpha.1`. For the earlier pair, use DSH `0.2.2-rc.5` with TUI `0.20.2`.
+This checkout pairs **DSH 0.3.0-rc.1** with **DSH-TUI 0.21.1**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`. When DSH-TUI 0.21.1 shipped, npm’s `latest` tag for `@deepseek-ai/dsh` still pointed to `0.2.2-rc.5`. Pin both versions to install this pair.
 
 See the [full compatibility matrix](./docs/compatibility.md).
 
@@ -262,7 +262,7 @@ which is HOME-scoped at `~/.mpd/workmate/`. See
 
 ## Status and known limitations
 
-- **Pin the prerelease harness.** DSH `0.3.0-alpha.1` is the target for TUI `0.21.0`. DSH `0.3.0-rc.1` is supported for Web. See the [compatibility matrix](./docs/compatibility.md) for older hosts.
+- **Check the TUI version before upgrading DSH.** Use TUI `0.21.1` with DSH `0.3.0-rc.1`. If you keep TUI `0.21.0`, pair it with DSH `0.3.0-alpha.1`. See the [compatibility matrix](./docs/compatibility.md) for older hosts.
 - **One capability is missing on the older harness.** `list_agents` is not mounted on `0.2.1-rc.5`: the
   newer harness removed the subpath export the row needed, and a single preset cannot straddle both. See
   [`docs/compatibility.md`](./docs/compatibility.md) §2.

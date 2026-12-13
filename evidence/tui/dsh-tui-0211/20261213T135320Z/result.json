@@ -1,0 +1,26 @@
+{
+  "candidate": "41a2e8a19e1cb40dfe178fe469b45bf2b6e0bc05",
+  "verifier": "verification (independent)",
+  "subject": "TUI profile conformance QA follow-up",
+  "environment": {
+    "node": "24.22.3",
+    "bun": "1.4.0",
+    "dsh": "0.3.0-rc.1",
+    "tui": "0.21.1",
+    "fixtures": "MPD_TUI_SPEC_ROOT combined the v0.21.1 tui-profile with the separate T-Auto/dsh-distribution@7749488ae4b30e346d79e3b6484903f37cd5b1eb fixture in vendor/meta-protocols/dsh-distribution. DSH_TUI_ROOT selected the matching npm payload. Used temporary HOME and DSH_HOME with an empty offline credential store."
+  },
+  "aggregate": {
+    "passed": 11,
+    "failed": 0
+  },
+  "qaSelfTests": {
+    "passed": 58,
+    "skipped": 0,
+    "failed": 0
+  },
+  "typecheckExit": 0,
+  "packExit": 0,
+  "closureExit": 0,
+  "compatibility": "Strict self-tests with 0.21.0 and 0.20.2 payloads also matched the nine sampled files in the v0.21.1 profile.",
+  "limits": "This pass verifies the QA repair and documentation. The previous Docker and PTY results apply to the earlier runtime revision. Live upstream conformance has separate evidence."
+}

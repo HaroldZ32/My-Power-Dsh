@@ -1,32 +1,25 @@
 #!/usr/bin/env bun
 // Case tui-spec-conformance: run the HOST's own PINNED admission conformance suite
-// (the `dsh-ecosystem-spec` submodule at the revision the target host validates
-// against) against our manifest and a captured host descriptor — never a
-// re-implementation — and record per-requirement results plus every input digest.
+// and its manifest CLI against our manifest and the upstream example descriptor.
 //
-// Source policy (AC-14): PRIMARY is the populated checkout
-// `/root/dshProj/tui/dsh-TUI/dsh-ecosystem-spec/`; the archived `6e2cf58` content is
-// CROSS-CHECK ONLY and is not extracted — the three-way sha256 identity
-// (archive ↔ installed payload ↔ checkout) is re-measured from the installed
-// payload here, which is the reproducible form of that check.
+// Source policy (AC-14): MPD_TUI_SPEC_ROOT selects a populated tui-profile or
+// legacy dsh-ecosystem-spec checkout. Each installed layout has its own pins.
 //
-// The suite needs the nine `@dsh-std/*` packages. The installed payload ships seven;
-// when two are missing the lane records the verbatim blocker (never a silent pass)
-// and evaluates the suite's own `requirements-v0.15.json` per requirement with the
-// pinned parser, so every requirement still gets a status.
+// The suite needs nine @dsh-std packages. Point DSH_STD_ROOT at a built checkout
+// when the upstream vendor tree and installed payload lack the complete set.
 //
-// PREREQ: absent-fixture dsh-ecosystem-spec (MPD_TUI_SPEC_ROOT, else /root/dshProj/tui/dsh-TUI/dsh-ecosystem-spec
+// PREREQ: absent-fixture tui-profile or dsh-ecosystem-spec (MPD_TUI_SPEC_ROOT, else /root/dshProj/tui/dsh-TUI/dsh-ecosystem-spec
 //   on a POSIX host) "check out the host repo with its submodules initialised, or set MPD_TUI_SPEC_ROOT"
 //
 // Usage:
 //   bun skills/dsh-qa/scripts/tui-spec-conformance.ts --self-test
 //   bun skills/dsh-qa/scripts/tui-spec-conformance.ts [--sandbox-root <dir>] [--suite-only]
 // Evidence -> evidence/tui/lanes/<timestamp>/{result.json,output.log,spec-conformance.json}
-import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
+import { basename, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { spawnSync } from "node:child_process"
-import { REPO, artifactRevision, emitMarker, laneEvidenceDir, makeChecks, manifestDigest, parseSandboxArgs, resolveHostRoot, resolveSpecCheckout, sandboxEnv, sha256File, structuralFindings, writeLaneEvidence, writeRevisionFile } from "./lib/tui-lane.ts"
+import { REPO, artifactRevision, emitMarker, laneEvidenceDir, makeChecks, manifestDigest, parseSandboxArgs, resolveHostRoot, resolveSpecCheckout, sandboxEnv, sha256File, specDataRootCandidates, structuralFindings, writeLaneEvidence, writeRevisionFile } from "./lib/tui-lane.ts"
 import type { PluginManifest } from "./lib/tui-lane.ts"
 
 /** The case slug: names the evidence marker lines and the `[slug]` log prefix of this lane. */
@@ -39,7 +32,7 @@ const SLUG = "tui-spec-conformance"
  */
 const SPEC_ROOT: string | undefined = resolveSpecCheckout()
 /** What the gate probed for, printed as `prereq=` in the absent-fixture marker line. */
-const SPEC_PROBE = "dsh-ecosystem-spec with conformance/requirements-v0.15.json"
+const SPEC_PROBE = "tui-profile or dsh-ecosystem-spec with conformance/requirements-v0.15.json"
 /** The exact remediation printed in that marker line when the pinned suite is absent. */
 const SPEC_REMEDY = "check out the host repo with its submodules initialised, or set MPD_TUI_SPEC_ROOT"
 /** Absolute path of the bundle-level manifest under test (`<repo>/dsh-plugin.json`). */
@@ -49,13 +42,13 @@ const MANIFEST = join(REPO, "dsh-plugin.json")
 export interface CrossCheckRow {
   /** Repo-relative path of the sampled file inside the spec checkout. */
   readonly relative: string
-  /** The recorded 16-hex-character sha256 prefix the file must still reproduce. */
+  /** The pinned SHA-256 value (16 hex characters for the archived sample). */
   readonly expectedPrefix: string
-  /** The installed payload's digest prefix, `undefined` when that copy is absent. */
+  /** The installed payload's digest, `undefined` when that copy is absent. */
   readonly installedDigest: string | undefined
-  /** The checkout's digest prefix, `undefined` when that copy is absent. */
+  /** The checkout's digest, `undefined` when that copy is absent. */
   readonly checkoutDigest: string | undefined
-  /** True when both PRESENT copies reproduce the recorded prefix. */
+  /** True when both copies agree byte-for-byte and reproduce the pin. */
   readonly matches: boolean
 }
 
@@ -104,7 +97,7 @@ export interface RequirementResult {
 
 /** Every fact the per-requirement evaluator may read, supplied by the caller so it stays pure. */
 export interface RequirementContext {
-  /** True when the pinned `dsh-std` submodule is checked out beside the suite. */
+  /** True when the suite can load the standard packages it requires. */
   readonly stdSubmodulePresent: boolean
   /** True when the host's own pinned manifest parser resolved and parsed OUR manifest. */
   readonly manifestParserResolves: boolean
@@ -130,6 +123,8 @@ export interface RequirementContext {
   readonly hostDescriptorArtifact: string
   /** Where the `ctx.effect` cleanup evidence lives, `undefined` when the lane produced none. */
   readonly cleanupEvidence: string | undefined
+  /** The upstream runner's checked Backend outcomes, absent on incomplete or unsuccessful runs. */
+  readonly backendEvidence?: string
   /** True when the trust disclosure was found IN TEXT, not merely in an existing file. */
   readonly trustDisclosure: boolean
   /** The files the disclosure was actually read from; absent in the offline fixtures. */
@@ -148,6 +143,8 @@ interface SuiteAttempt {
   readonly stdout: string
   /** The tail of the child's stderr, capped at 4000 characters. */
   readonly stderr: string
+  /** Derived before truncating stdout, only from a successful reference suite report. */
+  readonly backendEvidence?: string
   /** `Error.message` of a failed spawn (e.g. ENOENT), absent on a normal run. */
   readonly error?: string
 }
@@ -163,6 +160,54 @@ export const CROSS_CHECK_IDENTITY: ReadonlyArray<readonly [string, string]> = [
   ["protocols/tui-channel.js", "2f9512d3c415fa1b"],
   ["protocols/profile-definitions.js", "2c0eead58688abaa"],
 ]
+
+/** Full SHA-256 pins from dsh-TUI v0.21.1's tui-profile, including the Backend definition. */
+const PROFILE_IDENTITY: typeof CROSS_CHECK_IDENTITY = [
+  ["registry/registry-0.15.json", "5c390eabce620c6700da27cd51676e9bd4571cf25a697654cb99dbf2f2b49ad2"],
+  ["schemas/conformance-claim.schema.json", "447940843bd9324a8864a9cb0018a9a6bc1fd1834865d15419f1e6f85631834f"],
+  ["schemas/effect-ledger-record.schema.json", "bfa0ea159daa1ab801053a946eb4c8f902cb96f83851502f7c3ae314d1ee75aa"],
+  ["schemas/host-descriptor.schema.json", "4b76c43de2d7f8d0b8e171dd96a7a5c9c7732775e0f552e7345074bf95f5755e"],
+  ["registry/permissions-0.1.json", "1e2cfeaa860936f1608cb8a8bffdf6343de6f513645eb98f6765d72157d5a1a7"],
+  ["registry/contracts/decision-events-v1alpha1.json", "56440dde1b00c210b22761a0cba139ce0a20207330567777cebe1e48b494ceb0"],
+  ["protocols/tui-channel.js", "2f9512d3c415fa1b108f384ea39c72d8bb4a4e6f25b3365cc54a2c7a6bc7b3e0"],
+  ["protocols/profile-definitions.js", "2133ae8156738ddc3d553c3a24d48be2ad78f40682fa750d82330bd7ad56d5bf"],
+  ["protocols/tui-contributions.js", "88985d09f3dc4ceba13ec752511294675821200ed4e13588978308852a16fe7a"],
+]
+
+/** Even for the archived short pins, compare both complete digests before accepting the sample. */
+function matchesPin(prefix: string, installed: string | undefined, checkout: string | undefined): boolean {
+  return installed !== undefined && installed.length === 64 && installed === checkout && installed.startsWith(prefix)
+}
+
+/** The v0.21.1 runner asserts each named Backend outcome before printing its final report. */
+const PROFILE_RUNNER = "sha256:6d0f3486c773c286aba2ce08ababbd17f7170d536798e4d5b9139913d67e800b"
+/** The matching upstream matrix declares all ten Backend fixtures. */
+const PROFILE_MATRIX = "sha256:996e2fcdf51a6d415ccff14309ad84ff7bebfc9e2bce6a6e38d090685008d3c8"
+
+/** Verify the checkout-only inputs separately because the installed payload omits the tests. */
+function pinnedSuite(root: string): boolean {
+  // Use the same runner and matrix the live lane executes and evaluates.
+  const runner = join(root, "conformance/tests/run.js")
+  return existsSync(runner) && sha256File(runner) === PROFILE_RUNNER
+    && sha256File(join(root, "conformance/requirements-v0.15.json")) === PROFILE_MATRIX
+}
+
+/** Require the complete Backend result set, including the expected rejections. */
+function backendWitness(status: number | null, stdout: string): string | undefined {
+  if (status !== 0) return undefined
+  try {
+    // Reject a CLI decision, a truncated report or an unrelated suite even on exit zero.
+    const report: { suite?: string; cases?: { name: string; pass: boolean }[] } = JSON.parse(stdout)
+    if (report.suite !== "dsh-tui-admission-v0.15" || !Array.isArray(report.cases)) return undefined
+    // v0.21.1 exercises ten Backend fixtures and seven additional declaration and handler checks.
+    const cases = report.cases.filter(row => /^(?:valid )?Backend /.test(row.name))
+    if (new Set(cases.map(row => row.name)).size !== 17 || cases.length !== 17) return undefined
+    if (cases.filter(row => row.pass === true).length !== 6 || cases.filter(row => row.pass === false).length !== 11) return undefined
+    return "conformance/tests/run.js verified 17 Backend cases (6 accepted, 11 refused)"
+  } catch {
+    return undefined
+  }
+}
 
 /**
  * The short revision of the pinned suite checkout.
@@ -195,26 +240,30 @@ export function requirementRows(requirementsJson: unknown): RequirementRow[] {
  * @returns The per-file digests and the overall identity verdict.
  */
 export function verifyCrossCheckIdentity(hostRoot: string | undefined): CrossCheckVerdict {
+  // Never substitute the operator checkout for an absent installed payload.
+  const payload = specDataRootCandidates(hostRoot).find(candidate => candidate.kind === "installed-payload" && existsSync(candidate.dir))
+  // The installed directory selects a single table, so mixed versions cannot satisfy different rows.
+  const pins = payload && basename(payload.dir) === "tui-profile" ? PROFILE_IDENTITY : CROSS_CHECK_IDENTITY
   // One measured row per sampled file, in the identity table's own order.
-  const results = CROSS_CHECK_IDENTITY.map(([relative, prefix]) => {
+  const results = pins.map(([relative, prefix]) => {
     // The installed payload's copy, or `undefined` when this host carries no payload.
-    const installed = hostRoot === undefined ? undefined : join(hostRoot, "dsh-ecosystem-spec", relative)
+    const installed = payload && join(payload.dir, relative)
     // Every caller reaches this function only after the `SPEC_ROOT === undefined` skip arm returned,
     // so the checkout root is a string here; the cast states the guards' guarantee rather than
     // inventing a fallback path that would silently change which file is digested.
     const checkout = join(SPEC_ROOT as string, relative)
     // The digest of one candidate file, or `undefined` when the path is absent or unreadable.
     const digest = (file: string | undefined): string | undefined => (file !== undefined && existsSync(file) ? sha256File(file).slice("sha256:".length) : undefined)
-    // The installed payload's measured digest prefix, absent when that copy is missing.
+    // The installed payload's measured digest, absent when that copy is missing.
     const installedDigest = digest(installed)
-    // The checkout's measured digest prefix, absent when that copy is missing.
+    // The checkout's measured digest, absent when that copy is missing.
     const checkoutDigest = digest(checkout)
     return {
       relative,
       expectedPrefix: prefix,
-      installedDigest: installedDigest === undefined ? undefined : installedDigest.slice(0, 16),
-      checkoutDigest: checkoutDigest === undefined ? undefined : checkoutDigest.slice(0, 16),
-      matches: installedDigest !== undefined && installedDigest.startsWith(prefix) && checkoutDigest !== undefined && checkoutDigest.startsWith(prefix),
+      installedDigest,
+      checkoutDigest,
+      matches: matchesPin(prefix, installedDigest, checkoutDigest),
     }
   })
   return { ok: results.every((row) => row.matches), results }
@@ -245,6 +294,8 @@ export function evaluateRequirements(rows: readonly RequirementRow[], context: R
         return { ...base, status: context.hostDescriptor !== undefined ? "pass" : "blocked", artifact: context.hostDescriptorArtifact }
       case "TUI-OBS-001":
         return { ...base, status: context.cleanupEvidence !== undefined ? "pass" : "blocked", artifact: context.cleanupEvidence }
+      case "TUI-BACKEND-001":
+        return { ...base, status: context.backendEvidence ? "pass" : "blocked", artifact: context.backendEvidence ?? "upstream Backend cases unproven" }
       case "TUI-TRUST-001":
         return { ...base, status: context.trustDisclosure ? "pass" : "fail", artifact: context.trustDisclosureArtifact ?? "trusted-in-process disclosure" }
       default:
@@ -257,6 +308,23 @@ export function evaluateRequirements(rows: readonly RequirementRow[], context: R
 function selfTest(): void {
   // The bound assertion collector: `check` records failures into `problems`.
   const { check, problems } = makeChecks()
+  // Check both tables even on a host without the external checkout.
+  check(CROSS_CHECK_IDENTITY.length === 8 && PROFILE_IDENTITY.length === 9, "a sampled input has been lost")
+  for (const [, pin] of [...CROSS_CHECK_IDENTITY, ...PROFILE_IDENTITY]) {
+    // A synthetic full digest for the legacy prefixes, or the full modern pin.
+    const digest = pin.padEnd(64, "0")
+    // A last-byte mismatch also detects regressions to comparing only the archived prefixes.
+    const corrupted = digest.slice(0, -1) + (digest.endsWith("0") ? "1" : "0")
+    check(matchesPin(pin, digest, digest), "equal pinned inputs must pass")
+    check(!matchesPin(pin, digest, corrupted) && !matchesPin(pin, undefined, digest), "a changed or absent copy must fail")
+    // Mutating the first nibble also breaks the old short pin.
+    const unpinned = (digest.startsWith("0") ? "1" : "0") + digest.slice(1)
+    check(!matchesPin(pin, unpinned, unpinned), "equal unpinned copies must fail")
+  }
+  // Match the upstream result shape without executing any external code in the offline arm.
+  const report = JSON.stringify({ suite: "dsh-tui-admission-v0.15", cases: Array.from({ length: 17 }, (_, i) => ({ name: "Backend case " + i, pass: i < 6 })) })
+  check(backendWitness(0, report) !== undefined, "a complete upstream Backend report must be recognized")
+  check(!backendWitness(1, report) && !backendWitness(0, "{}") && !backendWitness(0, report.replace("true", "false")), "missing, failed and incomplete Backend evidence must be refused")
   // The pinned suite checkout is an EXTERNAL fixture (see SPEC_ROOT). A host without it reports the
   // absent fixture and SKIPS the fixture-dependent arms — rule T8-F1: the skip is legitimate
   // because this self-test did not ask for the fixture, and `--no-skip` forces the FAIL instead.
@@ -280,7 +348,7 @@ function selfTest(): void {
     return
   }
   // The pinned matrix rows, re-read under the guard above (the skip arm returned when it was absent).
-  const matrix = requirementRows(JSON.parse(readFileSync(join(SPEC_ROOT as string, "conformance", "requirements-v0.15.json"), "utf8")))
+  const matrix = requirementRows(JSON.parse(readFileSync(matrixPath, "utf8")))
   check(matrix.length >= 7, "the pinned requirement matrix must expose its rows (got " + matrix.length + ")")
   check(matrix.some((row) => row.id === "TUI-PKG-001"), "the matrix must carry TUI-PKG-001")
   check(matrix.some((row) => row.evidence === "review"), "at least one requirement is evidence kind `review` (TUI-TRUST-001)")
@@ -291,6 +359,7 @@ function selfTest(): void {
     manifestAtPackageRoot: true, manifestParsed: true, manifestDigest: "sha256:x", manifestPath: "dsh-plugin.json",
     structuralFindings: [], projected: {}, privateCoordinates: ["tui.dsh/v1alpha1#DecisionEvents"],
     hostDescriptor: {}, hostDescriptorArtifact: "plugins-descriptor.pane.txt", cleanupEvidence: "evidence/tui/plugin/<ts>", trustDisclosure: true,
+    backendEvidence: backendWitness(0, report),
   }
   // The reference evaluation, which must satisfy every requirement in the matrix.
   const pass = evaluateRequirements(matrix, good)
@@ -308,12 +377,18 @@ function selfTest(): void {
   // A matrix row whose id no evaluator knows; it must end up blocked, never passed.
   const bogusId = evaluateRequirements([{ id: "NOPE-001", evidence: "automated" }], good)
   check(bogusId[0].status === "blocked", "an unknown requirement id must be blocked, never passed")
+  // A passed manifest CLI alone cannot attest the additional upstream Backend requirement.
+  const unproven = evaluateRequirements([{ id: "TUI-BACKEND-001" }], { ...good, backendEvidence: undefined })
+  check(unproven[0].status === "blocked", "an unproven Backend requirement must be blocked")
 
   // The re-measured three-way identity of the sampled files.
   const identity = verifyCrossCheckIdentity(resolveHostRoot())
-  check(identity.results.length === 8, "the identity table must carry eight sampled files")
+  if (identity.results.length === PROFILE_IDENTITY.length) {
+    check(SPEC_ROOT !== undefined && pinnedSuite(SPEC_ROOT), "the profile runner and matrix must match the pinned suite")
+    check(matrix.some(row => row.id === "TUI-BACKEND-001"), "the current TUI matrix must include the Backend requirement")
+  }
   check(identity.results.every((row) => row.checkoutDigest !== undefined), "the checkout must expose every sampled file")
-  if (resolveHostRoot() !== undefined) {
+  if (resolveHostRoot() !== undefined || process.argv.includes("--no-skip")) {
     check(identity.ok, "the three-way identity must reproduce: " + JSON.stringify(identity.results.filter((row) => !row.matches)))
   }
   check(existsSync(join(SPEC_ROOT as string, "conformance", "tests", "run.js")), "the pinned suite runner is missing")
@@ -326,7 +401,7 @@ function selfTest(): void {
     for (const problem of problems) console.error("  - " + problem)
     process.exit(1)
   }
-  console.log("[" + SLUG + " self-test] ok: matrix mapping two-sided, identity table reproduces on 8 files")
+  console.log("[" + SLUG + " self-test] ok: matrix mapping two-sided, installed identity " + (identity.ok ? "verified on " + identity.results.length + " files" : "unavailable"))
 }
 
 /** The live arm: run the pinned suite from a sandbox copy and evaluate every requirement. */
@@ -373,56 +448,74 @@ async function real(): Promise<void> {
   const identity = verifyCrossCheckIdentity(hostRoot)
   say("three-way identity reproduced=" + identity.ok)
 
-  // The suite runs from a WORKSPACE-LOCAL copy with the installed payload's
-  // node_modules on its resolution path: the checkout is read-only for us.
-  const suiteDir = join(root, "spec-suite")
-  mkdirSync(suiteDir, { recursive: true })
+  // Keep the external checkout read-only throughout the run.
+  mkdirSync(root, { recursive: true })
+  // A fresh directory prevents a prior sandbox's module links from changing this run.
+  const suiteDir = mkdtempSync(join(root, "spec-suite-"))
   for (const entry of ["conformance", "protocols", "registry", "schemas", "scripts", "package.json"]) {
     // The checkout entry to copy, when this checkout carries it.
     const source = join(SPEC_ROOT, entry)
     if (existsSync(source)) cpSync(source, join(suiteDir, entry), { recursive: true, force: true })
   }
-  if (hostRoot !== undefined && !existsSync(join(suiteDir, "node_modules"))) {
-    try { symlinkSync(join(hostRoot, "node_modules"), join(suiteDir, "node_modules"), "junction") } catch { /* reported by the run */ }
+  // The archived submodule lived inside the profile. Current releases place it beside tui-profile.
+  const stdRoot = process.env.DSH_STD_ROOT ? resolve(process.env.DSH_STD_ROOT)
+    : [resolve(SPEC_ROOT, "vendor/dsh-std"), resolve(SPEC_ROOT, "../vendor/dsh-std")]
+      .find(dir => existsSync(join(dir, "packages/manifest/lib/index.js")))
+  // tui-channel.js uses bare imports even when the suite loader honors DSH_STD_ROOT.
+  const stdPackages = stdRoot ? join(stdRoot, "packages") : hostRoot && join(hostRoot, "node_modules/@dsh-std")
+  if (stdPackages && existsSync(stdPackages)) {
+    mkdirSync(join(suiteDir, "node_modules"))
+    symlinkSync(stdPackages, join(suiteDir, "node_modules/@dsh-std"), "junction")
   }
-  // The sandbox environment the pinned suite inherits, pointed at the checkout's std payload.
-  const env = sandboxEnv(root, { DSH_STD_ROOT: join(SPEC_ROOT, "vendor", "dsh-std") })
+  // Use only built packages, avoiding the upstream wrapper's automatic git and package-manager writes.
+  const env = sandboxEnv(root, stdRoot ? { DSH_STD_ROOT: stdRoot } : {})
   // Every recorded suite invocation, in the order they were attempted.
   const attempts: SuiteAttempt[] = []
   // Run one pinned tool from the sandbox copy and record its outcome.
   const runSuite = (label: string, args: string[], timeoutMs: number): SuiteAttempt => {
-    // The completed child process; a spawn failure is reported in `error` rather than thrown.
-    const run = spawnSync(process.execPath, args, { cwd: suiteDir, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: timeoutMs })
+    // This sandbox can return an empty stdout through spawnSync pipes even for a successful suite.
+    const output = join(outDir, label + ".log")
+    // Preserve the complete report for review before extracting its summary and diagnostic tail.
+    const fd = openSync(output, "wx")
+    // Close the report even if spawning the runner fails.
+    const run = (() => {
+      try {
+        return spawnSync("node", args, { cwd: suiteDir, env, encoding: "utf8", stdio: ["ignore", fd, "pipe"], timeout: timeoutMs })
+      } finally {
+        closeSync(fd)
+      }
+    })()
+    // The runner writes one complete JSON document on success.
+    const stdout = readFileSync(output, "utf8")
     // The recorded outcome of this attempt, pushed before it is returned.
-    const record = { label, command: "node " + args.join(" "), status: run.status, stdout: (run.stdout ?? "").slice(-6000), stderr: (run.stderr ?? "").slice(-4000), error: run.error?.message }
+    const record = { label, command: "node " + args.join(" "), status: run.status, stdout: stdout.slice(-6000), stderr: (run.stderr ?? "").slice(-4000), error: run.error?.message,
+      backendEvidence: label === "pinned-suite" && pinnedSuite(suiteDir) ? backendWitness(run.status, stdout) : undefined }
     attempts.push(record)
     say(label + " -> status=" + String(record.status) + (record.stderr.includes("ERR_MODULE_NOT_FOUND") ? " (module not found)" : ""))
     return record
   }
   // The pinned CLI's own manifest validation attempt.
-  const manifestRun = runSuite("pinned-cli", [join(suiteDir, "scripts", "validate-manifest.mjs"), "--manifest", MANIFEST], 180_000)
-  // The pinned admission suite's own attempt.
-  const suiteRun = runSuite("pinned-suite", [join(suiteDir, "scripts", "conformance.mjs"), "--manifest", MANIFEST, "--host", join(SPEC_ROOT, "registry", "host-descriptor.tui.example.json")], 300_000)
-  // The attempt whose status decides whether the suite really validated the descriptor.
-  const lastAttempt = suiteRun.status === 0 ? suiteRun : manifestRun
-  // The verbatim blocker when the suite could not run, or `undefined` when it did.
-  const blocker = lastAttempt.status === 0 ? undefined : (lastAttempt.stderr || lastAttempt.error || "").split("\n").filter((line) => line.trim().length > 0).slice(-3).join(" | ") || "exit " + String(lastAttempt.status)
+  const manifestRun = runSuite("pinned-cli", ["scripts/validate-manifest.mjs", "--manifest", MANIFEST, "--host", join(suiteDir, "registry/host-descriptor.tui.example.json")], 180_000)
+  // Passing --manifest to conformance.mjs only repeats the CLI, bypassing the actual suite.
+  const suiteRun = runSuite("pinned-suite", ["conformance/tests/run.js"], 300_000)
+  // Keep the CLI and suite failures distinct even if only one succeeded.
+  const blocker = attempts.filter(attempt => attempt.status !== 0).map(attempt =>
+    attempt.label + ": " + (attempt.stderr || attempt.error || attempt.stdout || "exit " + String(attempt.status)).trim().slice(-1000)).join("\n") || undefined
 
   // Per-requirement results against OUR artifacts, with the pinned parser inputs.
   // The pinned matrix rows, re-read for the per-requirement evaluation below.
-  const matrix = requirementRows(JSON.parse(readFileSync(join(SPEC_ROOT, "conformance", "requirements-v0.15.json"), "utf8")))
+  const matrix = requirementRows(JSON.parse(readFileSync(join(suiteDir, "conformance", "requirements-v0.15.json"), "utf8")))
   // True once the host's own pinned parser accepted OUR manifest.
   let manifestParsed: boolean = false
   // The pinned parser's projection of the manifest, `undefined` until (and unless) it resolves.
   let projected: unknown
   try {
-    // The host's own pinned parser and projector, loaded from the installed payload.
-    // The host's own pinned parser and projector, loaded from the installed payload AS A FILE URL.
+    // Load the same parser the suite used via a file URL.
     // `pathToFileURL` and NOT `"file://" + join(…)` (win32 defect, MEASURED 2026-10-12): the
     // concatenation is correct only on POSIX, where `join` starts with `/` and yields `file:///…`; on
     // win32 it yields `file://C:\…`, a URL whose host is the string `C:\…` and whose path is empty —
     // never the module. `pathToFileURL` is the contract every other lane in this tree already uses.
-    const { parseManifest, projectManifest } = await import(pathToFileURL(join(hostRoot as string, "node_modules", "@dsh-std", "manifest", "lib", "index.js")).href)
+    const { parseManifest, projectManifest } = await import(pathToFileURL(join(suiteDir, "node_modules/@dsh-std/manifest/lib/index.js")).href)
     // The parsed manifest document the projector consumes.
     const parsed = parseManifest(readFileSync(MANIFEST, "utf8"), { source: MANIFEST })
     projected = projectManifest(parsed)
@@ -434,11 +527,12 @@ async function real(): Promise<void> {
   }
   // The manifest as parsed JSON: an unvalidated document whose declared fields are probed below.
   const rawManifest = JSON.parse(readFileSync(MANIFEST, "utf8")) as PluginManifest
-    // The per-requirement verdicts, computed from this run's real artifacts.
-    const results = evaluateRequirements(matrix, {
-    stdSubmodulePresent: existsSync(join(SPEC_ROOT, "vendor", "dsh-std", "packages")),
+  // The per-requirement verdicts, computed from this run's real artifacts.
+  const results = evaluateRequirements(matrix, {
+    stdSubmodulePresent: suiteRun.status === 0,
     manifestParserResolves: manifestParsed,
-    stdArtifact: "installed payload node_modules/@dsh-std + " + join(SPEC_ROOT, "vendor", "dsh-std"),
+    stdArtifact: stdPackages ?? "no standard packages resolved",
+    backendEvidence: suiteRun.backendEvidence,
     manifestAtPackageRoot: existsSync(MANIFEST),
     manifestParsed,
     manifestDigest: sha256File(MANIFEST),
@@ -479,13 +573,14 @@ async function real(): Promise<void> {
     revision: revisionAfter,
     revisionDelta: delta,
     manifestDigest: manifestDigest(),
-    ok: results.every((row) => row.status !== undefined) && (blocker !== undefined || lastAttempt.status === 0) && identity.ok,
+    ok: results.length > 0 && results.every(row => row.status === "pass") && manifestRun.status === 0 && suiteRun.status === 0 && identity.ok
+      && (identity.results.length !== PROFILE_IDENTITY.length || suiteRun.backendEvidence !== undefined),
     steps: {
       digests,
       identity,
-      suite: { fullyRun: lastAttempt.status === 0, attempts, blocker },
+      suite: { fullyRun: suiteRun.status === 0, attempts, blocker },
       requirements: results,
-      suiteExistsOnlyInCheckout: !existsSync(join(hostRoot ?? "", "dsh-ecosystem-spec", "conformance")),
+      suiteExistsOnlyInCheckout: !specDataRootCandidates(hostRoot).some(candidate => candidate.kind === "installed-payload" && existsSync(join(candidate.dir, "conformance"))),
     },
     sandboxRoot: root,
     evidenceNote: "evidence/tui/lanes/<ts>/ (this directory)",

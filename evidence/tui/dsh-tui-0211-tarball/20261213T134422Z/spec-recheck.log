@@ -1,0 +1,13 @@
+[tui-spec-conformance self-test] ok: matrix mapping two-sided, installed identity verified on 9 files
+[tui-spec-conformance] three-way identity reproduced=true
+[tui-spec-conformance] pinned-cli -> status=0
+[tui-spec-conformance] pinned-suite -> status=0
+[tui-spec-conformance] requirements: BASE-STD-001=pass TUI-PKG-001=pass TUI-PKG-002=pass TUI-PRIVATE-001=pass TUI-HOST-001=pass TUI-OBS-001=pass TUI-BACKEND-001=pass TUI-TRUST-001=pass
+[tui-spec-conformance] PASS: pinned inputs digested; suite ran; per-requirement statuses recorded
+[tui-distribution self-test] ok: descriptor rules + CLI plan are two-sided
+{
+  "valid": true,
+  "complete": true,
+  "issues": [],
+  "unchecked": []
+}

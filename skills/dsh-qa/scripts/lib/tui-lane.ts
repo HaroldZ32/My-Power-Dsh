@@ -7,7 +7,7 @@
 //     plus a `pipe-pane` raw ANSI log;
 //   • a tmux server does not survive across shell invocations, so ONE process owns
 //     the whole lifecycle (spawn, drive, capture, kill);
-//   • `dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.0` needs
+//   • `dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.1` needs
 //     network on first run, so the lanes take an EXPLICIT sandbox/cache root
 //     (`--sandbox-root`, recorded in every result) and reuse a warm profile instead
 //     of reinstalling: a verification run that is handed a different root proves it
@@ -27,6 +27,11 @@ import { DSH_MISSING, dshCommand, type Env } from "./dsh-launcher.ts"
 
 /** The repository root, derived from this module's own URL (`<root>/skills/dsh-qa/scripts/lib/`). */
 export const REPO: string = dirname(dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url))))))
+
+/** Keep the install command and prerequisite remedies on the same host, allowing explicit older fixtures. */
+export function tuiHostSpec(version: string = "0.21.1"): string {
+  return "@deepseek-harness-tui/dsh-tui@" + version
+}
 
 /** Apply-crash signatures: a boot log carrying one of these did NOT load the tree. */
 export const APPLY_CRASH_SIGNATURES: readonly string[] = [
@@ -1284,7 +1289,7 @@ export interface TuiPrereqOptions {
 /** Declared prerequisites, in check order. */
 export function tuiPrereqs({ sandboxPresent, hostInstallRefusal }: TuiPrereqOptions): TuiPrereq[] {
   return [
-    { code: "absent-dsh-binary", probe: "dsh-tui", remedy: "npm i -g @deepseek-harness-tui/dsh-tui@0.21.0", present: tuiBinaryPresent },
+    { code: "absent-dsh-binary", probe: "dsh-tui", remedy: "npm i -g " + tuiHostSpec(), present: tuiBinaryPresent },
     { code: "absent-runtime", probe: "tmux", remedy: "apt-get install tmux (a real TTY is required; stdout must not be a pipe)", present: tmuxPresent },
     // CHECKED BEFORE `absent-fixture`, and it exists because that one LIED. When `--install` ran and
     // the harness REFUSED the host on peer ranges, the run fell through to `requested-absent-fixture`

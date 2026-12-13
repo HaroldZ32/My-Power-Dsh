@@ -5,7 +5,7 @@
 [![版本](https://img.shields.io/badge/version-0.22.0-blue.svg)](https://github.com/HaroldZ32/My-Power-Dsh/releases)
 [![npm](https://img.shields.io/badge/npm-%40mpd--dsh%2Fmpd-CB3837.svg)](https://www.npmjs.com/package/@mpd-dsh/mpd)
 [![许可证：MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE.md)
-[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.3.0--alpha.1-4B32C3.svg)](#致谢)
+[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.3.0--rc.1-4B32C3.svg)](#致谢)
 [![平台](https://img.shields.io/badge/platforms-Web%20GUI%20%7C%20DSH--TUI-informational.svg)](#一个插件两个端)
 [![运行时](https://img.shields.io/badge/runtime-Bun%201.4.0-black.svg)](https://bun.sh)
 [![质量门](https://github.com/HaroldZ32/My-Power-Dsh/actions/workflows/gates.yml/badge.svg)](https://github.com/HaroldZ32/My-Power-Dsh/actions/workflows/gates.yml)
@@ -135,17 +135,17 @@ dsh plugin --profile web add .
 ## 版本对应关系
 
 表中每一行都是某个版本**构建并验证时**所针对的那一对宿主：Docker 真机车道正是拿着这一对跑安装与挂载。
-[`dsh-distribution.json`](./dsh-distribution.json) 通过 `host-base` 和 `host-tui` 钉定经过验证的宿主组合。
+[`dsh-distribution.json`](./dsh-distribution.json) 通过 `host-base` 和 `host-tui` 指定当前源码的宿主组合。
 [`package.json`](./package.json) 的 `engines.dsh` 声明支持的 harness 版本范围。
 [`dsh-plugin.json`](./dsh-plugin.json) 与
 [`packages/mpd-tui-plugin/dsh-plugin.json`](./packages/mpd-tui-plugin/dsh-plugin.json)
 中的 `compat.hosts` 列出套件接纳的 TUI 宿主。请将两个宿主都钉定到对应发布行的版本。
 
-首行列出本次发布的宿主组合。
+下表仅列出已发布的版本。
 
 | `@mpd-dsh/mpd` | DeepSeek Harness | DSH-TUI | 说明 |
 |---|---|---|---|
-| 0.22.0 | 0.3.0-alpha.1 | 0.21.0 | 本次发布 |
+| 0.22.0 | 0.3.0-alpha.1 | 0.21.0 | 当前发布版 |
 | 0.21.1 | 0.2.2-rc.5 | 0.20.2 | 上一次发布 |
 | 0.21.0 | 0.2.2-rc.5 | 0.20.2 | 上一次发布 |
 | 0.20.0 | 0.2.2-rc.3 | 0.20.1 | 上一次发布 |
@@ -168,7 +168,7 @@ dsh plugin --profile web add .
 | 0.15.0 | 0.2.1-rc.2 | 0.16.1 | `previous` |
 | 0.14.0 | 0.2.1-rc.2 | 0.16.1 | `previous`（harness 0.2.1 适配发布） |
 
-MPD `0.22.0` 搭配 **DSH 0.3.0-alpha.1** 和 **DSH-TUI 0.21.0**。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。仅使用 Web 时也可以选 DSH `0.3.0-rc.1`。该版本的插件管理器会拒绝安装 TUI `0.21.0`，因为 TUI 的 peer 依赖范围只到 `0.3.0-alpha.1`。旧版组合仍可用 DSH `0.2.2-rc.5` 和 TUI `0.20.2`。
+当前源码搭配 **DSH 0.3.0-rc.1** 和 **DSH-TUI 0.21.1**。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。发布 DSH-TUI 0.21.1 时，npm 上 `@deepseek-ai/dsh` 的 `latest` 标签仍指向 `0.2.2-rc.5`。要安装这组宿主，请明确指定两个版本。
 
 完整矩阵见
 [`docs/compatibility.zh-CN.md`](./docs/compatibility.zh-CN.md)。
@@ -238,7 +238,7 @@ MPD `0.22.0` 搭配 **DSH 0.3.0-alpha.1** 和 **DSH-TUI 0.21.0**。DSH 0.3 需�
 
 ## 状态与已知限制
 
-- **请锁定预发布版宿主。** TUI `0.21.0` 搭配 DSH `0.3.0-alpha.1`，Web 也支持 DSH `0.3.0-rc.1`。旧宿主支持情况见[兼容性矩阵](./docs/compatibility.zh-CN.md)。
+- **升级 DSH 前先检查 TUI 版本。** 请将 DSH `0.3.0-rc.1` 与 TUI `0.21.1` 搭配使用。如果保留 TUI `0.21.0`，请搭配 DSH `0.3.0-alpha.1`。旧宿主支持情况见[兼容性矩阵](./docs/compatibility.zh-CN.md)。
 - **旧 harness 上缺少一项能力。** `list_agents` 在 `0.2.1-rc.5` 上不会被挂载：新 harness 移除了该行所需的
   子路径导出，而单个 preset 无法同时横跨两者。见
   [`docs/compatibility.zh-CN.md`](./docs/compatibility.zh-CN.md) §2。

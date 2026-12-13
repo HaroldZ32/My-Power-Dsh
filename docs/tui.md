@@ -2,11 +2,20 @@
 
 **English** | [中文](./tui.zh-CN.md)
 
-This checkout pairs **DSH 0.3.0-alpha.1** with **DSH-TUI 0.21.0**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`. For Web only, MPD also supports DSH `0.3.0-rc.1`. Its plugin manager rejects TUI `0.21.0` because the TUI peer ranges stop at `0.3.0-alpha.1`. For the earlier pair, use DSH `0.2.2-rc.5` with TUI `0.20.2`.
+This checkout pairs **DSH 0.3.0-rc.1** with **DSH-TUI 0.21.1**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`.
 
-TUI 0.21.0 publishes JavaScript under `lib/bundle` and declarations under `lib/types`. MPD resolves bundled entries and labelled chunks while retaining the standalone JavaScript paths used through 0.20.2.
+When DSH-TUI 0.21.1 shipped, npm’s `latest` tag for `@deepseek-ai/dsh` still pointed to `0.2.2-rc.5`. Pin both versions to install this pair.
 
-§11.17 records the previous pairing.
+```bash
+npm install -g @deepseek-ai/dsh@0.3.0-rc.1 @deepseek-harness-tui/dsh-tui@0.21.1
+dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.1
+```
+
+Earlier pairings remain supported, including DSH `0.3.0-alpha.1` with TUI `0.21.0` and DSH `0.2.2-rc.5` with TUI `0.20.2`.
+
+TUI 0.21.0 and 0.21.1 publish JavaScript under `lib/bundle` and declarations under `lib/types`. MPD resolves bundled entries and labelled chunks while retaining the standalone JavaScript paths used through 0.20.2.
+
+§11.17 records the pairing of DSH 0.2.2-rc.5 with TUI 0.20.2.
 **§11.16 stays readable as history**: it recorded the move to
 DSH-TUI 0.20.1. **§11.15 stays readable as history**: it recorded the move to
 DSH-TUI 0.20.0. **§11.13 stays readable as history**: it recorded the 0.2.2-rc.1 / DSH-TUI 0.19.0 move. **The pin before it was 0.18.0, and that statement stays readable as history**:
@@ -36,9 +45,8 @@ installed package). **The move touched every carrier in one wave**: the global p
 `dsh-tui` profile, the distribution descriptor's `host-tui` ref (`dsh-distribution.json` carried
 `pkg:npm/@deepseek-harness-tui/dsh-tui@0.13.0` while 0.13.0 was the pin), and the QA host spec
 (`docker/tui-lane.sh`, `docker/entrypoint.sh`, `skills/dsh-qa/scripts/tui-mount.ts`'s `TUI_HOST_SPEC`
-and `skills/dsh-qa/scripts/install-dependencies.ts`'s remedy all defaulted to `0.13.0` then). **Both
-those carriers moved again in the 0.14.0 and 0.16.1 waves: §11.8 — not this paragraph — states the
-values in force today.** The compatibility
+and `skills/dsh-qa/scripts/install-dependencies.ts`'s remedy all defaulted to `0.13.0` then). The defaults changed again in 0.14.0 and 0.16.1 (§11.8).
+See `dsh-distribution.json` for the current pair. The compatibility
 work below was measured on 0.10.1 and is re-verified in the Docker end-to-end test
 (`docker/tui-lane.sh`), which is the only place the TUI profile can be exercised end to end.
 

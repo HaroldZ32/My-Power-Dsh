@@ -1,0 +1,37 @@
+Candidate 41a2e8a19e1cb40dfe178fe469b45bf2b6e0bc05
+$ bun run verify:gates (exit 0)
+[verify-gates] member vendor: exit=0 PASS - 166ms
+[verify-gates] member dist-fresh: exit=0 PASS - 900ms
+[verify-gates] member rows-parity: exit=0 PASS - 124ms
+[verify-gates] member docs-parity: exit=0 PASS - 104ms
+[verify-gates] member preset-conformance: exit=0 PASS - 354ms
+[verify-gates] member plugin-manifest: exit=0 PASS - 2383ms
+[verify-gates] member comment-coverage: exit=0 PASS - 3491ms
+[verify-gates] member graph-model: exit=0 PASS - 979ms
+[verify-gates] member workflows: exit=0 PASS - 65ms
+[verify-gates] tui-admission out| [tui-admission] REPORT: PASS — 49 arms passed, 1 allowed deviation(s), 5 bound(s).
+[verify-gates] member tui-admission: exit=0 PASS - 288ms
+[verify-gates] dshgo out| [dshgo-standard] CROSS-CHECK: PASSED — PASSED: verdicts agree — official check.mjs exit=1 stops=false (array-patch false negative excluded: the official checker requires a string patch, DSH allows an array and this gate verified every path); this gate stops=false
+[verify-gates] member dshgo: exit=0 PASS - 153ms
+[verify-gates] PASS - 11/11 member gate(s) green
+$ bun run typecheck (exit 0)
+$ tsgo --noEmit
+$ bun run test:qa (exit 0)
+[tui-distribution self-test] ok: descriptor rules + CLI plan are two-sided
+[tui-spec-conformance self-test] ok: matrix mapping two-sided, installed identity verified on 9 files
+[test:qa] PASS - 58 passed, 0 skipped, 0 failed (58 total)
+Host payload 0.21.0
+$ bun skills/dsh-qa/scripts/tui-spec-conformance.ts --self-test --no-skip (exit 0)
+[tui-spec-conformance self-test] ok: matrix mapping two-sided, installed identity verified on 9 files
+Host payload 0.20.2
+$ bun skills/dsh-qa/scripts/tui-spec-conformance.ts --self-test --no-skip (exit 0)
+[tui-spec-conformance self-test] ok: matrix mapping two-sided, installed identity verified on 9 files
+$ node scripts/pack-mpd.ts (exit 0)
+[pack-mpd] modes normalized: 685 files (644: 669, 755: 16)
+$ node scripts/verify-pack-closure.ts (exit 0)
+[verify-pack-closure] ok: 25 dist/index.js row(s) + 0 adopted lib/index.ts row(s) + 4 mcp row(s) of the bundle patch all resolve; 26 PLUGIN_PKGS + 4 MCP_PKGS entries all exist; root assets skills/presets/extensions/templates/docs/agent-references/specs declared and present; CLI validator surface 9 exports in step; packed tree: <checkout>/dist/mpd-package (524 asset files); agent references 2/2; root files 9/9; declared packages 30/30 present in the artifact; content bytes: 672 file(s) compared, 672 identical, 0 drift, 0 expected-after-pack; completeness: 562 declared source file(s) compared, 561 present, 1 declared exemption(s), 0 absent; pack stamp 2026-12-13T13:53:41.862Z (inferred: the newest mtime among the artifact's own files (cpSync gives every copied file the pack's write time)); exemption exercised: packages/mpd-qa-roles-probe/dist/index.js
+VENDOR_LOCK.json: OK
+docs/tui-admission.md: OK
+docs/tui-admission.zh-CN.md: OK
+skills/dsh-qa/SKILL.md: OK
+skills/dsh-qa/scripts/tui-spec-conformance.ts: OK
