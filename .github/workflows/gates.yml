@@ -145,6 +145,9 @@ jobs:
       - name: Static gate aggregate
         run: bun run verify:gates
 
+      - name: Mount the MPD preset on the distribution's DSH release
+        run: node skills/dsh-qa/scripts/preset-conformance.ts
+
       # TUI 0.21.0 needs the earlier DSH peers. Keep this pair isolated from the tarball smoke.
       - name: Check preset mount and TUI admission on DSH 0.3.0-alpha.1 with TUI 0.21.0
         run: |
