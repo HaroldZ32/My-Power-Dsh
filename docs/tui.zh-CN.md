@@ -2,11 +2,20 @@
 
 [English](./tui.md) | **中文**
 
-当前源码搭配 **DSH 0.3.0-alpha.1** 和 **DSH-TUI 0.21.0**。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。仅使用 Web 时也可以选 DSH `0.3.0-rc.1`。该版本的插件管理器会拒绝安装 TUI `0.21.0`，因为 TUI 的 peer 依赖范围只到 `0.3.0-alpha.1`。旧版组合仍可用 DSH `0.2.2-rc.5` 和 TUI `0.20.2`。
+当前源码搭配 **DSH 0.3.0-rc.1** 和 **DSH-TUI 0.21.1**。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。
 
-TUI 0.21.0 将 JavaScript 放在 `lib/bundle`，将类型声明放在 `lib/types`。MPD 可以定位打包入口和带源码标记的分块，同时保留对 0.20.2 及更早版本独立 JavaScript 文件的支持。
+发布 DSH-TUI 0.21.1 时，npm 上 `@deepseek-ai/dsh` 的 `latest` 标签仍指向 `0.2.2-rc.5`。要安装这组宿主，请明确指定两个版本。
 
-§11.17 记录上一组版本。
+```bash
+npm install -g @deepseek-ai/dsh@0.3.0-rc.1 @deepseek-harness-tui/dsh-tui@0.21.1
+dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.1
+```
+
+仍可搭配 DSH `0.3.0-alpha.1` 和 TUI `0.21.0`，或 DSH `0.2.2-rc.5` 和 TUI `0.20.2`。
+
+TUI 0.21.0 和 0.21.1 将 JavaScript 放在 `lib/bundle`，将类型声明放在 `lib/types`。MPD 可以定位打包入口和带源码标记的分块，同时保留对 0.20.2 及更早版本独立 JavaScript 文件的支持。
+
+§11.17 记录了 DSH 0.2.2-rc.5 与 TUI 0.20.2 的适配过程。
 **§11.16 作为历史保持可读**：它记录的是
 DSH-TUI 0.20.1 那次移动。**§11.15 作为历史保持可读**：它记录的是
 DSH-TUI 0.20.0 那次移动。**§11.13 作为历史保持可读**：它记录的是 0.2.2-rc.1 / DSH-TUI 0.19.0 那次移动。**此前的钉定版本是
@@ -31,7 +40,7 @@ harness `0.2.1-rc.3` 的 dsh-tui 版本，**§11.10** 是那一波次的修订�
 `dsh-distribution.json` 里写的是 `pkg:npm/@deepseek-harness-tui/dsh-tui@0.13.0`），以及 QA 宿主规格
 （`docker/tui-lane.sh`、`docker/entrypoint.sh`、`skills/dsh-qa/scripts/tui-mount.ts` 的
 `TUI_HOST_SPEC` 与 `skills/dsh-qa/scripts/install-dependencies.ts` 的修复命令，当时的默认值均为
-`0.13.0`）。**这两类载体在 0.14.0 与 0.16.1 波次中又移动过——当前生效的取值由 §11.8 那一节给出，而不是本节。**
+`0.13.0`）。默认值在 0.14.0 和 0.16.1 中再次变更（§11.8）。当前宿主组合见 `dsh-distribution.json`。
 下文的兼容性
 测量是在 0.10.1 上做的，并已在 Docker 端到端测试（`docker/tui-lane.sh`）中重新验证 —— 那也是
 唯一能端到端跑通 TUI profile 的地方。

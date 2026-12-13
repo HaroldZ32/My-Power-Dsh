@@ -40,7 +40,7 @@ If `node-gyp` is unavailable,
 scripts, only the sidebar's terminal panel degrades. (The transitive `node-pty` this flag was needed
 for is gone since `0.24.1`, measured 2026-10-02; `0.28.0` ships no install script either, measured
 2026-10-21.) `dsh-better-sidebar@0.28.0` requires harness **DSH 0.2.1-rc.1 or newer**; this bundle
-targets `0.3.0-alpha.1` and keeps `0.2.2-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.2`, `0.2.2-rc.1` and
+targets `0.3.0-rc.1` and keeps `0.3.0-alpha.1`, `0.2.2-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.2`, `0.2.2-rc.1` and
 `0.2.1-rc.5` working, so any of those hosts installs it. A
 packed install needs no extra step: pnpm
 installs the declared dependencies for you (see *Packed package* below).

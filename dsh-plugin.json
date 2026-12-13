@@ -36,7 +36,8 @@
       "@deepseek-harness-tui/dsh-tui@0.20.0",
       "@deepseek-harness-tui/dsh-tui@0.20.1",
       "@deepseek-harness-tui/dsh-tui@0.20.2",
-      "@deepseek-harness-tui/dsh-tui@0.21.0"
+      "@deepseek-harness-tui/dsh-tui@0.21.0",
+      "@deepseek-harness-tui/dsh-tui@0.21.1"
     ]
   },
   "x-mpd-tui-surfaces": {

@@ -80,9 +80,9 @@ contract and permission registries and all eleven admission-decision source file
 the two tags** (the guide's blob is `6b9dfd3…`, 99,723 B; `permissions-0.1.json` is `f36cb6e…`), so the
 0.19.0 move required no admission rework.
 
-This checkout pairs **DSH 0.3.0-alpha.1** with **DSH-TUI 0.21.0**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`. For Web only, MPD also supports DSH `0.3.0-rc.1`. Its plugin manager rejects TUI `0.21.0` because the TUI peer ranges stop at `0.3.0-alpha.1`. For the earlier pair, use DSH `0.2.2-rc.5` with TUI `0.20.2`.
+This checkout pairs **DSH 0.3.0-rc.1** with **DSH-TUI 0.21.1**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`.
 
-TUI 0.21.0 publishes JavaScript under `lib/bundle` and declarations under `lib/types`. MPD resolves bundled entries and labelled chunks while retaining the standalone JavaScript paths used through 0.20.2. Both manifests and `specs/tui-hosts.json` list six hosts. For standalone admission tests, provide the host’s DSH peers alongside it as in `.github/workflows/gates.yml`.
+TUI 0.21.0 and 0.21.1 publish JavaScript under `lib/bundle` and declarations under `lib/types`. MPD resolves bundled entries and labelled chunks while retaining the standalone JavaScript paths used through 0.20.2. Both manifests and `specs/tui-hosts.json` list seven hosts. For standalone admission tests, provide the host’s DSH peers alongside it as in `.github/workflows/gates.yml`.
 
 **Measured on the `0.20.0` generation (2026-11-14), in `verify:gates` on the pinned host:**
 `tui-admission` exited 0 with
