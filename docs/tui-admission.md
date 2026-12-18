@@ -80,13 +80,13 @@ contract and permission registries and all eleven admission-decision source file
 the two tags** (the guide's blob is `6b9dfd3…`, 99,723 B; `permissions-0.1.json` is `f36cb6e…`), so the
 0.19.0 move required no admission rework.
 
-This checkout pairs **DSH 0.3.0-rc.1** with **DSH-TUI 0.21.1**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`.
+This checkout defaults to **DSH 0.3.0-rc.2** with **DSH-TUI 0.21.3**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`.
 
-TUI 0.21.0 and 0.21.1 publish JavaScript under `lib/bundle` and declarations under `lib/types`. MPD resolves bundled entries and labelled chunks while retaining the standalone JavaScript paths used through 0.20.2. Both manifests and `specs/tui-hosts.json` list seven hosts. For standalone admission tests, provide the host’s DSH peers alongside it as in `.github/workflows/gates.yml`.
+TUI versions 0.21.0 through 0.21.3 publish JavaScript under `lib/bundle` and declarations under `lib/types`. MPD resolves bundled entries and labelled chunks while retaining the standalone JavaScript paths used through 0.20.2. Both manifests and `specs/tui-hosts.json` list nine hosts. For standalone admission tests, provide the host’s DSH peers alongside it as in `.github/workflows/gates.yml`.
 
 To run the upstream conformance suite, point `MPD_TUI_SPEC_ROOT` at the
-[`tui-profile` directory in the 0.21.1 source tree](https://github.com/ccch1mneyyy/dsh-TUI/tree/v0.21.1/tui-profile)
-and `DSH_TUI_ROOT` at the installed 0.21.1 package. Build the matching `vendor/dsh-std` submodule
+[`tui-profile` directory in the 0.21.3 source tree](https://github.com/ccch1mneyyy/dsh-TUI/tree/v0.21.3/tui-profile)
+and `DSH_TUI_ROOT` at the installed 0.21.3 package. Build the matching `vendor/dsh-std` submodule
 in the source tree, then run `node skills/dsh-qa/scripts/tui-spec-conformance.ts --no-skip`.
 The suite exercises `TUI-BACKEND-001` using upstream fixtures. MPD contributes no backend of its own.
 

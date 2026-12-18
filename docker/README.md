@@ -34,10 +34,10 @@ required measurement. Use `node scripts/docker-e2e.ts --help` for the underlying
 4. `pnpm` (`npm i -g pnpm@…`). Not decoration: `dsh plugin <args>` forwards to `pnpm` in the profile
    directory, and the harness prints `pnpm was not found; install pnpm and make it available on PATH`
    when it is missing. A machine without pnpm cannot install a bundle.
-5. `npm i -g @deepseek-ai/dsh@0.3.0-rc.1` (the default pin — override it with
+5. `npm i -g @deepseek-ai/dsh@0.3.0-rc.2` (the default pin — override it with
    `MPD_E2E_DSH_VERSION=<version>`, which `docker/docker-compose.yml` forwards and
    `docker/entrypoint.sh` reads), then asserts that `dsh --version` prints **exactly** that string.
-   `0.3.0-alpha.1`, `0.2.2-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.2`, `0.2.2-rc.1` and `0.2.1-rc.5` stay supported.
+   `0.3.0-rc.1`, `0.3.0-alpha.1`, `0.2.2-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.2`, `0.2.2-rc.1` and `0.2.1-rc.5` stay supported.
    The separate backward-compatibility boot installs `0.2.2-rc.1`.
 6. Copies the checkout to `/opt/mpd`, runs `bun install`, and rebuilds **every** `packages/*/dist`
    entry from source with the canonical repo-root command from `AGENTS.md` §6 (`bun build
@@ -98,7 +98,8 @@ required measurement. Use `node scripts/docker-e2e.ts --help` for the underlying
 14. Records `boot.llmTurn` as **`null` with a reason** — see below.
 15. **Runs the DSH-TUI edition** (`docker/tui-lane.sh`) — the one profile a developer host cannot
     exercise, because the TUI host must be installed from npm into a writable global prefix and booted
-    on a real PTY. This checkout pairs **DSH 0.3.0-rc.1** with **DSH-TUI 0.21.1**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`.
+    on a real PTY. This checkout defaults to **DSH 0.3.0-rc.2** with **DSH-TUI 0.21.3**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`.
+    [DSH-TUI 0.21.3](https://github.com/ccch1mneyyy/dsh-TUI/releases/tag/v0.21.3) declares DSH peers through `0.3.0-rc.2`. The default pair needs no version exemption.
     Override it
     with `MPD_E2E_TUI_VERSION`, and keep it in step with `MPD_E2E_DSH_VERSION`. It installs THIS bundle
     into the `dsh-tui` profile as the third

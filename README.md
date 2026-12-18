@@ -5,7 +5,7 @@
 [![Version](https://img.shields.io/badge/version-0.22.0-blue.svg)](https://github.com/HaroldZ32/My-Power-Dsh/releases)
 [![npm](https://img.shields.io/badge/npm-%40mpd--dsh%2Fmpd-CB3837.svg)](https://www.npmjs.com/package/@mpd-dsh/mpd)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE.md)
-[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.3.0--rc.1-4B32C3.svg)](#acknowledgements)
+[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.3.0--rc.2-4B32C3.svg)](#acknowledgements)
 [![Platforms](https://img.shields.io/badge/platforms-Web%20GUI%20%7C%20DSH--TUI-informational.svg)](#one-plugin-two-surfaces)
 [![Runtime](https://img.shields.io/badge/runtime-Bun%201.4.0-black.svg)](https://bun.sh)
 [![Gates](https://github.com/HaroldZ32/My-Power-Dsh/actions/workflows/gates.yml/badge.svg)](https://github.com/HaroldZ32/My-Power-Dsh/actions/workflows/gates.yml)
@@ -188,7 +188,9 @@ The table lists published releases only.
 | 0.15.0 | 0.2.1-rc.2 | 0.16.1 | previous |
 | 0.14.0 | 0.2.1-rc.2 | 0.16.1 | previous (the harness-0.2.1 adaptation release) |
 
-This checkout pairs **DSH 0.3.0-rc.1** with **DSH-TUI 0.21.1**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`. When DSH-TUI 0.21.1 shipped, npm’s `latest` tag for `@deepseek-ai/dsh` still pointed to `0.2.2-rc.5`. Pin both versions to install this pair.
+This checkout defaults to **DSH 0.3.0-rc.2** with **DSH-TUI 0.21.3**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`. TUI 0.21.3 accepts DSH through `0.3.0-rc.2`.
+
+For Web or core use without the TUI, this checkout also supports DSH `0.3.0-rc.3` and `0.3.0-rc.4`, tagged `latest` and `next` on npm as of 18 December 2026.
 
 See the [full compatibility matrix](./docs/compatibility.md).
 
@@ -262,7 +264,7 @@ which is HOME-scoped at `~/.mpd/workmate/`. See
 
 ## Status and known limitations
 
-- **Check the TUI version before upgrading DSH.** Use TUI `0.21.1` with DSH `0.3.0-rc.1`. If you keep TUI `0.21.0`, pair it with DSH `0.3.0-alpha.1`. See the [compatibility matrix](./docs/compatibility.md) for older hosts.
+- **Check the TUI version before upgrading DSH.** Use TUI `0.21.3` with DSH `0.3.0-rc.2`. If you keep TUI `0.21.0`, pair it with DSH `0.3.0-alpha.1`. See the [compatibility matrix](./docs/compatibility.md) for older hosts.
 - **One capability is missing on the older harness.** `list_agents` is not mounted on `0.2.1-rc.5`: the
   newer harness removed the subpath export the row needed, and a single preset cannot straddle both. See
   [`docs/compatibility.md`](./docs/compatibility.md) §2.

@@ -66,7 +66,7 @@ WORK_DIR="${WORK_DIR:?}"
 # raw quotes the host's own refusal, because the `add-host.log` capture below copies the step log into
 # the evidence tree (`tui-logs/`) and clips its first/error lines. (0.20.0, 0.19.0, 0.18.0, 0.16.1,
 # 0.15.0, 0.14.0, 0.13.0 and 0.12.0 were the pins before it.) Keep the two in step.
-TUI_VERSION="${TUI_VERSION:-0.21.1}"
+TUI_VERSION="${TUI_VERSION:-0.21.3}"
 # The apparatus library (docker/lib/live-verdict.ts) and the caller's live-arm switch. Both are handed
 # over by docker/entrypoint.sh, which also owns the credential staging — the TUI cannot run a real
 # turn without them, and a missing LIB_DIR then reddens live.tui.* instead of passing silently.

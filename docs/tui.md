@@ -2,18 +2,19 @@
 
 **English** | [中文](./tui.zh-CN.md)
 
-This checkout pairs **DSH 0.3.0-rc.1** with **DSH-TUI 0.21.1**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`.
+This checkout defaults to **DSH 0.3.0-rc.2** with **DSH-TUI 0.21.3**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`.
 
-When DSH-TUI 0.21.1 shipped, npm’s `latest` tag for `@deepseek-ai/dsh` still pointed to `0.2.2-rc.5`. Pin both versions to install this pair.
+[DSH-TUI 0.21.3](https://github.com/ccch1mneyyy/dsh-TUI/releases/tag/v0.21.3) declares DSH peers through `0.3.0-rc.2`. The default pair needs no version exemption.
+Pin both versions when installing the TUI.
 
 ```bash
-npm install -g @deepseek-ai/dsh@0.3.0-rc.1 @deepseek-harness-tui/dsh-tui@0.21.1
-dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.1
+npm install -g @deepseek-ai/dsh@0.3.0-rc.2 @deepseek-harness-tui/dsh-tui@0.21.3
+dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.3
 ```
 
-Earlier pairings remain supported, including DSH `0.3.0-alpha.1` with TUI `0.21.0` and DSH `0.2.2-rc.5` with TUI `0.20.2`.
+Earlier pairs remain supported, including DSH `0.3.0-rc.1` with TUI `0.21.1` or `0.21.2`, DSH `0.3.0-alpha.1` with TUI `0.21.0` and DSH `0.2.2-rc.5` with TUI `0.20.2`.
 
-TUI 0.21.0 and 0.21.1 publish JavaScript under `lib/bundle` and declarations under `lib/types`. MPD resolves bundled entries and labelled chunks while retaining the standalone JavaScript paths used through 0.20.2.
+TUI versions 0.21.0 through 0.21.3 publish JavaScript under `lib/bundle` and declarations under `lib/types`. MPD resolves bundled entries and labelled chunks while retaining the standalone JavaScript paths used through 0.20.2.
 
 §11.17 records the pairing of DSH 0.2.2-rc.5 with TUI 0.20.2.
 **§11.16 stays readable as history**: it recorded the move to

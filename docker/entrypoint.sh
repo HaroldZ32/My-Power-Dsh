@@ -65,14 +65,14 @@ ONE_CLICK_SRC="${MPD_E2E_ONECLICK_SRC:-/opt/oneclick-src}"
 ONE_CLICK_REPO="${MPD_E2E_ONECLICK_REPO:-/opt/oneclick.git}"
 
 NODE_VERSION="${MPD_E2E_NODE_VERSION:-24.22.3}"
-# The harness pin. 0.3.0-rc.1 is the bundle's baseline; the older 0.2.2-rc releases and 0.2.1-rc.5
+# The harness pin. 0.3.0-rc.2 is the bundle's baseline; the older 0.2.2-rc releases and 0.2.1-rc.5
 # stay supported, and the separate backward-compatibility boot installs 0.2.2-rc.1 to exercise the older
 # team-row generation. The `mpd` preset declares rows that exist only in harness 0.2.1, so a 0.2.0
 # harness cannot mount it — keep this in step with the compose default.
-DSH_VERSION="${MPD_E2E_DSH_VERSION:-0.3.0-rc.1}"
+DSH_VERSION="${MPD_E2E_DSH_VERSION:-0.3.0-rc.2}"
 PNPM_VERSION="${MPD_E2E_PNPM_VERSION:-11.23.0}"
-# TUI 0.21.1 admits DSH 0.3.0-rc.1 and retains 0.3.0-alpha.1 and 0.2.2-rc.5.
-TUI_VERSION="${MPD_E2E_TUI_VERSION:-0.21.1}"
+# TUI 0.21.3 admits DSH through 0.3.0-rc.2. CI tests later DSH releases on Web.
+TUI_VERSION="${MPD_E2E_TUI_VERSION:-0.21.3}"
 export TUI_VERSION
 # ── THE LIVE TEAM PROJECT: one small engineering task, built by a REAL team, on each UI plane ──
 # WHY THIS KNOB EXISTS. Every live arm above its own block proves ONE tool call. That answers "is the

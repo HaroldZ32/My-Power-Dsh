@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Install the release tarball in two fresh profiles and exercise the mounted AST tool.
+# Exercise the mounted AST tool in fresh profiles. Use --web-only for newer DSH releases
+# outside the TUI host's declared peer range. Release verification always runs both profiles.
 set -euo pipefail
 
 check_result() {
@@ -26,8 +27,11 @@ if [[ ${1:-} == --self-test ]]; then
   exit 0
 fi
 
-if [[ $# != 2 ]]; then
-  echo 'usage: bash docker/verify-release-tarball.sh <tarball.tgz> <output-dir>' >&2
+profiles=(web dsh-tui)
+if [[ $# == 4 && $3 == --web-only && -n $4 ]]; then
+  profiles=(web)
+elif [[ $# != 2 ]]; then
+  echo 'usage: bash docker/verify-release-tarball.sh <tarball.tgz> <output-dir> [--web-only <dsh-version>]' >&2
   exit 2
 fi
 archive="$(realpath -- "$1")"
@@ -58,12 +62,13 @@ mapfile -t hosts < <(node -e '
   }
 ' "$repo/dsh-distribution.json")
 [[ ${#hosts[@]} == 2 ]]
+expected_dsh="${4:-${hosts[0]##*@}}"
 sha256sum -- "$archive" | tee "$out/tarball.sha256"
 printf -- '- insert:\n    - id: mpd-release-tarball-probe\n      name: %s\n' "$(node -p 'JSON.stringify(process.argv[1])' "$repo/docker/probe.ts")" > "$sandbox/probe.yml"
 
 # Whitelist the runner's executables and locale, with no user settings or search engine override.
 clean_path="$(dirname -- "$(command -v dsh)"):$(dirname -- "$(command -v pnpm)"):$(dirname -- "$(command -v node)"):/usr/bin:/bin"
-for profile in web dsh-tui; do
+for profile in "${profiles[@]}"; do
   lane="$sandbox/$profile"
   mkdir -p -- "$lane"/{home,work,tmp}
   printf 'export const SEARCH_TOOL_NAME = "release smoke"\n' > "$lane/work/fixture.ts"
@@ -73,14 +78,15 @@ for profile in web dsh-tui; do
   (
     cd -- "$lane/work"
     host_version="$("${clean[@]}" dsh --version)"
-    [[ "$host_version" == "${hosts[0]##*@}" ]]
-    printf '%s node=%s pnpm=%s dsh=%s tui=%s\n' "$profile" "$("${clean[@]}" node --version)" "$("${clean[@]}" pnpm --version)" "$host_version" "${hosts[1]##*@}"
+    [[ "$host_version" == "$expected_dsh" ]]
+    printf '%s node=%s pnpm=%s dsh=%s\n' "$profile" "$("${clean[@]}" node --version)" "$("${clean[@]}" pnpm --version)" "$host_version"
     # Fail if an ambient engine could have satisfied the search. Linux's setgroups sg is allowed.
     if "${clean[@]}" bash -c 'command -v ast-grep || { command -v sg && sg --version 2>&1 | grep -qi ast-grep; }' > "$out/$profile-path.log"; then
       echo "Unexpected ambient ast-grep in the clean $profile environment" >&2
       exit 1
     fi
     if [[ "$profile" == dsh-tui ]]; then
+      printf 'Installing %s\n' "${hosts[1]}"
       "${clean[@]}" timeout -k 5s 180s dsh plugin --profile "$profile" add "${hosts[1]}" > "$out/tui-host.log" 2>&1
     fi
     "${clean[@]}" timeout -k 5s 180s dsh plugin --profile "$profile" add "$archive" > "$out/$profile-install.log" 2>&1

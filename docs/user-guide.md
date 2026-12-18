@@ -10,6 +10,8 @@ For the short version, see the [README](../README.md); for how it works inside, 
 
 ### One command, from the checkout
 
+For Web or core use without the TUI, this checkout supports DSH `0.3.0-rc.3` and `0.3.0-rc.4`, tagged `latest` and `next` on npm as of 18 December 2026. With [TUI `0.21.3`](./tui.md), pin DSH `0.3.0-rc.2`. See the [compatibility matrix](./compatibility.md) for older versions.
+
 ```bash
 cd <repo> && dsh plugin --profile web add .        # Web GUI
 cd <repo> && dsh plugin --profile dsh-tui add .    # terminal UI (DSH-TUI)
@@ -39,14 +41,7 @@ If `node-gyp` is unavailable,
 `bun add dsh-better-sidebar@0.28.0 --ignore-scripts` installs the optional sidebar peer without build
 scripts, only the sidebar's terminal panel degrades. (The transitive `node-pty` this flag was needed
 for is gone since `0.24.1`, measured 2026-10-02; `0.28.0` ships no install script either, measured
-2026-10-21.) `dsh-better-sidebar@0.28.0` requires harness **DSH 0.2.1-rc.1 or newer**; this bundle
-targets `0.3.0-rc.1` and keeps `0.3.0-alpha.1`, `0.2.2-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.2`, `0.2.2-rc.1` and
-`0.2.1-rc.5` working, so any of those hosts installs it. A
-packed install needs no extra step: pnpm
-installs the declared dependencies for you (see *Packed package* below).
-
-Which host versions are guaranteed and what degrades on the older one:
-[`compatibility.md`](compatibility.md).
+2026-10-21.) `dsh-better-sidebar@0.28.0` requires harness **DSH 0.2.1-rc.1 or newer**. Every supported DSH version meets that requirement. For packed installs, pnpm installs the declared dependencies automatically (see *Packed package* below).
 
 `--profile` is **required on every `dsh plugin` command**, including `--help` and `remove`:
 without it the CLI stops with `error: required option '--profile <name>' not specified`. The

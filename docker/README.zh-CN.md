@@ -32,9 +32,9 @@ GitHub Actions 使用相同的命令，并为托管环境的守护进程加上 `
 4. 安装 `pnpm`（`npm i -g pnpm@…`）。这不是装饰：`dsh plugin <args>` 会在 profile 目录里转发给
    `pnpm`，缺少它时 harness 会打印 `pnpm was not found; install pnpm and make it available on PATH`。
    没有 pnpm 的机器根本无法安装 bundle。
-5. `npm i -g @deepseek-ai/dsh@0.3.0-rc.1`（默认 pin；可用 `MPD_E2E_DSH_VERSION=<版本>` 覆盖 ——
+5. `npm i -g @deepseek-ai/dsh@0.3.0-rc.2`（默认 pin；可用 `MPD_E2E_DSH_VERSION=<版本>` 覆盖 ——
    `docker/docker-compose.yml` 负责透传，`docker/entrypoint.sh` 负责读取），然后断言 `dsh --version`
-   打印的字符串**完全等于**该版本号。`0.3.0-alpha.1`、`0.2.2-rc.5`、`0.2.2-rc.3`、`0.2.2-rc.2`、`0.2.2-rc.1` 与 `0.2.1-rc.5` 仍被支持，由单独的向后兼容启动步骤
+   打印的字符串**完全等于**该版本号。`0.3.0-rc.1`、`0.3.0-alpha.1`、`0.2.2-rc.5`、`0.2.2-rc.3`、`0.2.2-rc.2`、`0.2.2-rc.1` 与 `0.2.1-rc.5` 仍被支持，由单独的向后兼容启动步骤
    安装 `0.2.2-rc.1`。
 6. 把检出复制到 `/opt/mpd`，执行 `bun install`，并按 `AGENTS.md` §6 的规范仓库根命令**从源码重建每一个**
    `packages/*/dist` 条目（`bun build packages/<pkg>/src/<entry>.ts --target node --format esm --outfile
@@ -83,7 +83,8 @@ GitHub Actions 使用相同的命令，并为托管环境的守护进程加上 `
     让任何 token 形状残留其中（`evidenceScrubbed`；一旦泄漏即判定为红，并用定向清洗重写两个文件）。
 14. 把 `boot.llmTurn` 记为 **`null` 并附原因**——见下。
 15. **跑一遍 DSH-TUI 版本**（`docker/tui-lane.sh`）——这是开发机唯一无法演练的 profile：TUI 宿主必须从 npm
-    装进一个可写的全局前缀，并在真正的 PTY 上启动。当前源码搭配 **DSH 0.3.0-rc.1** 和 **DSH-TUI 0.21.1**。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。
+    装进一个可写的全局前缀，并在真正的 PTY 上启动。当前源码默认搭配 **DSH 0.3.0-rc.2** 和 **DSH-TUI 0.21.3**。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。
+    [DSH-TUI 0.21.3](https://github.com/ccch1mneyyy/dsh-TUI/releases/tag/v0.21.3) 声明的 DSH 依赖最高支持 `0.3.0-rc.2`。按以上版本安装无需豁免。
     可用 `MPD_E2E_TUI_VERSION` 覆盖，并与 `MPD_E2E_DSH_VERSION` 保持配套。它把本 bundle 作为第三层 patch 装进 `dsh-tui`
     profile，并记下二十二条 `tui.*` 断言：宿主安装、两次 `plugin add`、组合、**用户级预设偏好**（见下）、
     `preset-mpd` / `mpd-tui` / 官方团队行、种子看板**绑定到 TUI 实际运行的那个会话**（产品自身 `createTeam` 的两种写法都写上）、

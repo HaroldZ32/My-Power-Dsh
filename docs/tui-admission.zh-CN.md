@@ -71,13 +71,13 @@
 tag 上**逐字节相同**（指南 blob 为 `6b9dfd3…`，99,723 B；`permissions-0.1.json` 为 `f36cb6e…`），因此
 0.19.0 这次移动不需要任何准入返工。
 
-当前源码搭配 **DSH 0.3.0-rc.1** 和 **DSH-TUI 0.21.1**。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。
+当前源码默认搭配 **DSH 0.3.0-rc.2** 和 **DSH-TUI 0.21.3**。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。
 
-TUI 0.21.0 和 0.21.1 将 JavaScript 放在 `lib/bundle`，将类型声明放在 `lib/types`。MPD 可以定位打包入口和带源码标记的分块，同时保留对 0.20.2 及更早版本独立 JavaScript 文件的支持。两个清单及 `specs/tui-hosts.json` 均列出七个宿主。单独运行准入测试时，请按 `.github/workflows/gates.yml` 的方式提供宿主所需的 DSH peer 依赖。
+TUI 0.21.0 至 0.21.3 将 JavaScript 放在 `lib/bundle`，将类型声明放在 `lib/types`。MPD 可以定位打包入口和带源码标记的分块，同时保留对 0.20.2 及更早版本独立 JavaScript 文件的支持。两个清单及 `specs/tui-hosts.json` 均列出九个宿主。单独运行准入测试时，请按 `.github/workflows/gates.yml` 的方式提供宿主所需的 DSH peer 依赖。
 
 要运行上游一致性测试，请将 `MPD_TUI_SPEC_ROOT` 指向
-[0.21.1 源码中的 `tui-profile` 目录](https://github.com/ccch1mneyyy/dsh-TUI/tree/v0.21.1/tui-profile)，
-将 `DSH_TUI_ROOT` 指向已安装的 0.21.1 包。在源码目录中构建配套的 `vendor/dsh-std` 子模块后，
+[0.21.3 源码中的 `tui-profile` 目录](https://github.com/ccch1mneyyy/dsh-TUI/tree/v0.21.3/tui-profile)，
+将 `DSH_TUI_ROOT` 指向已安装的 0.21.3 包。在源码目录中构建配套的 `vendor/dsh-std` 子模块后，
 运行 `node skills/dsh-qa/scripts/tui-spec-conformance.ts --no-skip`。
 其中 `TUI-BACKEND-001` 使用上游测试样例验证后端协议。MPD 本身没有提供后端。
 

@@ -52,7 +52,7 @@
 // is ever supplied by this case.
 //
 // PREREQ: absent-dsh-binary dsh install @deepseek-ai/dsh so the real harness binary is on PATH
-// PREREQ: absent-dsh-binary dsh-tui npm i -g @deepseek-harness-tui/dsh-tui@0.21.1 (the TUI plane the palette witness needs)
+// PREREQ: absent-dsh-binary dsh-tui npm i -g @deepseek-harness-tui/dsh-tui@0.21.3 (the TUI plane the palette witness needs)
 // PREREQ: absent-runtime tmux apt-get install tmux (a real PTY is required; stdout must not be a pipe)
 // PREREQ: absent-fixture tui-profile:install the bundle into a dsh-tui profile (dsh plugin --profile dsh-tui add .)
 //

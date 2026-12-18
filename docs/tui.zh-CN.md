@@ -2,18 +2,19 @@
 
 [English](./tui.md) | **中文**
 
-当前源码搭配 **DSH 0.3.0-rc.1** 和 **DSH-TUI 0.21.1**。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。
+当前源码默认搭配 **DSH 0.3.0-rc.2** 和 **DSH-TUI 0.21.3**。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。
 
-发布 DSH-TUI 0.21.1 时，npm 上 `@deepseek-ai/dsh` 的 `latest` 标签仍指向 `0.2.2-rc.5`。要安装这组宿主，请明确指定两个版本。
+[DSH-TUI 0.21.3](https://github.com/ccch1mneyyy/dsh-TUI/releases/tag/v0.21.3) 声明的 DSH 依赖最高支持 `0.3.0-rc.2`。按以上版本安装无需豁免。
+请明确指定两个版本。
 
 ```bash
-npm install -g @deepseek-ai/dsh@0.3.0-rc.1 @deepseek-harness-tui/dsh-tui@0.21.1
-dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.1
+npm install -g @deepseek-ai/dsh@0.3.0-rc.2 @deepseek-harness-tui/dsh-tui@0.21.3
+dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.3
 ```
 
-仍可搭配 DSH `0.3.0-alpha.1` 和 TUI `0.21.0`，或 DSH `0.2.2-rc.5` 和 TUI `0.20.2`。
+旧版组合仍可使用，包括 DSH `0.3.0-rc.1` 搭配 TUI `0.21.1` 或 `0.21.2`、DSH `0.3.0-alpha.1` 搭配 TUI `0.21.0`，以及 DSH `0.2.2-rc.5` 搭配 TUI `0.20.2`。
 
-TUI 0.21.0 和 0.21.1 将 JavaScript 放在 `lib/bundle`，将类型声明放在 `lib/types`。MPD 可以定位打包入口和带源码标记的分块，同时保留对 0.20.2 及更早版本独立 JavaScript 文件的支持。
+TUI 0.21.0 至 0.21.3 将 JavaScript 放在 `lib/bundle`，将类型声明放在 `lib/types`。MPD 可以定位打包入口和带源码标记的分块，同时保留对 0.20.2 及更早版本独立 JavaScript 文件的支持。
 
 §11.17 记录了 DSH 0.2.2-rc.5 与 TUI 0.20.2 的适配过程。
 **§11.16 作为历史保持可读**：它记录的是

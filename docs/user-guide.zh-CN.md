@@ -9,6 +9,8 @@
 
 ### 一条命令，直接在检出目录中执行
 
+仅使用 Web 版或 DSH 核心时，可选择 `0.3.0-rc.3` 或 `0.3.0-rc.4`，分别对应 2026 年 12 月 18 日 npm 的 `latest` 和 `next` 标签。使用 [TUI `0.21.3`](./tui.zh-CN.md) 时，请指定 DSH `0.3.0-rc.2`。旧版本支持情况见[兼容性矩阵](./compatibility.zh-CN.md)。
+
 ```bash
 cd <repo> && dsh plugin --profile web add .        # Web GUI
 cd <repo> && dsh plugin --profile dsh-tui add .    # 终端界面（DSH-TUI）
@@ -36,11 +38,8 @@ cd <repo> && bun install          # 只需一次：把声明的运行时依赖�
 `bun add dsh-better-sidebar@0.28.0 --ignore-scripts` 跳过构建脚本装上这个**可选 peer**：只有侧边栏的
 终端面板会降级。（当初需要这个开关的传递依赖 `node-pty` 自 `0.24.1` 起已被移除，2026-10-02 实测；
 `0.28.0` 同样不含任何安装脚本，2026-10-21 实测。）`dsh-better-sidebar@0.28.0` 要求 harness
-**DSH 0.2.1-rc.1 或更新**；本 bundle 以 `0.3.0-rc.1` 为目标，同时保持 `0.3.0-alpha.1`、`0.2.2-rc.5`、`0.2.2-rc.3`、`0.2.2-rc.2`、`0.2.2-rc.1` 与 `0.2.1-rc.5` 可用，因此这几台
-宿主都能安装它。
+**DSH 0.2.1-rc.1 或更新**。本套件支持的所有 DSH 版本都符合这一要求。
 从打包产物安装时无需额外步骤：pnpm 会替你装好那些已声明的依赖（见下方 *打包产物*）。
-
-哪些宿主版本被保证、旧宿主上什么会降级：[`compatibility.zh-CN.md`](compatibility.zh-CN.md)。
 
 **每条 `dsh plugin` 命令都必须带 `--profile`**，`--help` 与 `remove` 也不例外：不带时 CLI 会直接
 停下并提示 `error: required option '--profile <name>' not specified`。profile 名就是你实际运行的

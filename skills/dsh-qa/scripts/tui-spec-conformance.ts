@@ -161,7 +161,7 @@ export const CROSS_CHECK_IDENTITY: ReadonlyArray<readonly [string, string]> = [
   ["protocols/profile-definitions.js", "2c0eead58688abaa"],
 ]
 
-/** Full SHA-256 pins from dsh-TUI v0.21.1's tui-profile, including the Backend definition. */
+/** Full SHA-256 pins shared by dsh-TUI v0.21.1 through v0.21.3, including the Backend definition. */
 const PROFILE_IDENTITY: typeof CROSS_CHECK_IDENTITY = [
   ["registry/registry-0.15.json", "5c390eabce620c6700da27cd51676e9bd4571cf25a697654cb99dbf2f2b49ad2"],
   ["schemas/conformance-claim.schema.json", "447940843bd9324a8864a9cb0018a9a6bc1fd1834865d15419f1e6f85631834f"],
@@ -179,7 +179,7 @@ function matchesPin(prefix: string, installed: string | undefined, checkout: str
   return installed !== undefined && installed.length === 64 && installed === checkout && installed.startsWith(prefix)
 }
 
-/** The v0.21.1 runner asserts each named Backend outcome before printing its final report. */
+/** The v0.21.3 runner asserts each named Backend outcome before printing its final report. */
 const PROFILE_RUNNER = "sha256:6d0f3486c773c286aba2ce08ababbd17f7170d536798e4d5b9139913d67e800b"
 /** The matching upstream matrix declares all ten Backend fixtures. */
 const PROFILE_MATRIX = "sha256:996e2fcdf51a6d415ccff14309ad84ff7bebfc9e2bce6a6e38d090685008d3c8"
@@ -199,7 +199,7 @@ function backendWitness(status: number | null, stdout: string): string | undefin
     // Reject a CLI decision, a truncated report or an unrelated suite even on exit zero.
     const report: { suite?: string; cases?: { name: string; pass: boolean }[] } = JSON.parse(stdout)
     if (report.suite !== "dsh-tui-admission-v0.15" || !Array.isArray(report.cases)) return undefined
-    // v0.21.1 exercises ten Backend fixtures and seven additional declaration and handler checks.
+    // v0.21.3 exercises ten Backend fixtures and seven additional declaration and handler checks.
     const cases = report.cases.filter(row => /^(?:valid )?Backend /.test(row.name))
     if (new Set(cases.map(row => row.name)).size !== 17 || cases.length !== 17) return undefined
     if (cases.filter(row => row.pass === true).length !== 6 || cases.filter(row => row.pass === false).length !== 11) return undefined
