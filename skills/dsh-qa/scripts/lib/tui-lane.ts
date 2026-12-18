@@ -7,7 +7,7 @@
 //     plus a `pipe-pane` raw ANSI log;
 //   • a tmux server does not survive across shell invocations, so ONE process owns
 //     the whole lifecycle (spawn, drive, capture, kill);
-//   • `dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.1` needs
+//   • `dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.3` needs
 //     network on first run, so the lanes take an EXPLICIT sandbox/cache root
 //     (`--sandbox-root`, recorded in every result) and reuse a warm profile instead
 //     of reinstalling: a verification run that is handed a different root proves it
@@ -29,7 +29,7 @@ import { DSH_MISSING, dshCommand, type Env } from "./dsh-launcher.ts"
 export const REPO: string = dirname(dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url))))))
 
 /** Keep the install command and prerequisite remedies on the same host, allowing explicit older fixtures. */
-export function tuiHostSpec(version: string = "0.21.1"): string {
+export function tuiHostSpec(version: string = "0.21.3"): string {
   return "@deepseek-harness-tui/dsh-tui@" + version
 }
 

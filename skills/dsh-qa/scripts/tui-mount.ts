@@ -14,7 +14,7 @@
 // so the boot happens inside tmux and this process owns the whole lifecycle; the
 // profile is WARM in the sandbox root and is never silently reinstalled.
 //
-// PREREQ: absent-dsh-binary dsh-tui "npm i -g @deepseek-harness-tui/dsh-tui@0.21.1"
+// PREREQ: absent-dsh-binary dsh-tui "npm i -g @deepseek-harness-tui/dsh-tui@0.21.3"
 // PREREQ: absent-runtime tmux "install tmux; the TUI requires a real TTY"
 // PREREQ: absent-fixture tui profile in the sandbox root "bun skills/dsh-qa/scripts/tui-mount.ts --sandbox-root <root> --install"
 //
@@ -151,8 +151,8 @@ import type { TuiHomeFixture } from "./lib/tui-lane.ts"
 /**
  * The dsh-tui host this lane installs into the sandbox profile.
  *
- * 0.21.1 adds DSH 0.3.0-rc.1 to the peer ranges while keeping 0.3.0-alpha.1.
- * Set MPD_E2E_TUI_VERSION=0.21.0 with the alpha harness to replay the previous pair.
+ * 0.21.3 accepts DSH 0.3.0-rc.2. Hosts 0.21.1 and 0.21.2 accept up to 0.3.0-rc.1.
+ * Use MPD_E2E_TUI_VERSION=0.21.1 with rc.1 or 0.21.0 with 0.3.0-alpha.1.
  *
  * MOVED 0.16.1 -> 0.17.0 (2026-10-25): 0.17.0 is the first dsh-tui release whose declared peer bands
  * include harness 0.2.1-rc.3 (36 of its 39 `@deepseek-ai/dsh-*` peers append that band), while 0.16.1's
@@ -281,7 +281,10 @@ function selfTest(): void {
   // The mount default must exercise the distribution's selected host even when older versions remain admitted.
   const host = descriptor.protocols.flatMap(protocol => protocol.spec.components ?? []).find(component => component.id === "host-tui")
   check(host?.ref === "pkg:npm/" + tuiHostSpec(), "the default TUI fixture must match the host-tui distribution ref")
-  check(tuiHostSpec("0.21.0") === "@deepseek-harness-tui/dsh-tui@0.21.0", "an explicit older TUI fixture must keep its version")
+  // A replay against an older DSH must use its matching TUI, even after the default moves.
+  for (const version of ["0.20.2", "0.21.0", "0.21.1", "0.21.2"]) {
+    check(tuiHostSpec(version) === "@deepseek-harness-tui/dsh-tui@" + version, "keep the explicit TUI fixture " + version)
+  }
 
   // A dump-config fragment declaring the full triple, which the layering rule must accept.
   const fixture = "  dsh:\n    profile:\n      bundles: ['@deepseek-ai/dsh-base', '@deepseek-harness-tui/dsh-tui', '@mpd-dsh/mpd']"

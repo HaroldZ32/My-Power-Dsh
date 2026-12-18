@@ -148,17 +148,27 @@ jobs:
       - name: Mount the MPD preset on the distribution's DSH release
         run: node skills/dsh-qa/scripts/preset-conformance.ts
 
-      # TUI 0.21.0 needs the earlier DSH peers. Keep this pair isolated from the tarball smoke.
-      - name: Check preset mount and TUI admission on DSH 0.3.0-alpha.1 with TUI 0.21.0
+      # Exercise older TUI hosts with the DSH peers they declare.
+      - name: Check preset mount and TUI admission on earlier DSH 0.3 releases
         run: |
-          prefix="$RUNNER_TEMP/dsh-alpha"
-          npm install --global --prefix "$prefix" @deepseek-ai/dsh@0.3.0-alpha.1
-          export PATH="$prefix/bin:$PATH"
-          test "$(dsh --version)" = "0.3.0-alpha.1"
-          node skills/dsh-qa/scripts/preset-conformance.ts
-          npm install --prefix "$prefix" --no-save --no-package-lock @deepseek-harness-tui/dsh-tui@0.21.0
-          ln -s "$prefix/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai" "$prefix/node_modules/@deepseek-ai"
-          node scripts/verify-tui-admission.ts --host-dir "$prefix/node_modules/@deepseek-harness-tui/dsh-tui"
+          for version in 0.3.0-alpha.1 0.3.0-rc.1; do
+            prefix="$RUNNER_TEMP/dsh-$version"
+            npm install --global --prefix "$prefix" "@deepseek-ai/dsh@$version"
+            export PATH="$prefix/bin:$PATH"
+            test "$(dsh --version)" = "$version"
+            node skills/dsh-qa/scripts/preset-conformance.ts
+            if [[ "$version" == 0.3.0-alpha.1 ]]; then
+              hosts=(0.21.0)
+            else
+              hosts=(0.21.1 0.21.2)
+            fi
+            for tui in "${hosts[@]}"; do
+              modules="$prefix/$tui/node_modules"
+              npm install --prefix "$prefix/$tui" --no-save --no-package-lock "@deepseek-harness-tui/dsh-tui@$tui"
+              ln -s "$prefix/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai" "$modules/@deepseek-ai"
+              node scripts/verify-tui-admission.ts --host-dir "$modules/@deepseek-harness-tui/dsh-tui"
+            done
+          done
 
       - name: Plugin manifest install-time rules and packaging contract
         run: node scripts/verify-plugin-manifest.ts
@@ -182,6 +192,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/npm-pack"
           filename="$(npm pack --quiet --ignore-scripts --pack-destination "$RUNNER_TEMP/npm-pack")"
           bash docker/verify-release-tarball.sh "$RUNNER_TEMP/npm-pack/$filename" "$RUNNER_TEMP/npm-pack/smoke"
+          # TUI 0.21.3 declares DSH through rc.2. Test newer versions without a profile exemption.
+          for version in 0.3.0-rc.3 0.3.0-rc.4; do
+            prefix="$RUNNER_TEMP/dsh-$version"
+            npm install --global --prefix "$prefix" "@deepseek-ai/dsh@$version"
+            export PATH="$prefix/bin:$PATH"
+            test "$(dsh --version)" = "$version"
+            node skills/dsh-qa/scripts/preset-conformance.ts
+            bash docker/verify-release-tarball.sh "$RUNNER_TEMP/npm-pack/$filename" "$RUNNER_TEMP/npm-pack/smoke/$version" --web-only "$version"
+          done
 
       - name: Upload tarball smoke logs and digest
         if: ${{ always() }}

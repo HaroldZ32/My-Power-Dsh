@@ -1,0 +1,85 @@
+{
+  "verdict": "PASS",
+  "time": "2026-12-18T02:57:23.936Z",
+  "verifier": "terminal",
+  "base": "18ea77dde1581a7f429e00692b99961481a03a98",
+  "gitDiffSha256": "159ada3501345d7635f6c193e71ae6eb6e53db8f08138e31856968fbfdec2892",
+  "basis": [
+    "docs/tui.md",
+    "docs/preset-default.md",
+    "skills/dsh-qa/SKILL.md"
+  ],
+  "versions": {
+    "node": "v24.22.3",
+    "bun": "1.4.0",
+    "pnpm": "11.23.0",
+    "dsh": "0.3.0-rc.2",
+    "tui": "0.21.3"
+  },
+  "mount": {
+    "command": "bun skills/dsh-qa/scripts/tui-mount.ts --sandbox-root <fresh> --install",
+    "exit": 0,
+    "hostInstallExit": 0,
+    "bundleInstallExit": 0,
+    "bundles": [
+      "@deepseek-ai/dsh-base",
+      "@deepseek-harness-tui/dsh-tui",
+      "@mpd-dsh/mpd"
+    ],
+    "rowComposed": true,
+    "statusLine": true,
+    "counters": true,
+    "crashSignatures": [],
+    "idleSessions": 0
+  },
+  "board": {
+    "command": "Relaunch dsh-tui in the same isolated workspace with DSH_TUI_NO_LAUNCHPAD=1 in a fresh tmux session (168x48). After 12 seconds send /mpd board and Enter, capture the pane after 5 seconds, then Escape and Ctrl+C.",
+    "exit": 0,
+    "pane": "MPD board",
+    "sessionCount": 1,
+    "frames": 3,
+    "undecodableLines": 0,
+    "agentPreset": "mpd",
+    "events": [
+      {
+        "seq": 4,
+        "type": "command/run"
+      },
+      {
+        "seq": 5,
+        "type": "mpd-tui/board-opened"
+      },
+      {
+        "seq": 6,
+        "type": "command/done",
+        "result": "success"
+      }
+    ],
+    "userMessage": false,
+    "readers": [
+      "readSessionEvents(DSH_HOME)",
+      "assertSessionsSandboxed(DSH_HOME, sandbox) from the repository root"
+    ],
+    "workspaceMatchesSandbox": true,
+    "isolationKeysChecked": 1
+  },
+  "negativeControl": {
+    "command": "dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.3",
+    "freshProfiles": true,
+    "refusals": [
+      {
+        "dsh": "0.3.0-rc.3",
+        "exit": 1,
+        "error": "dsh: installation rejected: Plugin @deepseek-harness-tui/dsh-tui@0.21.3 is incompatible with dsh 0.3.0-rc.3",
+        "installed": false
+      },
+      {
+        "dsh": "0.3.0-rc.4",
+        "exit": 1,
+        "error": "dsh: installation rejected: Plugin @deepseek-harness-tui/dsh-tui@0.21.3 is incompatible with dsh 0.3.0-rc.4",
+        "installed": false
+      }
+    ]
+  },
+  "limits": "All runs used isolated homes and workspaces, no version exemption, no credentials and no model call. The idle launch did not establish the preset. Only the subsequent command created a session. The isolation helper initially rejected the sandbox key when invoked inside the sandbox workspace itself. Running it from the repository root checked the key against the actual checkout, and the decoded session cwd matched the sandbox."
+}

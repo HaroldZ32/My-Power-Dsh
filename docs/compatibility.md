@@ -13,21 +13,26 @@ Three planes move independently, and the bundle adapts to each on its own terms:
 
 | Plane | Minimum supported | Current target | Where the claim is asserted |
 |---|---|---|---|
-| DSH core (`@deepseek-ai/dsh`) | `0.2.1-rc.5` | `0.3.0-rc.1` | `package.json` `engines.dsh`, `dsh-distribution.json` `host-base`, the isolated mount boot, `preset-conformance` |
-| DSH-TUI (`@deepseek-harness-tui/dsh-tui`) | `0.18.0` | `0.21.1` | both manifests' `compat.hosts`, `dsh-distribution.json` `host-tui`, `verify:tui-admission`, the host's own negotiation |
+| DSH core (`@deepseek-ai/dsh`) | `0.2.1-rc.5` | `0.3.0-rc.2` (TUI), `0.3.0-rc.3` and `0.3.0-rc.4` (Web or core) | `package.json` `engines.dsh`, `dsh-distribution.json` `host-base`, the isolated mount boot, `preset-conformance` |
+| DSH-TUI (`@deepseek-harness-tui/dsh-tui`) | `0.18.0` | `0.21.3` | both manifests' `compat.hosts`, `dsh-distribution.json` `host-tui`, `verify:tui-admission`, the host's own negotiation |
 | DSH-Go (`dsh-Go`, protocol v1) | view v1, always | view v2 where the app takes it | `dshGo` manifest, `verify:dshgo` |
 
 Three words are used with one meaning each. **Guaranteed** means a check in this repository exercises it.
 **Degrades** means a documented fallback takes over on a host that lacks the capability. **Not available**
 means the capability is absent on that host and nothing here pretends otherwise.
 
-This checkout pairs **DSH 0.3.0-rc.1** with **DSH-TUI 0.21.1**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`. [DSH-TUI 0.21.1](https://github.com/ccch1mneyyy/dsh-TUI/releases/tag/v0.21.1) adds DSH `0.3.0-rc.1` to its peer dependency ranges, so installation needs no version exemption. Earlier pairings remain supported, including DSH `0.3.0-alpha.1` with TUI `0.21.0` and DSH `0.2.2-rc.5` with TUI `0.20.2`.
+This checkout defaults to **DSH 0.3.0-rc.2** with **DSH-TUI 0.21.3**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`.
+[DSH-TUI 0.21.3](https://github.com/ccch1mneyyy/dsh-TUI/releases/tag/v0.21.3) declares DSH peers through `0.3.0-rc.2`. The default pair needs no version exemption.
+
+For Web or core use without the TUI, this checkout also supports DSH `0.3.0-rc.3` and `0.3.0-rc.4`, tagged `latest` and `next` on [npm](https://www.npmjs.com/package/@deepseek-ai/dsh?activeTab=versions) as of 18 December 2026.
+
+Earlier pairs remain supported, including DSH `0.3.0-rc.1` with TUI `0.21.1` or `0.21.2`, DSH `0.3.0-alpha.1` with TUI `0.21.0` and DSH `0.2.2-rc.5` with TUI `0.20.2`.
 
 **Historical test with TUI 0.21.0.** In a disposable rootless container, a profile-specific version exemption let TUI `0.21.0` start on DSH `0.3.0-rc.1`. The MPD status line and the empty `/mpd team` view rendered. The exemption requires the profile owner to accept the risk of crashes or data loss. MPD never grants it automatically. Use the default pair above for a normal install. See `evidence/dsh-030rc1-tui-021/install/20261212T163450Z/result.json` in the repository.
 
-## 2. DSH core from `0.2.1-rc.5` through `0.3.0-rc.1`
+## 2. DSH core from `0.2.1-rc.5` through `0.3.0-rc.4`
 
-The engine range is unchanged and still includes both 0.3 prereleases above. The preset probes for `tool-document` and `tool-cordis`, retaining `tool-office` on older hosts. The adapter detects the root tool registry and uses batch execution on both registry generations.
+The `engines.dsh` range adds `0.3.0-rc.2`, `0.3.0-rc.3` and `0.3.0-rc.4` while retaining `0.3.0-alpha.1` and `0.3.0-rc.1`. The preset probes for `tool-document` and `tool-cordis`, retaining `tool-office` on older hosts. The adapter detects the root tool registry and uses batch execution on both registry generations.
 
 DSH `0.2.2-rc.5`, `0.2.2-rc.3`,
 `0.2.2-rc.2`, `0.2.2-rc.1` and `0.2.1-rc.5` stay admitted. **`0.2.2-rc.4` is admitted by the `engines.dsh`
@@ -203,17 +208,18 @@ verified against the installed `0.2.2-rc.1` and `0.2.2-rc.3` runtimes and the re
 registration is a MEASURED boot failure; a per-row activation measurement inside a full mount belongs to
 the wave's own mount lane under `evidence/`, not to this page.
 
-## 3. DSH-TUI hosts from `0.18.0` through `0.21.1`
+## 3. DSH-TUI hosts from `0.18.0` through `0.21.3`
 
 `dsh-plugin.json` and `packages/mpd-tui-plugin/dsh-plugin.json` both declare
 `compat.hosts: ["@deepseek-harness-tui/dsh-tui@0.18.0", "@deepseek-harness-tui/dsh-tui@0.19.0",
 "@deepseek-harness-tui/dsh-tui@0.20.0", "@deepseek-harness-tui/dsh-tui@0.20.1",
 "@deepseek-harness-tui/dsh-tui@0.20.2", "@deepseek-harness-tui/dsh-tui@0.21.0",
-"@deepseek-harness-tui/dsh-tui@0.21.1"]`, and
-`dsh-distribution.json`'s `host-tui` ref names `0.21.1`. `verify:tui-admission` asserts that published
+"@deepseek-harness-tui/dsh-tui@0.21.1", "@deepseek-harness-tui/dsh-tui@0.21.2",
+"@deepseek-harness-tui/dsh-tui@0.21.3"]`, and
+`dsh-distribution.json`'s `host-tui` ref names `0.21.3`. `verify:tui-admission` asserts that published
 band instead of trusting the field.
 
-TUI 0.21.0 and 0.21.1 publish JavaScript under `lib/bundle` and declarations under `lib/types`. MPD resolves bundled entries and labelled chunks while retaining the standalone JavaScript paths used through 0.20.2.
+TUI versions 0.21.0 through 0.21.3 publish JavaScript under `lib/bundle` and declarations under `lib/types`. MPD resolves bundled entries and labelled chunks while retaining the standalone JavaScript paths used through 0.20.2.
 
 **`0.20.2` is a COORDINATE-ONLY move over `0.20.1`** (wave contract §3 F7–F9): it exists precisely to
 raise the declared harness ceiling. Every `@deepseek-ai/dsh-*` peer `||`-chain gains `|| 0.2.2-rc.4 ||

@@ -15,11 +15,11 @@
         "components": [
           {
             "id": "host-base",
-            "ref": "pkg:npm/@deepseek-ai/dsh-base@0.3.0-rc.1"
+            "ref": "pkg:npm/@deepseek-ai/dsh-base@0.3.0-rc.2"
           },
           {
             "id": "host-tui",
-            "ref": "pkg:npm/@deepseek-harness-tui/dsh-tui@0.21.1"
+            "ref": "pkg:npm/@deepseek-harness-tui/dsh-tui@0.21.3"
           },
           {
             "id": "bundle",
