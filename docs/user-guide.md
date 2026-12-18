@@ -22,26 +22,18 @@ and the `exports` map live in its manifest, so this one command installs every p
 `mpd` preset, the whole skill corpus and the extension root. Nothing else to run, no pack step,
 no copy step. Restart `dsh`, then start a session on the **MPD (Main Working Agent)** preset.
 
-The bundle declares **four** runtime dependencies: the four entries in `package.json`'s
-`dependencies`: the three official Agent Teams packages that provide team mode
-(`@deepseek-ai/dsh-experimental-agent-team`, its `-tool-agent-team` and `-client-ui-agent-team`
-siblings) plus `@dsh-std/sdk` (`0.1.1-rc.2`), the scoped helpers for DSH Standard facet activation
-modules, resolved by the package manager like any other declared dependency and not vendored.
-**`dsh-better-sidebar`**, the community sidebar bundle that hosts
-the Workmates tab, is deliberately **not** one of them: it is an optional peer (plus a
-`devDependency`) the bundle never installs, and its absence is a normal composition, not a broken
-install (§8). A checkout install reads this repository,
-so materialize the repository's dependencies first:
+The only entry in `package.json`’s `dependencies` is `@dsh-std/sdk` (`0.1.1-rc.2`). DSH supplies
+the official Agent Teams packages. For a checkout install, run `bun install` once in the repository root.
 
 ```bash
-cd <repo> && bun install          # required once: materializes the declared runtime dependencies
+cd <repo> && bun install
 ```
 
-If `node-gyp` is unavailable,
-`bun add dsh-better-sidebar@0.28.0 --ignore-scripts` installs the optional sidebar peer without build
-scripts, only the sidebar's terminal panel degrades. (The transitive `node-pty` this flag was needed
-for is gone since `0.24.1`, measured 2026-10-02; `0.28.0` ships no install script either, measured
-2026-10-21.) `dsh-better-sidebar@0.28.0` requires harness **DSH 0.2.1-rc.1 or newer**. Every supported DSH version meets that requirement. For packed installs, pnpm installs the declared dependencies automatically (see *Packed package* below).
+MPD lists the community sidebar for the Workmates tab, `dsh-better-sidebar`, as an optional peer
+and a development dependency. Version `0.28.0` declares `^0.2.1-rc.1` for its `@deepseek-ai/dsh-*`
+peers. That range excludes DSH 0.3. The [MPD compatibility checks](./compatibility.md) on DSH 0.3
+do not establish support for the optional sidebar. Without it, MPD uses the built-in right sidebar.
+For packed installs, pnpm installs the required dependencies automatically (see *Packed package* below).
 
 `--profile` is **required on every `dsh plugin` command**, including `--help` and `remove`:
 without it the CLI stops with `error: required option '--profile <name>' not specified`. The

@@ -54,15 +54,15 @@ node scripts/pack-mpd.ts          # RELEASE only: regenerate the relocatable dis
 
 A local install needs no pack step: the repo root manifest IS the bundle package, so
 `dsh plugin add .` (in the repo root) installs everything; after a code change rebuild the
-touched `dist/` and restart dsh. Materialize the repository's dependencies first (`bun install`):
-the manifest declares one external runtime dependency, `dsh-better-sidebar`: the community
-sidebar host for the mpd sidebar pages (and their 0.28 bottom-workbench twins), and a checkout
-install reads this repository. Where
-`node-gyp` is unavailable, `bun add dsh-better-sidebar@0.28.0 --ignore-scripts` installs it without
-build scripts (only the sidebar's terminal panel degrades; the transitive `node-pty` this flag used to
-be needed for is gone since `0.24.1`, measured 2026-10-02, and `0.28.0` ships no install script,
-measured 2026-10-21). `0.28.0` requires harness **DSH 0.2.1-rc.1+** (see the [supported DSH versions](./compatibility.md)) and fences its routes through the `connection` service, whose inject list the
-`packages/mpd-better-sidebar-host` shim restates. The shim forwards admission to `webserver/authorize` on DSH 0.3 and keeps `connection.requestRejection` for older hosts. A packed install gets it from pnpm.
+touched `dist/` and restart dsh. Install the repository dependencies first with `bun install`.
+The manifest lists `@dsh-std/sdk` in `dependencies` and `dsh-better-sidebar` as an optional peer
+and a development dependency. The sidebar hosts MPD pages and their bottom-workbench tabs.
+Version `0.28.0` declares `^0.2.1-rc.1` for its `@deepseek-ai/dsh-*` peers. This range excludes
+DSH 0.3, even though [MPD supports DSH 0.3](./compatibility.md).
+
+The sidebar uses the `connection` service to protect its routes. The `packages/mpd-better-sidebar-host`
+shim restates its inject list, forwards admission to `webserver/authorize` on DSH 0.3 and keeps
+`connection.requestRejection` for older hosts.
 
 **There is NO MCP build step.** The MCP servers come from DECLARED npm packages, started by thin
 launchers that resolve them wherever the installing profile materialized them: `cclsp` (the LSP

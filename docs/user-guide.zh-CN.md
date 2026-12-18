@@ -21,25 +21,16 @@ cd <repo> && dsh plugin --profile dsh-tui add .    # 终端界面（DSH-TUI）
 语料库以及扩展根目录。没有别的步骤：不需要打包，也不需要复制。重启 `dsh`，然后在
 **MPD（Main Working Agent）** preset 上开启会话。
 
-本 bundle 声明了**四个**运行时依赖，即 `package.json` 的 `dependencies` 里的四个条目：提供团队模式的
-三个官方 Agent Teams 包（`@deepseek-ai/dsh-experimental-agent-team` 及其 `-tool-agent-team`、
-`-client-ui-agent-team` 两个同级包），加上 `@dsh-std/sdk`（`0.1.1-rc.2`）： DSH Standard facet 激活
-模块的 scoped 辅助库，与其他已声明依赖一样由包管理器解析，不随本仓库分发。
-**`dsh-better-sidebar`**（即承载 Workmates 标签页的社区侧边栏 bundle）**有意不在
-其中**：它是可选 peer（外加一个 `devDependency`），bundle 从不安装它，它的缺席是正常的组合状态，
-而不是安装损坏（§8）。检出目录安装会直接读取
-本仓库，因此请先把仓库依赖落到本地：
+本套件的 `package.json` 在 `dependencies` 中仅列出 `@dsh-std/sdk`（`0.1.1-rc.2`）。官方 Agent Teams 包由 DSH 提供。从源码安装时，请先在仓库根目录运行一次 `bun install`。
 
 ```bash
-cd <repo> && bun install          # 只需一次：把声明的运行时依赖落到仓库 node_modules
+cd <repo> && bun install
 ```
 
-如果 `node-gyp` 不可用，可以用
-`bun add dsh-better-sidebar@0.28.0 --ignore-scripts` 跳过构建脚本装上这个**可选 peer**：只有侧边栏的
-终端面板会降级。（当初需要这个开关的传递依赖 `node-pty` 自 `0.24.1` 起已被移除，2026-10-02 实测；
-`0.28.0` 同样不含任何安装脚本，2026-10-21 实测。）`dsh-better-sidebar@0.28.0` 要求 harness
-**DSH 0.2.1-rc.1 或更新**。本套件支持的所有 DSH 版本都符合这一要求。
-从打包产物安装时无需额外步骤：pnpm 会替你装好那些已声明的依赖（见下方 *打包产物*）。
+承载 Workmates 标签页的社区侧边栏 `dsh-better-sidebar` 是 MPD 的可选对等依赖，也是开发依赖。
+该侧边栏的 `0.28.0` 版为 `@deepseek-ai/dsh-*` 对等依赖声明的版本范围是 `^0.2.1-rc.1`，不包含 DSH 0.3。
+[MPD 在 DSH 0.3 上的兼容性测试](./compatibility.zh-CN.md)无法证明该侧边栏也兼容。未安装该包时，MPD 使用内置右侧边栏。
+从打包产物安装时，pnpm 会自动安装必需的依赖（见下方 *打包产物*）。
 
 **每条 `dsh plugin` 命令都必须带 `--profile`**，`--help` 与 `remove` 也不例外：不带时 CLI 会直接
 停下并提示 `error: required option '--profile <name>' not specified`。profile 名就是你实际运行的
