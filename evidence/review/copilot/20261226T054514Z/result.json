@@ -1,0 +1,83 @@
+{
+  "subject": "Replace the mandatory CodeRabbit review with GitHub Copilot review",
+  "verifier": "release_gates (independent)",
+  "verdict": "PASS for repository policy, local CLI syntax and configuration.",
+  "basis": [
+    "Maintainer instruction of 2026-12-26",
+    "AGENTS.md sections 3, 4, 5 and 7",
+    "agent-references/git-model.md section 5"
+  ],
+  "base": "b6906f357fcf4c7315933b14e48cdb00b9f6624a",
+  "snapshot": {
+    "started": "2026-12-26T05:45:14Z",
+    "settled": "2026-12-26T05:45:16Z",
+    "finished": "2026-12-26T05:46:08Z",
+    "gitBinaryDiffSha256ExcludingEvidence": "fb5a3e2393e15e56a33a2e4a539e111485bc36be2471d49e72858c45cbc5e4f8",
+    "unchanged": true
+  },
+  "changedFiles": [
+    ".coderabbit.yaml",
+    ".github/PULL_REQUEST_TEMPLATE.md",
+    "AGENTS.md",
+    "agent-references/git-model.md",
+    "docs/compatibility.md",
+    "docs/compatibility.zh-CN.md",
+    "docs/user-guide.md",
+    "docs/user-guide.zh-CN.md"
+  ],
+  "tools": {
+    "node": "24.22.3",
+    "bun": "1.4.0",
+    "gh": "2.107.0",
+    "python": "3.14.4",
+    "PyYAML": "6.0.3"
+  },
+  "baseline": "At the baseline the manual explicitly required waiting for CodeRabbit and the configuration enabled automatic review.",
+  "gates": [
+    {
+      "command": "node scripts/verify-manual-paths.ts",
+      "exit": 0
+    },
+    {
+      "command": "bun run verify:docs",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-docs-parity.ts --self-test",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-workflows.ts",
+      "exit": 0
+    },
+    {
+      "command": "gh pr edit --help",
+      "exit": 0
+    },
+    {
+      "command": "git diff --check b6906f357fcf4c7315933b14e48cdb00b9f6624a",
+      "exit": 0
+    }
+  ],
+  "inspections": [
+    {
+      "method": "Compare the previous and candidate .coderabbit.yaml with yaml.safe_load and reject duplicate mapping keys. Compare nested values across the two documents.",
+      "exit": 0,
+      "onlyChangedValue": "reviews.auto_review.enabled changed from true to false. request_changes_workflow remains false."
+    },
+    {
+      "method": "Compare the manual, reference, both PR template sections, both documentation pairs and gh pr edit --help with the review contract. Check retired phrases with git grep outside evidence.",
+      "exit": 0,
+      "result": "Wait for completed Copilot review before merging. Keep CodeRabbit optional. Record file and line evidence for each classification. Escalate stalled reviews and fourth rounds to the user. Count each reviewer separately."
+    },
+    {
+      "method": "Measure UTF-8 bytes before and after. Confirm at least 2048 bytes remain within the 65536-byte instruction limit.",
+      "before": 60857,
+      "after": 60751,
+      "headroom": 4785,
+      "exit": 0
+    }
+  ],
+  "limits": "This checks local policy and syntax. No remote requests were sent, and these checks do not establish repository rulesets, app availability or a completed hosted review.",
+  "evidence": "output.log"
+}

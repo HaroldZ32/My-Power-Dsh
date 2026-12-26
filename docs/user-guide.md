@@ -1324,8 +1324,9 @@ human turn that matched at least one complexity signal), `ignore` (model-authore
 with no signal). The staging predicate is unchanged (`explicitFlag || signals ≥ 1`) so a rung only
 describes the producer; `ignore` is reachable only for a caller that passes producer text.
 
-Each automated reviewer (CodeRabbit today, any future bot) gets at most THREE review rounds on one pull
-request. A fourth round needs the user's explicit decision and is recorded in the PR.
+Request GitHub Copilot review and wait for it to finish before merging. CodeRabbit is optional
+and never blocks a merge. Each automated reviewer gets at most **three rounds** per pull request.
+A fourth round requires the user's explicit decision and must be recorded in the PR.
 
 ## 16. The DSH Go app (the native surface)
 

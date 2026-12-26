@@ -22,29 +22,16 @@ reviews:
   # would trade a real defect for a little less reading.
   profile: "assertive"
 
-  # `request_changes_workflow` is the schema's automatic-approval workflow, and with `false` that
-  # workflow is DISABLED, so the bot does not post a formal CHANGES_REQUESTED review state. That is a
-  # review-state setting, NOT a merge gate: a PR is not mergeable while its CodeRabbit review is
-  # `in progress`. Wait for COMPLETION, reconcile every inline finding as FIXED / STALE / STILL-VALID
-  # with file:line evidence, and record that reconciliation in the PR (AGENTS §5, user-set
-  # 2026-10-20). CI green plus an independent verifier is NOT a substitute, and a pending review is
-  # never a pass. The repository's own gates and their committed evidence (AGENTS §4) still decide
-  # whether the change is correct.
+  # CodeRabbit reviews are optional and never block a merge. AGENTS.md §5 requires GitHub Copilot.
   request_changes_workflow: false
 
   # The review surface is the walkthrough and the inline comments, not a fortune cookie.
   in_progress_fortune: false
 
   auto_review:
-    enabled: true
-    # PRs target `dev`; `master` receives release merges only and is never committed to
-    # directly (AGENTS §5). `master` is this repository's default branch, so the base branch
-    # must be named explicitly or every review would run against the wrong target.
+    enabled: false
     base_branches:
       - "^dev$"
-    # Draft PRs are NOT reviewed. A draft is a wave still in flight, while this repository's
-    # contract is that a PR is opened READY: bilingual description, gates run, evidence
-    # committed (AGENTS §5). Reviewing a draft spends the review on work that will change.
     drafts: false
 
   # EXCLUSIONS ONLY — and that is the documented way to keep everything else eligible:

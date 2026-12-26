@@ -70,18 +70,17 @@ The board's own half of §5 rule 5, in more words than the manual keeps:
   back to roster order ONLY when it reports the reason it did so. Owner-only is the DEFAULT since the
   autoproject wave; the positional/roster rule is reachable only under an explicit `mode:"roster"`.
 
-## 5. PR review policy — CodeRabbit (moved from AGENTS.md §5, verbatim)
+## 5. PR review policy — GitHub Copilot
 
-- **Wait for CodeRabbit before merging — binding (user-set, 2026-10-20).** A PR is not mergeable while
-  its CodeRabbit review is `in progress`: wait for COMPLETION, reconcile every inline finding as
-  FIXED / STALE / STILL-VALID with file:line evidence, and record that reconciliation in the PR. CI
-  green plus an independent verifier is NOT a substitute; a pending review is never a pass. If the bot is
-  stuck, state the pending state in the PR and wait for the user's decision.
-  - **Round cap — at most THREE rounds per pull request, binding (user-set, 2026-11-02).** Each
-    automated reviewer (CodeRabbit today, any future bot) gets at most three review rounds on ONE pull
-    request. A FOURTH round needs the USER's explicit decision, and the PR says that the cap was raised
-    and why; the wave also records how many rounds each automated reviewer took in the PR body. Inside a
-    round: a finding already fixed and verified is resolved SILENTLY (no reply needed), and a declined
-    one gets ONE sentence saying why. The cap is what stops a bot that always finds something new from
-    looping forever; it does NOT relax the wait rule above — a round still has to COMPLETE before merge,
-    and an unfinished round is still not a pass.
+On 2026-12-26 the user replaced the CodeRabbit requirement of 2026-10-20 with GitHub Copilot
+review. CodeRabbit is optional. Its absence or a pending CodeRabbit review never blocks a merge.
+
+- **Request GitHub Copilot review** with `gh pr edit <number> --add-reviewer @copilot`. Wait for
+  Copilot to submit its review before merging. Passing CI and independent verification do not
+  satisfy the review requirement. If Copilot stalls, record the pending state in the PR and wait
+  for the user's decision.
+- **Reconcile every inline finding** in the PR as FIXED / STALE / STILL-VALID with `file:line`
+  evidence. Resolve a verified fix without a reply. Give a one-sentence reason for declining a finding.
+- **Limit each automated reviewer to three rounds per PR** (user-set, 2026-11-02). Record the count
+  for each reviewer in the PR body. A fourth round requires the user's explicit decision. Record
+  the increase and the reason in the PR. The cap never waives the wait for a pending Copilot review.

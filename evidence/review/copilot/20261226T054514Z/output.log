@@ -1,0 +1,31 @@
+Baseline b6906f357fcf4c7315933b14e48cdb00b9f6624a
+Git binary diff SHA-256 fb5a3e2393e15e56a33a2e4a539e111485bc36be2471d49e72858c45cbc5e4f8
+
+[verify-manual-paths] PASS resolved=167 over-report=69 under-report=79 declared=2 (every audited path exists; the DECLARED anticipatory class is named with its reason and counted apart; the two matcher-error directions above are reported, not merged)
+[verify-docs-parity] root=<checkout> pairs=61 failed=0 violations=0 exempt=24 derived=3 links=692 dead=0 — PASS
+[verify-docs-parity self-test] 34/34 checks passed — PASS
+[verify-workflows] PASS - every workflow is loadable YAML with a sane job/step shape
+git diff --check exited 0
+--add-reviewer login              Add or re-request reviewers by their login. Use "@copilot" to request review from Copilot.
+
+PASS Exactly the eight requested paths changed from the base.
+PASS AGENTS.md 60857 -> 60751 bytes, headroom 4785 bytes.
+PASS Baseline enabled CodeRabbit automatic reviews.
+PASS CodeRabbit auto_review.enabled and request_changes_workflow are YAML false. No duplicate keys.
+Effective YAML delta [('.reviews.auto_review.enabled', True, False)]
+PASS No unrelated YAML settings changed.
+PASS Baseline required CodeRabbit and did not require Copilot.
+PASS Manual requires completed Copilot review. CodeRabbit is optional.
+PASS GitHub CLI help supports the documented Copilot reviewer flag.
+PASS Policy retains the wait rule, escalation, classifications, evidence, response rules and per-reviewer round cap.
+PASS PR template contains both languages, English first.
+PASS EN template covers Copilot, rounds, fourth-round decision and evidence.
+PASS ZH template covers Copilot, rounds, fourth-round decision and evidence.
+PASS docs/compatibility.md identifies Copilot and optional CodeRabbit.
+PASS docs/compatibility.zh-CN.md identifies Copilot and optional CodeRabbit.
+PASS docs/user-guide.md identifies Copilot and optional CodeRabbit.
+PASS docs/user-guide.zh-CN.md identifies Copilot and optional CodeRabbit.
+Other Markdown references ['CHANGELOG.md', 'docs/tui.md', 'docs/tui.zh-CN.md']
+PASS policy scope, config, CLI support, manual and bilingual requirements
+PASS Both template sections require waiting for Copilot and explicitly make CodeRabbit optional. Each asks for per-bot counts, fourth-round consent and reasons for raising the cap.
+PASS The tracked tree outside evidence has no matches for the superseded wait rule, mandatory review copy or CodeRabbit-only template labels.

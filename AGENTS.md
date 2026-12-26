@@ -285,10 +285,9 @@ Refresh the prefix whenever the declared pin moves.
   PR body states, in both languages: what changed, the measured evidence (paths under `evidence/`), the
   gates run WITH their observed results, and the honest bounds — never a claim the evidence does not
   carry. A single-language PR description is not ready for review.
-- **Wait for CodeRabbit before merging — binding (user-set, 2026-10-20).** A PR is not mergeable while
-  its CodeRabbit review is `in progress`: wait for COMPLETION and reconcile every inline finding as
-  FIXED / STALE / STILL-VALID with file:line evidence in the PR. A pending review is never a pass; the
-  THREE-round cap and the full policy: `agent-references/git-model.md` §5.
+- **Request GitHub Copilot review** and wait for completion before merging. Reconcile every inline
+  finding in the PR. CodeRabbit is optional and never blocks a merge. See
+  `agent-references/git-model.md` §5 for the command, evidence, escalation and three-round cap per bot.
 - **Attribution cannot come from the author field.** A shared checkout writes every commit under ONE
   configured identity, so attribute by task ownership + content + reflog ORDER, never by `%an`.
 - **The captain's standing rules (user-set, 2026-09-16)** — instructions, not suggestions:
