@@ -14,6 +14,27 @@ Further reading:
 - [`VENDOR_LOCK.json`](./VENDOR_LOCK.json) — the pinned upstream baseline each release is measured
   against.
 
+## 0.22.1
+
+### Added
+
+- Support DSH 0.3.0-rc.2 through 0.3.0-rc.5 and DSH-TUI 0.21.1 through 0.21.4 while retaining
+  earlier host pairs. Use TUI 0.21.1 or 0.21.2 with DSH 0.3.0-rc.1 and TUI 0.21.3 with
+  DSH 0.3.0-rc.2 (#128, #129, #130).
+
+### Changed
+
+- The default pair is DSH 0.3.0-rc.5 and DSH-TUI 0.21.4. TUI 0.21.4 also declares support
+  for DSH 0.3.0-rc.3 and 0.3.0-rc.4. These combinations need no version exemption (#130).
+- Release checks now run `pnpm peers check` in fresh Web and TUI profiles after installing
+  the npm tarball (#131).
+
+### Fixed
+
+- Install `typescript@5.9.3` alongside `cclsp@0.7.0` in the optional toolchain. This satisfies
+  the missing peer dependency that prevented TypeScript diagnostics from starting in projects
+  without their own TypeScript installation (#131).
+
 ## 0.22.0
 
 ### Added
