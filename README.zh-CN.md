@@ -118,10 +118,10 @@ dsh plugin --profile web remove @mpd-dsh/mpd
 
 ![一条安装命令之后 DSH Web GUI 的插件页：@mpd-dsh/mpd 列在 Installed 下且开关已打开。](./docs/assets/images/zh-CN/web-plugins-installed.png)
 
-想跟仓库而不是 npm 发布版，或者要钉住某个 revision，就从检出目录安装：
+如需使用开发版，请从 `dev` 分支安装。
 
 ```bash
-git clone https://github.com/HaroldZ32/My-Power-Dsh.git && cd My-Power-Dsh
+git clone --branch dev https://github.com/HaroldZ32/My-Power-Dsh.git && cd My-Power-Dsh
 bun install                                       # 先把声明的运行时依赖实体化
 dsh plugin --profile web add .
 ```
@@ -168,9 +168,7 @@ dsh plugin --profile web add .
 | 0.15.0 | 0.2.1-rc.2 | 0.16.1 | `previous` |
 | 0.14.0 | 0.2.1-rc.2 | 0.16.1 | `previous`（harness 0.2.1 适配发布） |
 
-当前源码默认搭配 **DSH 0.3.0-rc.2** 和 **DSH-TUI 0.21.3**。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。TUI 0.21.3 的 DSH 依赖上限是 `0.3.0-rc.2`。
-
-仅使用 Web 版或 DSH 核心时，还可选择 `0.3.0-rc.3` 或 `0.3.0-rc.4`，分别对应 2026 年 12 月 18 日 npm 的 `latest` 和 `next` 标签。
+当前源码的 Web、无界面和终端模式均默认使用 **DSH 0.3.0-rc.5**。终端模式搭配 **DSH-TUI 0.21.4**，无需版本豁免。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。
 
 完整矩阵见
 [`docs/compatibility.zh-CN.md`](./docs/compatibility.zh-CN.md)。
@@ -240,7 +238,7 @@ dsh plugin --profile web add .
 
 ## 状态与已知限制
 
-- **升级 DSH 前先检查 TUI 版本。** 请将 DSH `0.3.0-rc.2` 与 TUI `0.21.3` 搭配使用。如果保留 TUI `0.21.0`，请搭配 DSH `0.3.0-alpha.1`。旧宿主支持情况见[兼容性矩阵](./docs/compatibility.zh-CN.md)。
+- **升级 DSH 前先检查 TUI 版本。** DSH `0.3.0-rc.5` 请搭配 TUI `0.21.4`。如果保留 TUI `0.21.3`，请继续使用 DSH `0.3.0-rc.2`。旧宿主支持情况见[兼容性矩阵](./docs/compatibility.zh-CN.md)。
 - **旧 harness 上缺少一项能力。** `list_agents` 在 `0.2.1-rc.5` 上不会被挂载：新 harness 移除了该行所需的
   子路径导出，而单个 preset 无法同时横跨两者。见
   [`docs/compatibility.zh-CN.md`](./docs/compatibility.zh-CN.md) §2。

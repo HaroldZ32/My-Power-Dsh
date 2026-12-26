@@ -151,17 +151,18 @@ jobs:
       # Exercise older TUI hosts with the DSH peers they declare.
       - name: Check preset mount and TUI admission on earlier DSH 0.3 releases
         run: |
-          for version in 0.3.0-alpha.1 0.3.0-rc.1; do
+          for version in 0.3.0-alpha.1 0.3.0-rc.1 0.3.0-rc.2; do
             prefix="$RUNNER_TEMP/dsh-$version"
             npm install --global --prefix "$prefix" "@deepseek-ai/dsh@$version"
             export PATH="$prefix/bin:$PATH"
             test "$(dsh --version)" = "$version"
             node skills/dsh-qa/scripts/preset-conformance.ts
-            if [[ "$version" == 0.3.0-alpha.1 ]]; then
-              hosts=(0.21.0)
-            else
-              hosts=(0.21.1 0.21.2)
-            fi
+            case "$version" in
+              0.3.0-alpha.1) hosts=(0.21.0) ;;
+              0.3.0-rc.1)    hosts=(0.21.1 0.21.2) ;;
+              0.3.0-rc.2)    hosts=(0.21.3) ;;
+              *) exit 1 ;;
+            esac
             for tui in "${hosts[@]}"; do
               modules="$prefix/$tui/node_modules"
               npm install --prefix "$prefix/$tui" --no-save --no-package-lock "@deepseek-harness-tui/dsh-tui@$tui"
@@ -192,7 +193,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/npm-pack"
           filename="$(npm pack --quiet --ignore-scripts --pack-destination "$RUNNER_TEMP/npm-pack")"
           bash docker/verify-release-tarball.sh "$RUNNER_TEMP/npm-pack/$filename" "$RUNNER_TEMP/npm-pack/smoke"
-          # TUI 0.21.3 declares DSH through rc.2. Test newer versions without a profile exemption.
+          # Retain Web installation coverage for both intervening DSH releases.
           for version in 0.3.0-rc.3 0.3.0-rc.4; do
             prefix="$RUNNER_TEMP/dsh-$version"
             npm install --global --prefix "$prefix" "@deepseek-ai/dsh@$version"

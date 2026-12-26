@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Exercise the mounted AST tool in fresh profiles. Use --web-only for newer DSH releases
-# outside the TUI host's declared peer range. Release verification always runs both profiles.
+# Exercise the mounted AST tool in fresh profiles. CI uses --web-only for additional DSH
+# versions. Release verification always runs both profiles on the distribution's host pair.
 set -euo pipefail
 
 check_result() {
