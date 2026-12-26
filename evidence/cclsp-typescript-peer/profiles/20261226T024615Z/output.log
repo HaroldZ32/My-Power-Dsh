@@ -1,0 +1,89 @@
+Before (DSH 0.3.0-rc.5)
+$ dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.4 (exit 0)
+$ dsh plugin --profile dsh-tui add <archive> (exit 0)
++ @mpd-dsh/mpd 0.22.0
+$ (cd "$DSH_HOME/profiles/dsh-tui" && pnpm peers check) (exit 1)
+Issues with peer dependencies found
+
+✕ missing peer typescript
+  Wanted:
+    ^5.8.3:
+      cclsp@0.7.0
+MCP diagnostics probe (exit 1)
+workspaceTypeScript=MODULE_NOT_FOUND
+cclsp=0.7.0
+peerTypeScript=MODULE_NOT_FOUND
+tslsTypeScript=MODULE_NOT_FOUND
+invalid: Error getting diagnostics: Request initialize failed with message: Could not find a valid TypeScript installation.
+valid: Error getting diagnostics: Request initialize failed with message: Could not find a valid TypeScript installation.
+
+After (DSH 0.3.0-rc.5)
+$ dsh plugin --profile web add <archive> (exit 0)
++ @mpd-dsh/mpd 0.22.0
+$ (cd "$DSH_HOME/profiles/web" && pnpm peers check) (exit 0)
+No peer dependency issues found
+MCP diagnostics probe (exit 0)
+workspaceTypeScript=MODULE_NOT_FOUND
+cclsp=0.7.0
+peerTypeScript=5.9.3
+tslsTypeScript=5.9.3
+invalid: No diagnostics found for sample.ts.
+invalid: No diagnostics found for sample.ts.
+invalid: Found 1 diagnostic in sample.ts: • Error [2322] (typescript): Type 'string' is not assignable to type 'number'. Location: Line 1, Column 14 to Line 1, Column 19
+valid: No diagnostics found for sample.ts.
+2026-12-26T02:50:26.975Z publishDiagnostics count=1
+2026-12-26T02:50:28.153Z publishDiagnostics count=0
+
+After (DSH 0.3.0-rc.5)
+$ dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.4 (exit 0)
+$ dsh plugin --profile dsh-tui add <archive> (exit 0)
++ @mpd-dsh/mpd 0.22.0
+$ (cd "$DSH_HOME/profiles/dsh-tui" && pnpm peers check) (exit 0)
+No peer dependency issues found
+MCP diagnostics probe (exit 0)
+workspaceTypeScript=MODULE_NOT_FOUND
+cclsp=0.7.0
+peerTypeScript=5.9.3
+tslsTypeScript=5.9.3
+invalid: Found 1 diagnostic in sample.ts: • Error [2322] (typescript): Type 'string' is not assignable to type 'number'. Location: Line 1, Column 14 to Line 1, Column 19
+valid: No diagnostics found for sample.ts.
+2026-12-26T02:49:24.105Z publishDiagnostics count=1
+2026-12-26T02:49:24.809Z publishDiagnostics count=0
+
+After (DSH 0.3.0-rc.2)
+$ dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.3 (exit 0)
+$ dsh plugin --profile dsh-tui add <archive> (exit 0)
++ @mpd-dsh/mpd 0.22.0
+$ (cd "$DSH_HOME/profiles/dsh-tui" && pnpm peers check) (exit 0)
+No peer dependency issues found
+MCP diagnostics probe (exit 0)
+workspaceTypeScript=MODULE_NOT_FOUND
+cclsp=0.7.0
+peerTypeScript=5.9.3
+tslsTypeScript=5.9.3
+invalid: No diagnostics found for sample.ts.
+invalid: Found 1 diagnostic in sample.ts: • Error [2322] (typescript): Type 'string' is not assignable to type 'number'. Location: Line 1, Column 14 to Line 1, Column 19
+valid: No diagnostics found for sample.ts.
+2026-12-26T02:50:34.937Z publishDiagnostics count=1
+2026-12-26T02:50:36.032Z publishDiagnostics count=0
+
+Release check before (exit 1)
+3de8783352c02c0f826c1210775c7b6468602bedfb7ae18500ac1eeca236b70c  <archive>
+web node=v24.22.3 pnpm=12.16.1 dsh=0.3.0-rc.5
+Issues with peer dependencies found
+✕ missing peer typescript
+  Wanted:
+    ^5.8.3:
+      cclsp@0.7.0
+
+Release check after (exit 0)
+7cba387c4d25abe48b8d34a589750a5c6a9464b646b3eaf6056b7864293df686  <archive>
+web node=v24.22.3 pnpm=12.16.1 dsh=0.3.0-rc.5
+No peer dependency issues found
+Installed web from <archive> (AST launcher bytes match)
+web: mcp__ast_grep__search matched one fixture declaration and zero for the negative control
+dsh-tui node=v24.22.3 pnpm=12.16.1 dsh=0.3.0-rc.5
+Installing @deepseek-harness-tui/dsh-tui@0.21.4
+No peer dependency issues found
+Installed dsh-tui from <archive> (AST launcher bytes match)
+dsh-tui: mcp__ast_grep__search matched one fixture declaration and zero for the negative control

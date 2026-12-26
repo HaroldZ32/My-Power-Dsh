@@ -22,8 +22,9 @@ and the `exports` map live in its manifest, so this one command installs every p
 `mpd` preset, the whole skill corpus and the extension root. Nothing else to run, no pack step,
 no copy step. Restart `dsh`, then start a session on the **MPD (Main Working Agent)** preset.
 
-The only entry in `package.json`’s `dependencies` is `@dsh-std/sdk` (`0.1.1-rc.2`). DSH supplies
-the official Agent Teams packages. For a checkout install, run `bun install` once in the repository root.
+MPD requires `@dsh-std/sdk` (`0.1.1-rc.2`). Its optional tools include
+[`cclsp` and its TypeScript peer](../packages/mpd-mcp-lsp/README.md), which install together by default.
+DSH supplies the official Agent Teams packages. For a checkout install, run `bun install` once in the repository root.
 
 ```bash
 cd <repo> && bun install

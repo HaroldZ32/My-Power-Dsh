@@ -21,7 +21,7 @@ cd <repo> && dsh plugin --profile dsh-tui add .    # 终端界面（DSH-TUI）
 语料库以及扩展根目录。没有别的步骤：不需要打包，也不需要复制。重启 `dsh`，然后在
 **MPD（Main Working Agent）** preset 上开启会话。
 
-本套件的 `package.json` 在 `dependencies` 中仅列出 `@dsh-std/sdk`（`0.1.1-rc.2`）。官方 Agent Teams 包由 DSH 提供。从源码安装时，请先在仓库根目录运行一次 `bun install`。
+MPD 依赖 `@dsh-std/sdk`（`0.1.1-rc.2`）。可选工具中的 [`cclsp` 和它所需的 TypeScript](../packages/mpd-mcp-lsp/README.zh-CN.md) 默认一起安装。官方 Agent Teams 包由 DSH 提供。从源码安装时，请先在仓库根目录运行一次 `bun install`。
 
 ```bash
 cd <repo> && bun install

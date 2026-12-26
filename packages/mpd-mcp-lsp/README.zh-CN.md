@@ -13,8 +13,9 @@ serverName `lsp`，stdio）包装。
   （`<root>/.mpd/logs/mpd-mcp-lsp.log`），再在进程内导入 cclsp 的 `bin` 入口。
 - 没有任何 vendored 内容，也没有任何东西再从 `vendor/mcp-src/**` 构建：该快照、已退役的
   `scripts/build-mcp.ts`，以及它产出的 `lsp-daemon` 构建都已删除（de-omo B2 波）。
-- TS/JS 语言服务器无需用户安装：cclsp 依赖 `typescript-language-server`（Apache-2.0），
-  启动器生成的配置直接指向那一份。
+- MPD 的可选工具链会一起安装 `typescript@5.9.3` 和 `cclsp@0.7.0`，满足 `cclsp` 对
+  `typescript@^5.8.3` 的对等依赖要求。`cclsp` 提供 `typescript-language-server`（Apache-2.0），
+  无需在项目中另行安装 TypeScript 即可使用 TypeScript 和 JavaScript 工具。
 - **其他每种语言都由「语言→服务器」目录表接入**（`src/server-catalog.ts`），因此用户侧只需
   安装语言服务器这一步——见[语言服务器（bootstrap）](#语言服务器bootstrap)。
 

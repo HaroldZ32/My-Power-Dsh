@@ -259,7 +259,8 @@
     "@colbymchenry/codegraph": "1.5.0",
     "cclsp": "0.7.0",
     "@cyanheads/git-mcp-server": "2.15.3",
-    "mcp-server-commands": "0.8.2"
+    "mcp-server-commands": "0.8.2",
+    "typescript": "5.9.3"
   },
   "devDependencies": {
     "@typescript/native-preview": "^7.0.0-dev.20260707.2",
