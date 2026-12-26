@@ -31,11 +31,16 @@ evidence/<domain>/<slug>/<timestamp>/{result.json,output.log}
 
 ### Automated reviewer rounds
 
-<!-- The round cap in AGENTS.md §5: at most THREE rounds per automated reviewer on one PR; a FOURTH
-needs the user's explicit decision and is stated here. A finding already fixed and verified is
-resolved silently; a declined one gets one sentence. -->
+<!-- Request GitHub Copilot review and wait for completion before merging (AGENTS.md §5).
+CodeRabbit is optional and never blocks a merge. Copy the optional row for each additional bot
+used or omit it if none. For each finding, record FIXED / STALE / STILL-VALID with file:line evidence.
+A fourth round requires the user's explicit decision. Resolve verified fixes silently and
+explain each declined finding in one sentence. -->
 
-- CodeRabbit rounds: `<n>` of 3 — <one line on where the reconciliation lives; say so here if the cap was raised and why>.
+| Reviewer | Rounds | Findings, decisions and evidence | Reason for any cap increase |
+|---|---|---|---|
+| GitHub Copilot | `<n>` / 3 | | |
+| Other bot (e.g. CodeRabbit, optional) | `<n>` / 3 | | |
 
 ### Bounds — what this evidence does NOT prove
 
@@ -83,10 +88,15 @@ evidence/<domain>/<slug>/<timestamp>/{result.json,output.log}
 
 ### 自动评审轮次
 
-<!-- AGENTS.md §5 的轮次上限：每个自动评审在一个 PR 上最多三轮；第四轮需用户明确决定，并写在这里。
-已修复并验证的评论静默解决；被否决的评论用一句话说明理由。 -->
+<!-- 按 AGENTS.md §5 请求 GitHub Copilot 评审，等评审完成后再合并。
+CodeRabbit 评审可选，不阻塞合并。其他评审机器人各占一行，按需复制可选行，没有则删除。
+逐条标记 FIXED / STALE / STILL-VALID，并附文件路径和行号作为依据。第四轮需用户明确同意。
+已修复且验证通过的意见可直接标记为已解决。对未采纳的意见，逐条用一句话说明理由。 -->
 
-- CodeRabbit 轮次：`<n>` / 3 —— <一行写明对账记录在哪里；若上限被提高，在此说明并给出原因>。
+| 评审机器人 | 轮次 | 评审意见、处理结果及依据 | 如提高轮次上限，请说明原因 |
+|---|---|---|---|
+| GitHub Copilot | `<n>` / 3 | | |
+| 其他机器人（如 CodeRabbit，可选） | `<n>` / 3 | | |
 
 ### 边界 —— 这些证据没有证明什么
 

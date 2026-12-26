@@ -1166,8 +1166,8 @@ memory 行里**唯一**一个归档钩子监听 `mpd_boulder_complete`、`cellwo
 `ignore`（模型撰写的文本，或无信号的人类轮次）。暂存判定式不变（`explicitFlag || signals ≥ 1`）
 所以这一档只描述来源；`ignore` 只对传入生产者文本的调用者可达。
 
-每个自动化评审者（目前是 CodeRabbit，未来任何机器人）对同一个 pull request 最多**三轮**评审。第四轮需要
-用户明确决定，并记录在该 PR 中。
+请先请求 GitHub Copilot 评审，等评审完成后再合并。CodeRabbit 评审可选，不阻塞合并。
+每个评审机器人对同一个 PR 最多评审**三轮**。第四轮需用户明确同意，并记录在该 PR 中。
 
 ## 16. DSH Go App（原生界面）
 

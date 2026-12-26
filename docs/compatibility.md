@@ -337,8 +337,8 @@ bound is that the *page* is a markdown file the host renders, and its content is
   and this page reports them because the target carries them, not because an rc.4 mount was run.
 - **The official DSH-Go checker is not vendored**; without `MPD_DSHGO_KIT` its lane is NOT-PASSED (exit 3),
   which is a declared bound, not a green.
-- **A pending CodeRabbit review or a skipped gate is never a pass** — the release sweep records what actually
-  ran.
+- **A pending GitHub Copilot review or a skipped gate never counts as a pass.** CodeRabbit is
+  optional and never blocks a merge. The release record lists the checks that ran.
 
 ## 7. Where the detail lives
 
