@@ -1,0 +1,56 @@
+{
+  "subject": "PR #133, separate records for every automated reviewer",
+  "finding": "PRRT_kwDOUhNybs7JDAcR",
+  "verifier": "release_gates (independent)",
+  "verdict": "PASS",
+  "basis": [
+    "AGENTS.md sections 4, 5 and 7",
+    "agent-references/git-model.md section 5",
+    "PR #133 Copilot finding and the recorded repair scope"
+  ],
+  "base": "31b95bbe88766980094d9f5250e2e90f0ff4dd32",
+  "path": ".github/PULL_REQUEST_TEMPLATE.md",
+  "hashes": {
+    "baselineTemplateSha256": "f95bba901846f2919facf9e38ac78cb2f14794934d693353164d90ce1b801ca2",
+    "templateSha256": "4f80e4d65c3a5a36a0c43fd8fd6cf345dd81786adf196b12d8354a6c03ad621d",
+    "gitBinaryDiffSha256ExcludingEvidence": "495ec6c375269a40601b0b16f10b1bd7479bb6b304606a2e98646ee689e07691"
+  },
+  "snapshot": {
+    "first": "2026-12-26T05:50:30Z",
+    "settled": "2026-12-26T05:50:32Z",
+    "final": "2026-12-26T05:51:09Z",
+    "unchanged": true
+  },
+  "tools": {
+    "node": "24.22.3",
+    "bun": "1.4.0",
+    "python": "3.14.4",
+    "markdown-it-py": "3.0.0"
+  },
+  "checks": [
+    {
+      "command": "bun run verify:docs",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-docs-parity.ts --self-test",
+      "exit": 0
+    },
+    {
+      "command": "git diff --check 31b95bbe88766980094d9f5250e2e90f0ff4dd32",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-manual-paths.ts",
+      "exit": 0
+    }
+  ],
+  "review": {
+    "baseline": "Each language had a single Copilot bullet. Other reviewers had no dedicated entry.",
+    "method": "Compare all sections outside the two reviewer headings, then render both sections using CommonMark with tables enabled. Remove the optional row, leave it in place and duplicate it for a second extra reviewer. Validate headers, visible cells and the instructions in the Markdown source.",
+    "exit": 0,
+    "result": "Both languages identify required Copilot review and optional CodeRabbit. Each reviewer has a count out of three, a field for findings, decisions and evidence, and a reason for any cap change. Both require explicit consent for a fourth round."
+  },
+  "limits": "Local rendering and policy checks only. No hosted PR rendering, review submission, remote enforcement or thread resolution was tested.",
+  "evidence": "output.log"
+}

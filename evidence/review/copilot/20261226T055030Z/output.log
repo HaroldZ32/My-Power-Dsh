@@ -1,0 +1,16 @@
+Base 31b95bbe88766980094d9f5250e2e90f0ff4dd32
+Template SHA-256 4f80e4d65c3a5a36a0c43fd8fd6cf345dd81786adf196b12d8354a6c03ad621d
+[verify-docs-parity] root=<checkout> pairs=61 failed=0 violations=0 exempt=24 derived=3 links=692 dead=0 — PASS
+[verify-docs-parity self-test] 34/34 checks passed — PASS
+[verify-manual-paths] PASS resolved=167 over-report=69 under-report=79 declared=2 (every audited path exists; the DECLARED anticipatory class is named with its reason and counted apart; the two matcher-error directions above are reported, not merged)
+git diff --check exited 0
+PASS Only .github/PULL_REQUEST_TEMPLATE.md differs from the reviewed commit.
+PASS Only the two reviewer sections changed. English precedes Simplified Chinese.
+CONTROL EN had a single Copilot entry and no separate slot for another reviewer.
+CONTROL ZH had a single Copilot entry and no separate slot for another reviewer.
+PASS EN two reviewer rows, four columns each, separate counts out of three, findings with decisions and evidence, and reasons for each cap change.
+PASS EN wait for Copilot, optional nonblocking CodeRabbit, explicit consent for a fourth round.
+PASS ZH two reviewer rows, four columns each, separate counts out of three, findings with decisions and evidence, and reasons for each cap change.
+PASS ZH wait for Copilot, optional nonblocking CodeRabbit, explicit consent for a fourth round.
+PASS EN Copilot only, one other bot and two other bots all retain four cells per reviewer. All three finding classifications and file/line evidence are required.
+PASS ZH Copilot only, one other bot and two other bots all retain four cells per reviewer. All three finding classifications and file/line evidence are required.
