@@ -1,0 +1,123 @@
+{
+  "verifier": "peercheck",
+  "documents": [
+    "AGENTS.md §§4, 5, 7",
+    "agent-references/verification-flow.md",
+    "docs/compatibility.md §1",
+    "docs/tui.md installation",
+    "packages/mpd-mcp-lsp/README.md",
+    "evidence/dsh-030rc5-tui-0214/terminal/20261226T022541Z/result.json"
+  ],
+  "contract": "A fresh archive installation must satisfy cclsp 0.7.0's TypeScript peer and serve TypeScript LSP requests without a workspace install.",
+  "toolchain": {
+    "node": "24.22.3",
+    "pnpm": "12.16.1",
+    "npm": "11.19.0",
+    "python": "3.14.4"
+  },
+  "isolation": "env -i, fresh HOME, DSH_HOME, TMPDIR and workspace outside the repository. No DSH credentials, existing profile, version exemption or skill approval.",
+  "before": {
+    "verdict": "FAIL",
+    "dev": "f0285ba1761feabfa729bdea6e57469f935d3e04",
+    "archive": "mpd-dsh-mpd-0.22.0.tgz",
+    "archiveSource": "PR #130 archive from 7ee652519159b18d5f8c3c4ccdc23432500341a1",
+    "sha256": "3de8783352c02c0f826c1210775c7b6468602bedfb7ae18500ac1eeca236b70c",
+    "sha256ChecksUtc": [
+      "2026-12-26T02:46:15Z",
+      "2026-12-26T02:46:24Z"
+    ],
+    "dsh": "0.3.0-rc.5",
+    "profile": "dsh-tui",
+    "tui": "0.21.4",
+    "tuiAddExit": 0,
+    "mpdAddExit": 0,
+    "peersExit": 1,
+    "finding": "Missing peer typescript ^5.8.3 required by cclsp@0.7.0.",
+    "mcpExit": 1,
+    "diagnostics": "Could not find a valid TypeScript installation. Both invalid and valid files failed at initialization."
+  },
+  "verdict": "PASS",
+  "after": {
+    "revision": "e50a1353c2a778fca2f9cf0f1f6a04b868d57eb6",
+    "revisionChecksUtc": [
+      "2026-12-26T02:47:19Z",
+      "2026-12-26T02:47:38Z",
+      "2026-12-26T02:47:41Z",
+      "2026-12-26T02:50:43Z"
+    ],
+    "dshGo": "MPD_DSHGO_KIT=.qa-tmp/kit node scripts/verify-dshgo-standard.ts (exit 0, LEGAL)",
+    "pack": "npm pack --quiet --ignore-scripts --pack-destination .qa-tmp/cclsp-typescript-peer",
+    "packExit": 0,
+    "archive": "mpd-dsh-mpd-0.22.0.tgz",
+    "bytes": 12845621,
+    "sha256": "7cba387c4d25abe48b8d34a589750a5c6a9464b646b3eaf6056b7864293df686",
+    "sha256ChecksUtc": [
+      "2026-12-26T02:47:41Z",
+      "2026-12-26T02:50:43Z"
+    ],
+    "profiles": [
+      {
+        "dsh": "0.3.0-rc.5",
+        "profile": "web",
+        "mpdAddExit": 0,
+        "peersExit": 0,
+        "mcpExit": 0,
+        "invalidQueriesUntilTS2322": 3,
+        "correctedDiagnostics": 0
+      },
+      {
+        "dsh": "0.3.0-rc.5",
+        "profile": "dsh-tui",
+        "tui": "0.21.4",
+        "tuiAddExit": 0,
+        "mpdAddExit": 0,
+        "peersExit": 0,
+        "mcpExit": 0,
+        "invalidQueriesUntilTS2322": 1,
+        "correctedDiagnostics": 0
+      },
+      {
+        "dsh": "0.3.0-rc.2",
+        "profile": "dsh-tui",
+        "tui": "0.21.3",
+        "tuiAddExit": 0,
+        "mpdAddExit": 0,
+        "peersExit": 0,
+        "mcpExit": 0,
+        "invalidQueriesUntilTS2322": 2,
+        "correctedDiagnostics": 0
+      }
+    ]
+  },
+  "releaseCheck": {
+    "command": "bash docker/verify-release-tarball.sh <archive> <fresh-output>",
+    "dsh": "0.3.0-rc.5",
+    "originalExit": 1,
+    "originalStoppedAt": "Web pnpm peers check, missing typescript ^5.8.3 for cclsp@0.7.0",
+    "fixedExit": 0,
+    "fixedResult": "Web and TUI 0.21.4 installed with no peer issues. Both boots matched AST launcher bytes and returned one AST fixture match and zero negative matches."
+  },
+  "mcp": {
+    "command": "node \"$DSH_HOME/profiles/<profile>/node_modules/@mpd-dsh/mpd/packages/mpd-mcp-lsp/dist/launch.js\"",
+    "environment": "PATH held Node, /usr/bin and /bin. No tsc, tsserver or typescript-language-server on PATH. require(\"typescript/package.json\") failed from each workspace. The installed cclsp and typescript-language-server both resolved TypeScript 5.9.3 on the fixed archive.",
+    "fixture": {
+      "tsconfig.json": {
+        "compilerOptions": {
+          "strict": true,
+          "noEmit": true
+        },
+        "files": [
+          "sample.ts"
+        ]
+      },
+      "sample.ts": "export const count: number = \"bad\";",
+      "corrected": "export const count: number = 42;"
+    },
+    "protocol": "MCP stdio 2024-11-05, initialize, notifications/initialized, tools/list (12), then tools/call get_diagnostics with absolute file_path for sample.ts. With the same process, wait for TS2322 before writing the correction and repeat the call. Check publishDiagnostics in the launcher log."
+  },
+  "limits": [
+    "Cold-start timing affected get_diagnostics. A first query on Web and the older TUI returned no diagnostics before TypeScript published the error. Repeated the unchanged query after one-second waits, up to three calls. First-call timing remains unreliable.",
+    "Sandbox DNS failures and child-process timeouts required reruns with registry and subprocess access. Every rerun used isolated homes and workspaces. No live model, browser, interactive terminal or session turn. Direct MCP calls on each installed launcher. The release check ran on the host.",
+    "pnpm listed agent skills awaiting approval. No skills were approved."
+  ]
+}

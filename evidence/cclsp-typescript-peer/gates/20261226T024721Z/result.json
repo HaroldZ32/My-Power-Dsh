@@ -1,0 +1,257 @@
+{
+  "verifier": "Independent gates and CI archive verifier",
+  "contract": "Check the cclsp TypeScript runtime peer and host compatibility of the default installation.",
+  "basis": [
+    "AGENTS.md sections 4, 5, 7",
+    "agent-references/verification-flow.md",
+    "agent-references/qa-discipline.md",
+    "skills/dsh-qa/SKILL.md",
+    "docs/compatibility.md",
+    "packages/mpd-mcp-lsp/README.md"
+  ],
+  "candidate": "e50a1353c2a778fca2f9cf0f1f6a04b868d57eb6",
+  "source": {
+    "started": "20261226T024721Z",
+    "settled": "20261226T024723Z",
+    "finished": "20261226T025447Z",
+    "unchanged": true,
+    "files": 1443,
+    "sha256OfFileChecksums": "a43fe7fd9524fcb230111d66a8a04ce5850775d0ded907866c6c438798ccdd92",
+    "method": "SHA-256 of sha256sum output in bytewise filename order for tracked and non-ignored files outside evidence/.",
+    "afterDocker": "20261226T025921Z"
+  },
+  "environment": {
+    "node": "24.22.3",
+    "npm": "11.19.0",
+    "bun": "1.4.0",
+    "dsh": "0.3.0-rc.5",
+    "tui": "0.21.4",
+    "ciPnpm": "11.23.0",
+    "isolation": "Temporary HOME, DSH_HOME and boot workspaces. Empty credential store. No version exemptions."
+  },
+  "checks": [
+    {
+      "command": ".toolchain/node_modules/.bin/bun install --frozen-lockfile --ignore-scripts",
+      "exit": 0
+    },
+    {
+      "command": "bun run verify:gates",
+      "exit": 0
+    },
+    {
+      "command": "bun run verify:manifest",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-plugin-manifest.ts --self-test",
+      "exit": 0
+    },
+    {
+      "command": "bun run verify:comments",
+      "exit": 0
+    },
+    {
+      "command": "bun run verify:docs",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-workflows.ts",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-no-host-override.ts",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/install-profile.ts --dry-run",
+      "exit": 0
+    },
+    {
+      "command": "bun run typecheck",
+      "exit": 0
+    },
+    {
+      "command": "bash docker/verify-release-tarball.sh --self-test",
+      "exit": 0
+    },
+    {
+      "command": ".toolchain/node_modules/.bin/bun test",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/pack-mpd.ts",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-pack-closure.ts",
+      "exit": 0
+    },
+    {
+      "command": "bun run test:qa",
+      "exit": 0
+    },
+    {
+      "command": "bun run verify:gates",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/pack-mpd.ts",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-pack-closure.ts",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-pack-closure.ts --self-test",
+      "exit": 0
+    }
+  ],
+  "runs": "The frozen install and initial gates used a temporary source snapshot. QA, the second gate sweep and the final Bun suite ran in the working tree. Both copies had identical source checksums and passed pack closure.",
+  "environmentRetries": "Initial snapshot checks encountered sandboxed Node subprocesses, missing tracked evidence fixtures, absent Git metadata and a codegraph path exclusion under /tmp. The full checks above ran with the required inputs and subprocess access.",
+  "gates": "11/11. DSH-Go verified all patch paths before excluding the official checker’s string-only patch assumption.",
+  "tests": {
+    "passed": 4477,
+    "failed": 0,
+    "skipped": 6,
+    "skipReasons": "Two tests require SVN tooling, one requires live team state and three require the optional comment detector."
+  },
+  "qa": {
+    "passed": 58,
+    "failed": 0,
+    "skipped": 0
+  },
+  "negativeControl": {
+    "change": "Removed TypeScript from the runtime dependencies of a separate scratch copy.",
+    "command": "node scripts/pack-mpd.ts",
+    "exit": 1,
+    "diagnostic": "The packed manifest lacks the TypeScript dependency of the LSP launcher."
+  },
+  "presets": [
+    {
+      "command": "node skills/dsh-qa/scripts/preset-conformance.ts",
+      "exit": 0,
+      "dsh": "0.3.0-rc.5",
+      "checked": 33,
+      "status": 200,
+      "agentPreset": "mpd",
+      "bootSignatures": [],
+      "negativeControl": "agent-preset/invalid"
+    },
+    {
+      "command": "node skills/dsh-qa/scripts/preset-conformance.ts",
+      "exit": 0,
+      "dsh": "0.3.0-rc.2",
+      "checked": 33,
+      "status": 200,
+      "agentPreset": "mpd",
+      "bootSignatures": [],
+      "negativeControl": "agent-preset/invalid"
+    }
+  ],
+  "archive": {
+    "command": "npm pack --quiet --ignore-scripts --pack-destination <scratch>/pkg",
+    "exit": 0,
+    "filename": "mpd-dsh-mpd-0.22.0.tgz",
+    "sha256": "7cba387c4d25abe48b8d34a589750a5c6a9464b646b3eaf6056b7864293df686",
+    "bytes": 12845621,
+    "repeatFromCheckoutIdentical": true,
+    "profiles": [
+      {
+        "command": "bash docker/verify-release-tarball.sh <archive> <fresh-output>",
+        "exit": 0,
+        "dsh": "0.3.0-rc.5",
+        "profiles": [
+          "web",
+          "dsh-tui"
+        ],
+        "started": "20261226T024820Z",
+        "finished": "20261226T024900Z",
+        "peerIssues": 0,
+        "astGrepMatchesPerProfile": [
+          1,
+          0
+        ]
+      },
+      {
+        "command": "bash docker/verify-release-tarball.sh <archive> <fresh-output> --web-only 0.3.0-rc.4",
+        "exit": 0,
+        "dsh": "0.3.0-rc.4",
+        "profiles": [
+          "web"
+        ],
+        "started": "20261226T024900Z",
+        "finished": "20261226T024912Z",
+        "peerIssues": 0,
+        "astGrepMatchesPerProfile": [
+          1,
+          0
+        ]
+      },
+      {
+        "command": "bash docker/verify-release-tarball.sh <archive> <fresh-output> --web-only 0.3.0-rc.3",
+        "exit": 0,
+        "dsh": "0.3.0-rc.3",
+        "profiles": [
+          "web"
+        ],
+        "started": "20261226T024912Z",
+        "finished": "20261226T024925Z",
+        "peerIssues": 0,
+        "astGrepMatchesPerProfile": [
+          1,
+          0
+        ]
+      }
+    ]
+  },
+  "boundedCoverage": "These checks cover default installs with optional dependencies enabled. The archive smoke test uses AST search. No browser or live model turn was tested.",
+  "dependency": {
+    "cclsp": "0.7.0",
+    "typescript": "5.9.3",
+    "requiredByCclsp": "^5.8.3"
+  },
+  "testRetry": "The initial snapshot omitted evidence/autoproject-refactor/w1b2/activation-head.sha256. After restoring it, one concurrent run saw two refreshes instead of one at packages/mpd-bundle-plugin/test/team-view.test.ts:1425. The final full serial root suite passed. The intermittent extra refresh was not fixed by this change.",
+  "verdict": "PASS for the independent gates, CI archive installs, preset mounts and required credential-free Docker checks.",
+  "docker": {
+    "command": "node scripts/docker-acceptance.ts",
+    "exit": 0,
+    "mode": "source",
+    "source": "git archive",
+    "candidate": "e50a1353c2a778fca2f9cf0f1f6a04b868d57eb6",
+    "rootless": true,
+    "started": "2026-12-26T02:54:55.782Z",
+    "finished": "2026-12-26T02:59:21.173Z",
+    "host": "0.3.0-rc.5",
+    "node": "v24.22.3 (npm 11.19.1)",
+    "ubuntu": "ubuntu 24.04 (Ubuntu 24.04.5 LTS)",
+    "pnpm": "11.23.0",
+    "assertions": {
+      "passed": 165,
+      "failed": 0,
+      "unmeasured": 83
+    },
+    "requiredUnmeasured": [],
+    "userSurface": {
+      "passed": 87,
+      "failed": 0,
+      "unmeasured": 37
+    },
+    "tui": {
+      "passed": 22,
+      "failed": 0,
+      "unmeasured": 0
+    },
+    "complete": false,
+    "unmeasuredGroups": {
+      "qa": 1,
+      "oneclick": 4,
+      "live": 30,
+      "boot": 1,
+      "ui": 10,
+      "userSurface": 37
+    },
+    "bounds": "Credential-free source mode. No browser, one-click Git install or live model turns. Some disabled, optional and preset-owned rows lack individual observations.",
+    "tuiHost": "0.21.4"
+  }
+}
