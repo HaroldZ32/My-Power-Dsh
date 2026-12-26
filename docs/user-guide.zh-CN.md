@@ -9,7 +9,7 @@
 
 ### 一条命令，直接在检出目录中执行
 
-仅使用 Web 版或 DSH 核心时，可选择 `0.3.0-rc.3` 或 `0.3.0-rc.4`，分别对应 2026 年 12 月 18 日 npm 的 `latest` 和 `next` 标签。使用 [TUI `0.21.3`](./tui.zh-CN.md) 时，请指定 DSH `0.3.0-rc.2`。旧版本支持情况见[兼容性矩阵](./compatibility.zh-CN.md)。
+请使用 DSH `0.3.0-rc.5` 和 Node.js `^24.22.3 || >=26.13.1`。如需终端界面，请先安装 [DSH-TUI `0.21.4`](./tui.zh-CN.md)，再将 MPD 添加到 `dsh-tui` 配置中。如果保留 TUI `0.21.3`，请继续使用 DSH `0.3.0-rc.2`。旧版本支持情况见[兼容性矩阵](./compatibility.zh-CN.md)。
 
 ```bash
 cd <repo> && dsh plugin --profile web add .        # Web GUI

@@ -1,0 +1,53 @@
+Selected output from private profiles, pane captures and decoded session events
+DSH 0.3.0-rc.5 / TUI 0.21.4
++ @deepseek-harness-tui/dsh-tui 0.21.4
++ @mpd-dsh/mpd <- <checkout>
+dsh-TUI  v0.21.4
+mpd: team - · plans 0 · workmates 0
+mpd sidebar panel: the host accepted session:act1:team
+Host subagents
+No subagents in the current session
+team DAG
+no team in this session
+MPD board
+agentPreset=mpd cwd=<sandbox>/workspace
+seq=4 /mpd panel -> seq=5 success
+seq=6 /mpd board -> seq=8 success
+seq=7 mpd-tui/board-opened via=command
+dsh-tui exit 0
+
+DSH 0.3.0-rc.2 / TUI 0.21.3
++ @deepseek-harness-tui/dsh-tui 0.21.3
++ @mpd-dsh/mpd <- <checkout>
+dsh-TUI  v0.21.3
+mpd: team - · plans 0 · workmates 0
+mpd sidebar panel: the host accepted session:act1:team
+Host subagents
+No subagents in the current session
+team DAG
+no team in this session
+MPD board
+agentPreset=mpd cwd=<sandbox>/workspace
+seq=4 /mpd panel -> seq=5 success
+seq=6 /mpd board -> seq=8 success
+seq=7 mpd-tui/board-opened via=command
+dsh-tui exit 0
+
+rc.5 checkout link | pnpm peers check | exit 0
+No peer dependency issues found
+
+rc.5 separate tarball install | pnpm peers check | exit 1
+Issues with peer dependencies found
+
+✕ missing peer typescript
+  Wanted:
+    ^5.8.3:
+      cclsp@0.7.0
+
+rc.2 December 18 archive with TUI 0.21.3 | pnpm peers check | exit 1
+Issues with peer dependencies found
+
+✕ missing peer typescript
+  Wanted:
+    ^5.8.3:
+      cclsp@0.7.0

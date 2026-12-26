@@ -1,0 +1,98 @@
+{
+  "verdict": "PASS",
+  "reviewer": "archive (independent installation verifier)",
+  "contract": "R3. Install and boot the MPD archive on DSH 0.3.0-rc.5 Web and DSH-TUI 0.21.4 without version exemptions. Exercise the same archive on Web with rc.4 and rc.3.",
+  "documents": [
+    "AGENTS.md §§4, 5, 7",
+    "docs/compatibility.md §§1–3",
+    "docs/tui.md (installation)",
+    "agent-references/verification-flow.md (evidence retention)"
+  ],
+  "revision": "7ee652519159b18d5f8c3c4ccdc23432500341a1",
+  "revisionChecksUtc": [
+    "20261226T022540Z",
+    "20261226T022552Z",
+    "20261226T022634Z",
+    "20261226T022719Z"
+  ],
+  "toolchain": {
+    "node": "24.22.3",
+    "npm": "11.19.0",
+    "pnpm": "12.16.1",
+    "bun": "1.4.0"
+  },
+  "pack": {
+    "command": "npm pack --quiet --ignore-scripts --pack-destination <scratch>/pkg",
+    "exit": 0,
+    "file": "mpd-dsh-mpd-0.22.0.tgz",
+    "bytes": 12845337,
+    "sha256": "3de8783352c02c0f826c1210775c7b6468602bedfb7ae18500ac1eeca236b70c",
+    "repeatPackUtc": "20261226T022637Z",
+    "repeatPackOutput": "<scratch>/repack",
+    "repeatExit": 0,
+    "sameBytes": true
+  },
+  "testSha256": "1e8974c9cbc78f4a7783e6cbbe6d9c187072df2418d085853933baec4317895b",
+  "environment": "Each install used env -i with fresh HOME, DSH_HOME and TMPDIR, LANG=C.UTF-8, and PATH=$PWD/.qa-tmp/node/node_modules/.bin:$PWD/.qa-tmp/dsh-rc<N>/bin:$PWD/.toolchain/node_modules/.bin:$PATH for DSH release candidate N. No credential or version exemption supplied.",
+  "runs": [
+    {
+      "dsh": "0.3.0-rc.5",
+      "command": "bash docker/verify-release-tarball.sh <archive> <fresh-output>",
+      "startUtc": "20261226T022605Z",
+      "endUtc": "20261226T022628Z",
+      "exit": 0,
+      "astLauncherAndArchiveMatch": true,
+      "astSearchPositiveAndNegative": {
+        "web": [
+          1,
+          0
+        ],
+        "dsh-tui": [
+          1,
+          0
+        ]
+      },
+      "tui": "0.21.4"
+    },
+    {
+      "dsh": "0.3.0-rc.4",
+      "command": "bash docker/verify-release-tarball.sh <archive> <fresh-output> --web-only 0.3.0-rc.4",
+      "startUtc": "20261226T022628Z",
+      "endUtc": "20261226T022635Z",
+      "exit": 0,
+      "astLauncherAndArchiveMatch": true,
+      "astSearchPositiveAndNegative": {
+        "web": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "dsh": "0.3.0-rc.3",
+      "command": "bash docker/verify-release-tarball.sh <archive> <fresh-output> --web-only 0.3.0-rc.3",
+      "startUtc": "20261226T022635Z",
+      "endUtc": "20261226T022643Z",
+      "exit": 0,
+      "astLauncherAndArchiveMatch": true,
+      "astSearchPositiveAndNegative": {
+        "web": [
+          1,
+          0
+        ]
+      }
+    }
+  ],
+  "limits": [
+    "pnpm reported peer dependency issues and agent skills awaiting approval for each MPD install. No skills were approved.",
+    "Credential-free profile boots and MCP calls only. Zero session workspace keys were present. No browser, interactive terminal, model turn or persisted session was tested."
+  ],
+  "negativeControl": {
+    "dsh": "0.3.0-rc.5",
+    "command": "bash docker/verify-release-tarball.sh <archive> <fresh-output> --web-only 0.3.0-rc.4",
+    "exit": 1,
+    "outputFiles": [
+      "tarball.sha256"
+    ]
+  }
+}

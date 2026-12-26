@@ -10,7 +10,7 @@ For the short version, see the [README](../README.md); for how it works inside, 
 
 ### One command, from the checkout
 
-For Web or core use without the TUI, this checkout supports DSH `0.3.0-rc.3` and `0.3.0-rc.4`, tagged `latest` and `next` on npm as of 18 December 2026. With [TUI `0.21.3`](./tui.md), pin DSH `0.3.0-rc.2`. See the [compatibility matrix](./compatibility.md) for older versions.
+Use DSH `0.3.0-rc.5` with Node.js `^24.22.3 || >=26.13.1`. For the terminal, install [DSH-TUI `0.21.4`](./tui.md) before adding MPD to the `dsh-tui` profile. If you keep TUI `0.21.3`, use DSH `0.3.0-rc.2`. See the [compatibility matrix](./compatibility.md) for older versions.
 
 ```bash
 cd <repo> && dsh plugin --profile web add .        # Web GUI

@@ -1,0 +1,118 @@
+{
+  "verdict": "PASS",
+  "scope": "Isolated interactive terminal checks for the requested and previous version pairs, using a local MPD checkout. The separate tarball peer diagnostic failed.",
+  "verifier": "terminal",
+  "revision": "7ee652519159b18d5f8c3c4ccdc23432500341a1",
+  "startedUtc": "2026-12-26T02:25:41Z",
+  "basis": [
+    "AGENTS.md §§4,5,7,8",
+    "agent-references/verification-flow.md",
+    "docs/compatibility.md §1",
+    "docs/tui.md §§2,3",
+    "docs/preset-default.md option 2",
+    "skills/dsh-qa/SKILL.md"
+  ],
+  "toolchain": {
+    "node": "v24.22.3",
+    "tmux": "3.6",
+    "pnpm": "12.16.1"
+  },
+  "commands": [
+    "With env -i, separate fresh HOME, DSH_HOME and workspace cwd per run, put matching dsh and dsh-tui launchers on PATH. Check dsh --version and installed TUI version.",
+    "dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@<tui>",
+    "dsh plugin --profile dsh-tui add <absolute checkout path>",
+    "DSH_TUI_PRESET=mpd DSH_TUI_NO_LAUNCHPAD=1 tmux -S <private socket> -f /dev/null new-session -d -x 168 -y 48 -s verify -c <workspace> 'dsh-tui'",
+    "Capture ANSI with pipe-pane. Esc to skip setup, Enter in Sessions, capture-pane for status, /mpd panel Enter, capture-pane, Esc, /mpd board Enter, capture-pane, Esc, Ctrl+C to quit.",
+    "From checkout, node calls readSessionEvents(DSH_HOME) and assertSessionsSandboxed(DSH_HOME, sandbox) from skills/dsh-qa/scripts/lib. Verify workspace, preset and paired command IDs. Scan ANSI for docs/tui.md §2 crash signatures."
+  ],
+  "bounds": "Explicit opt-in preset, empty workspace, no credentials, version exemptions, live model calls or team execution. Terminal checks used the checkout link. The packaged follow-up only checked install and peers.",
+  "peerDiagnostic": {
+    "command": "pnpm peers check in <DSH_HOME>/profiles/dsh-tui",
+    "checkoutRc5Exit": 0,
+    "tarballRc5": {
+      "verdict": "FAIL",
+      "file": "mpd-dsh-mpd-0.22.0.tgz",
+      "sha256": "3de8783352c02c0f826c1210775c7b6468602bedfb7ae18500ac1eeca236b70c",
+      "setup": "Separate fresh rc.5 profile. Install TUI 0.21.4 then dsh plugin --profile dsh-tui add <absolute tarball path>.",
+      "hostInstallExit": 0,
+      "bundleInstallExit": 0,
+      "peersExit": 1,
+      "missing": "cclsp@0.7.0 requests typescript ^5.8.3",
+      "notice": "pnpm listed agent skills awaiting approval. No action taken."
+    },
+    "priorArchiveComparison": {
+      "priorEvidence": "evidence/dsh-030rc4-tui-0213/archive/20261218T025437Z/result.json",
+      "revision": "78038a2b3f69bf80193a8d31946623577a1088df",
+      "sha256": "6aaea975982c4608d0355dd6aacf9edd6546984f39ef5f5f965258ad34e4d332",
+      "dsh": "0.3.0-rc.2",
+      "tui": "0.21.3",
+      "pnpm": "12.16.1",
+      "hostInstallExit": 0,
+      "bundleInstallExit": 0,
+      "peersExit": 1,
+      "observedUtc": "2026-12-26T02:29:22.617Z",
+      "observation": "Verified the prior tarball hash before and after install. In a separate fresh profile, pnpm peers check produced byte-identical output to rc.5. This reproduces the missing TypeScript peer with the earlier archive under the same current pnpm version."
+    }
+  },
+  "runs": [
+    {
+      "dsh": "0.3.0-rc.5",
+      "tui": "0.21.4",
+      "hostInstallExit": 0,
+      "bundleInstallExit": 0,
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-harness-tui/dsh-tui",
+        "@mpd-dsh/mpd"
+      ],
+      "tuiExit": 0,
+      "ansiBytes": 92778,
+      "crashSignatures": [],
+      "status": true,
+      "panel": true,
+      "board": true,
+      "sessions": 1,
+      "frames": 3,
+      "undecodableLines": 0,
+      "agentPreset": "mpd",
+      "workspaceMatched": true,
+      "isolationKeysChecked": 1,
+      "commands": [
+        "seq=4 /mpd panel -> seq=5 success",
+        "seq=6 /mpd board -> seq=8 success"
+      ],
+      "boardOpenedSeq": 7,
+      "modelTurns": 0
+    },
+    {
+      "dsh": "0.3.0-rc.2",
+      "tui": "0.21.3",
+      "hostInstallExit": 0,
+      "bundleInstallExit": 0,
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-harness-tui/dsh-tui",
+        "@mpd-dsh/mpd"
+      ],
+      "tuiExit": 0,
+      "ansiBytes": 84922,
+      "crashSignatures": [],
+      "status": true,
+      "panel": true,
+      "board": true,
+      "sessions": 1,
+      "frames": 3,
+      "undecodableLines": 0,
+      "agentPreset": "mpd",
+      "workspaceMatched": true,
+      "isolationKeysChecked": 1,
+      "commands": [
+        "seq=4 /mpd panel -> seq=5 success",
+        "seq=6 /mpd board -> seq=8 success"
+      ],
+      "boardOpenedSeq": 7,
+      "modelTurns": 0
+    }
+  ],
+  "finishedUtc": "2026-12-26T02:28:37.087Z"
+}

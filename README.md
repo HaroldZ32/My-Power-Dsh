@@ -135,10 +135,10 @@ added additively, and it becomes your default through *your* action, never the b
 
 ![The Plugins page of the DSH Web GUI after the one install command: @mpd-dsh/mpd listed under Installed with its toggle on.](./docs/assets/images/web-plugins-installed.png)
 
-To track the repository instead of the npm release, or to pin a revision, install from a checkout:
+For the development version, install from a `dev` checkout.
 
 ```bash
-git clone https://github.com/HaroldZ32/My-Power-Dsh.git && cd My-Power-Dsh
+git clone --branch dev https://github.com/HaroldZ32/My-Power-Dsh.git && cd My-Power-Dsh
 bun install                                       # materialize the declared runtime dependencies
 dsh plugin --profile web add .
 ```
@@ -188,9 +188,7 @@ The table lists published releases only.
 | 0.15.0 | 0.2.1-rc.2 | 0.16.1 | previous |
 | 0.14.0 | 0.2.1-rc.2 | 0.16.1 | previous (the harness-0.2.1 adaptation release) |
 
-This checkout defaults to **DSH 0.3.0-rc.2** with **DSH-TUI 0.21.3**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`. TUI 0.21.3 accepts DSH through `0.3.0-rc.2`.
-
-For Web or core use without the TUI, this checkout also supports DSH `0.3.0-rc.3` and `0.3.0-rc.4`, tagged `latest` and `next` on npm as of 18 December 2026.
+This checkout defaults to **DSH 0.3.0-rc.5** for Web, headless and terminal use. Pair it with **DSH-TUI 0.21.4** for the terminal. This pair needs no version exemption. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`.
 
 See the [full compatibility matrix](./docs/compatibility.md).
 
@@ -264,7 +262,7 @@ which is HOME-scoped at `~/.mpd/workmate/`. See
 
 ## Status and known limitations
 
-- **Check the TUI version before upgrading DSH.** Use TUI `0.21.3` with DSH `0.3.0-rc.2`. If you keep TUI `0.21.0`, pair it with DSH `0.3.0-alpha.1`. See the [compatibility matrix](./docs/compatibility.md) for older hosts.
+- **Check the TUI version before upgrading DSH.** Use TUI `0.21.4` for DSH `0.3.0-rc.5`. If you keep TUI `0.21.3`, stay on DSH `0.3.0-rc.2`. See the [compatibility matrix](./docs/compatibility.md) for older hosts.
 - **One capability is missing on the older harness.** `list_agents` is not mounted on `0.2.1-rc.5`: the
   newer harness removed the subpath export the row needed, and a single preset cannot straddle both. See
   [`docs/compatibility.md`](./docs/compatibility.md) §2.

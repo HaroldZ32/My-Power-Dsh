@@ -1,0 +1,55 @@
+Candidate 7ee652519159b18d5f8c3c4ccdc23432500341a1
+[verify-gates] member vendor: exit=0 PASS - 168ms
+[verify-gates] member dist-fresh: exit=0 PASS - 894ms
+[verify-gates] member rows-parity: exit=0 PASS - 125ms
+[verify-gates] member docs-parity: exit=0 PASS - 106ms
+[verify-gates] member preset-conformance: exit=0 PASS - 364ms
+[verify-gates] member plugin-manifest: exit=0 PASS - 2439ms
+[verify-gates] member comment-coverage: exit=0 PASS - 3568ms
+[verify-gates] member graph-model: exit=0 PASS - 985ms
+[verify-gates] member workflows: exit=0 PASS - 66ms
+[verify-gates] member tui-admission: exit=0 PASS - 296ms
+[verify-gates] member dshgo: exit=0 PASS - 152ms
+[verify-gates] PASS - 11/11 member gate(s) green
+[verify-workflows] PASS - every workflow is loadable YAML with a sane job/step shape
+[verify-no-host-override] PASS: every id-target is bundle-owned (0 of 0 collide with the 234 host-declared row ids)
+[tui-admission] self-test PASS: 19/19 arms
+PASS: the result gate rejected an echoed answer and a missing engine
+ 4477 pass
+ 6 skip
+ 0 fail
+Ran 4483 tests across 297 files. [99.55s]
+[test:qa] COMPLETE WITH SKIPS - 57 passed, 1 skipped, 0 failed (58 total)
+[test:qa] PASS - 58 passed, 0 skipped, 0 failed (58 total)
+[tui-admission] arm H.chain:bundle PASS — the host parsed, validated and negotiated dsh-plugin.json to `compatible`
+[tui-admission] arm H.chain:package PASS — the host parsed, validated and negotiated packages/mpd-tui-plugin/dsh-plugin.json to `compatible`
+[tui-admission] REPORT: PASS — 49 arms passed, 1 allowed deviation(s), 5 bound(s).
+TUI 0.21.4 e6502f69d8f4fcccd2775c00c8f7ad07b76313e8
+[tui-spec-conformance] three-way identity reproduced=true
+[tui-spec-conformance] pinned-cli -> status=0
+[tui-spec-conformance] pinned-suite -> status=0
+[tui-spec-conformance] requirements: BASE-STD-001=pass TUI-PKG-001=pass TUI-PKG-002=pass TUI-PRIVATE-001=pass TUI-HOST-001=pass TUI-OBS-001=pass TUI-BACKEND-001=pass TUI-TRUST-001=pass
+[tui-spec-conformance] PASS: pinned inputs digested; suite ran; per-requirement statuses recorded
+TUI 0.21.3 6c1aaa8a280df5fa3b11d00245ea40f2767076a5
+[tui-spec-conformance] three-way identity reproduced=true
+[tui-spec-conformance] pinned-cli -> status=0
+[tui-spec-conformance] pinned-suite -> status=0
+[tui-spec-conformance] requirements: BASE-STD-001=pass TUI-PKG-001=pass TUI-PKG-002=pass TUI-PRIVATE-001=pass TUI-HOST-001=pass TUI-OBS-001=pass TUI-BACKEND-001=pass TUI-TRUST-001=pass
+[tui-spec-conformance] PASS: pinned inputs digested; suite ran; per-requirement statuses recorded
+DSH 0.3.0-rc.1 session 200 agentPreset=mpd negativeControl=agent-preset/invalid
+DSH 0.3.0-rc.2 session 200 agentPreset=mpd negativeControl=agent-preset/invalid
+DSH 0.3.0-rc.3 session 200 agentPreset=mpd negativeControl=agent-preset/invalid
+DSH 0.3.0-rc.4 session 200 agentPreset=mpd negativeControl=agent-preset/invalid
+DSH 0.3.0-rc.5 session 200 agentPreset=mpd negativeControl=agent-preset/invalid
+[verify-pack-closure] ok: 25 dist/index.js row(s) + 0 adopted lib/index.ts row(s) + 4 mcp row(s) of the bundle patch all resolve; 26 PLUGIN_PKGS + 4 MCP_PKGS entries all exist; root assets skills/presets/extensions/templates/docs/agent-references/specs declared and present; CLI validator surface 9 exports in step; packed tree: dist/mpd-package (524 asset files); agent references 2/2; root files 9/9; declared packages 30/30 present in the artifact; content bytes: 672 file(s) compared, 672 identical, 0 drift, 0 expected-after-pack; completeness: 562 declared source file(s) compared, 561 present, 1 declared exemption(s), 0 absent; pack stamp 2026-12-26T02:28:29.891Z (inferred: the newest mtime among the artifact's own files (cpSync gives every copied file the pack's write time)); exemption exercised: packages/mpd-qa-roles-probe/dist/index.js
+[docker-acceptance] candidate=7ee652519159b18d5f8c3c4ccdc23432500341a1 source=git-archive credentialFree=true
+[driver] docker mode: ROOTLESS (["name=seccomp,profile=builtin","name=rootless","name=cgroupns"])
+[record] install.exit=true — one command installed the bundle into the profile
+[record] boot.adapterToolCall=true — an internal tool call through the adapter answered ok
+[record] boot.servesHttp=true — the booted Web app answered 200
+[record] boot.presetMount=true — the gateway created a session with agentPreset=mpd — every row of the mpd preset activated (it refuses on an inactive row)
+[record] tui.mergedPanelOpens=true — the MPD combo (alt+a, sent as tmux M-a from the plain chat state) opened the MERGED panel on a real terminal, and the PRE-KEY capture proves the combo is what opened it: the captured pane carries the merged panel: titleHits=1 subagentHits=2 teamHits=2 subagentMarker=line 7 teamMarker=line 11 header=line 7 emptyState=line 8 (each family must be > 0, pre-key control hits = 0)
+[record] tui.hostDashboardKeyIntact=true — Ctrl+A stayed the HOST's key on this host, as frozen R4 requires wherever the panel seam is present: with the seeded team present it did NOT open MPD's merged panel, and after the team record was removed it still did not. The panel is reached through MPD's own entry points instead (tui.mergedPanelOpens above proves /mpd panel)
+[record] tui.sessionPreset=true — the session the TUI created records agentPreset=mpd (the D10 default, read from the harness's own store)
+[record] tui.laneExit=true — the TUI lane ran to completion with every assertion green
+[driver] ok=true complete=false passed=165 failed=0 null=83
