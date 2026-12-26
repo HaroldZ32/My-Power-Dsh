@@ -1,0 +1,90 @@
+Candidate e387143053808d0aba6eaabdf9fafda70a023d9e
+Release and host pins {"carriers":["0.22.1","0.22.1","0.22.1"],"node":"v24.22.3","bun":"1.4.0","dsh":"0.3.0-rc.5","tui":"0.21.4"}
+[verify-gates] member vendor: exit=0 PASS - 161ms
+[verify-gates] dist-fresh out|   packages/mpd-mcp-codegraph/dist/serve.js — sha-pinned prebuilt vendored at pack time (packages/mpd-mcp-codegraph/README.md) — no local src/
+[verify-gates] dist-fresh out| [verify-dist-fresh] ok: 35/35 targets fresh (each rebuilt twice, byte-identical) — 1 NOT COVERED files listed — 828ms
+[verify-gates] member dist-fresh: exit=0 PASS - 893ms
+[verify-gates] member rows-parity: exit=0 PASS - 132ms
+[verify-gates] member docs-parity: exit=0 PASS - 108ms
+[verify-gates] member preset-conformance: exit=0 PASS - 361ms
+[verify-gates] member plugin-manifest: exit=0 PASS - 2401ms
+[verify-gates] member comment-coverage: exit=0 PASS - 3568ms
+[verify-gates] member graph-model: exit=0 PASS - 965ms
+[verify-gates] member workflows: exit=0 PASS - 64ms
+[verify-gates] member tui-admission: exit=0 PASS - 292ms
+[verify-gates] member dshgo: exit=0 PASS - 152ms
+[verify-gates] PASS - 11/11 member gate(s) green
+ok    version:dsh-plugin.json: version = 0.22.1
+ok    version:dsh-distribution.json: distribution.version = 0.22.1
+ok    component-ref-version: 6 self-urn ref(s) compared against distribution.version 0.22.1, 0 stale
+ok    packed-content: npm pack --dry-run lists 1328 file(s); 0 required path(s) absent; 0 runtime state file(s) leaked
+VERDICT: PASS — the install-time rules and the packaging contract hold.
+scanned 715 TypeScript file(s) of 715 in the source set; inspected 63447 declaration(s); skipped 31299 inline callback(s) as out of family
+VERDICT: PASS — every declaration in the family carries a precise comment and a full signature.
+[verify-manual-paths] PASS resolved=167 over-report=69 under-report=79 declared=2 (every audited path exists; the DECLARED anticipatory class is named with its reason and counted apart; the two matcher-error directions above are reported, not merged)
+[verify-no-host-override] PASS: every id-target is bundle-owned (0 of 0 collide with the 234 host-declared row ids)
+[verify-workflows] audited 3 workflow file(s) under <checkout>/.github/workflows
+[verify-workflows] PASS - every workflow is loadable YAML with a sane job/step shape
+[verify-vendor] PASS - 8 shipped asset(s) fingerprinted, upstream identity not checked
+[repin-vendor] CHECK     : GREEN - lock matches the working tree (drift=0, problems=0)
+[verify-docs-parity] root=<checkout> pairs=61 failed=0 violations=0 exempt=24 derived=3 links=692 dead=0 — PASS
+[install-profile] DRY-RUN done (nothing written); add --yes to actually install, and --dsh-home to override the target
+[dshgo-standard] PIN: PASS — 8 of 8 site readings agree on f36bf91b0736e81ef40c2a7040b2ec337ca1ab40
+[dshgo-standard] CROSS-CHECK: PASSED — PASSED: verdicts agree — official check.mjs exit=1 stops=false (array-patch false negative excluded: the official checker requires a string patch, DSH allows an array and this gate verified every path); this gate stops=false
+[dshgo-standard] RESULT: LEGAL — manifest, views, compatibility, host half and the official cross-check all agree
+[tui-admission] arm R5.allowance ALLOWED-DEVIATION — R5 fails by recorded decision (docs §5.1): the three ~/.mpd roots are written outside ~/.dsh-tui; ALLOWED, never a PASS
+[tui-admission] arm H.host PASS — the installed host @deepseek-harness-tui/dsh-tui 0.21.4 resolved at <checkout>/.qa-tmp/tui214/node_modules/@deepseek-harness-tui/dsh-tui
+[tui-admission] arm H.chain:bundle PASS — the host parsed, validated and negotiated dsh-plugin.json to `compatible`
+[tui-admission] arm H.chain:package PASS — the host parsed, validated and negotiated packages/mpd-tui-plugin/dsh-plugin.json to `compatible`
+[tui-admission] REPORT: PASS — 49 arms passed, 1 allowed deviation(s), 5 bound(s).
+[tui-admission] self-test PASS: 19/19 arms
+[verify-docs-parity self-test] 34/34 checks passed — PASS
+[verify-no-host-override] self-test PASS: 6 arms (clean, offender, TUI-profile offender, falsifiability, vacuous refusal, live tree)
+[dshgo-standard] SELF-TEST PASS — 46 arms (1 clean control + 45 negative controls)
+[verify-law self-test] ok: patch row + dist symbols + refusal vocabulary + decision/row arms
+self-test PASS (including invalid, missing and complete packlists, and an actual npm pack fixture)
+[mpd-ext] --self-test passed (53 checks) [validator: source]
+[mpd-ext] ok
+(skip) svn backend REAL svn CLI: repo create, checkout, commit, log (svn/svnadmin not installed; the real-CLI arms need the Subversion toolchain)
+(skip) both vcs: commits to git and svn (svn/svnadmin not installed; the real-CLI arms need the Subversion toolchain)
+(skip) team-workflow projection (read-only, from the OFFICIAL live readout) > the REAL record of this session's own team projects without a hand-built object
+(skip) binary resolves from toolchain (skipped: detector binary absent — run the installer with --with-comment-checker or set MPD_DSH_COMMENT_CHECKER_BIN)
+(skip) comment file triggers detection (exit 2) (skipped: detector binary absent — run the installer with --with-comment-checker or set MPD_DSH_COMMENT_CHECKER_BIN)
+(skip) clean file passes (exit 0) (skipped: detector binary absent — run the installer with --with-comment-checker or set MPD_DSH_COMMENT_CHECKER_BIN)
+(pass) the pinned cclsp diagnostics refresh after ordinary edits without restarting the MCP session [1367.70ms]
+ 4477 pass
+ 6 skip
+ 0 fail
+ 56354 expect() calls
+Ran 4483 tests across 297 files. [99.68s]
+[test:qa] PASS - 58 passed, 0 skipped, 0 failed (58 total)
+[tui-spec-conformance] three-way identity reproduced=true
+[tui-spec-conformance] pinned-cli -> status=0
+[tui-spec-conformance] pinned-suite -> status=0
+[tui-spec-conformance] requirements: BASE-STD-001=pass TUI-PKG-001=pass TUI-PKG-002=pass TUI-PRIVATE-001=pass TUI-HOST-001=pass TUI-OBS-001=pass TUI-BACKEND-001=pass TUI-TRUST-001=pass
+[tui-spec-conformance] PASS: pinned inputs digested; suite ran; per-requirement statuses recorded
+Preset mount summary: 33 checked, HTTP 200, agentPreset=mpd in both the response and the session header.
+  bootLog: {"ok":true,"signatures":[]}
+  negativeControl: {"ok":true,"code":"agent-preset/invalid","message":"persona (@deepseek-ai/dsh-persona): invalid config:\n  - $.prefix missing required value (at prefix)","mutations":["preset-mpd row: persona prefix: -> text:"],"override":"id-target on preset-mpd via --patch"}
+[preset-conformance] PASS
+[pack-mpd] launcher dependencies: 4 shipped launcher(s) resolve 12 npm package(s), every one declared in the packed manifest
+[verify-pack-closure] ok: 25 dist/index.js row(s) + 0 adopted lib/index.ts row(s) + 4 mcp row(s) of the bundle patch all resolve; 26 PLUGIN_PKGS + 4 MCP_PKGS entries all exist; root assets skills/presets/extensions/templates/docs/agent-references/specs declared and present; CLI validator surface 9 exports in step; packed tree: <checkout>/dist/mpd-package (524 asset files); agent references 2/2; root files 9/9; declared packages 30/30 present in the artifact; content bytes: 672 file(s) compared, 672 identical, 0 drift, 0 expected-after-pack; completeness: 562 declared source file(s) compared, 561 present, 1 declared exemption(s), 0 absent; pack stamp 2026-12-26T04:49:18.787Z (inferred: the newest mtime among the artifact's own files (cpSync gives every copied file the pack's write time)); exemption exercised: packages/mpd-qa-roles-probe/dist/index.js
+[verify-pack-closure] self-test PASS: 43/43 arms
+
+Supplemental check from docs/development.md section 6
+node scripts/verify-docs-parity.ts --root dist/mpd-package
+v0.22.0   [verify-docs-parity] root=dist/mpd-package pairs=57 failed=34 violations=34 exempt=24 derived=3 links=668 dead=33 — FAIL
+base      [verify-docs-parity] root=dist/mpd-package pairs=57 failed=34 violations=34 exempt=24 derived=3 links=682 dead=33 — FAIL
+candidate [verify-docs-parity] root=dist/mpd-package pairs=57 failed=34 violations=34 exempt=24 derived=3 links=682 dead=33 — FAIL
+Sorted violation IDs in all three runs have SHA-256 260a51298d02f46ec2cdf806ed6185016aeca822af37e72faf7ee6c7d28e29d5
+Examples from the shared list
+link-missing:README.md:./docker/ui/
+link-missing:README.md:./packages/mpd-tui-plugin/dsh-plugin.json
+link-missing:docs/mail.md:../packages/mpd-mail-protocol/README.md
+package-no-readme:packages/mpd-graph-core
+package-no-readme:packages/mpd-mail-protocol
+npm pack --dry-run --json includes all four README files
+packages/mpd-graph-core/README.md
+packages/mpd-graph-core/README.zh-CN.md
+packages/mpd-mail-protocol/README.md
+packages/mpd-mail-protocol/README.zh-CN.md

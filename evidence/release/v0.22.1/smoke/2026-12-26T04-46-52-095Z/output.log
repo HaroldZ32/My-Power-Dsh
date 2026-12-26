@@ -1,0 +1,6 @@
+Release verification for e387143053808d0aba6eaabdf9fafda70a023d9e
+2026-12-26T04:46:56.918Z  node skills/dsh-qa/scripts/dual-track-smoke.ts --no-skip  exit 1  missing credentials, DEEPSEEK_API_KEY, absent-credentials, ENOENT
+2026-12-26T04:46:56.598Z  node scripts/pack-mpd.ts  exit 0
+2026-12-26T04:46:56.797Z  node scripts/verify-pack-closure.ts  exit 0
+2026-12-26T04:46:56.921Z  node skills/dsh-qa/scripts/mcp-call.ts --no-skip  exit 1  missing credentials
+Both strict smoke checks reported missing credentials. No live provider or MCP result was demonstrated.

@@ -1,0 +1,22 @@
+Release verification for e387143053808d0aba6eaabdf9fafda70a023d9e
+2026-12-26T04:48:00.851Z  node scripts/verify-dshgo-standard.ts  exit 0
+2026-12-26T04:48:01.004Z  node scripts/verify-plugin-manifest.ts --pack  exit 0
+2026-12-26T04:48:03.153Z  npm pack --quiet --ignore-scripts --pack-destination ../workspace  exit 0
+2026-12-26T04:48:05.231Z  bash docker/verify-release-tarball.sh <private>/workspace/mpd-dsh-mpd-0.22.1.tgz <private>/workspace/smoke  exit 0
+
+a2b6c4a84e44d97708a9a2aa93527c547bc832eec97bab17b40e18e0b60af376  <tarball>
+[WARN] The "workspaces" field in package.json is not supported by pnpm. Create a "pnpm-workspace.yaml" file instead.
+web node=v24.22.3 pnpm=11.23.0 dsh=0.3.0-rc.5
+No peer dependency issues found
+Installed web from <tarball> (AST launcher bytes match)
+web: mcp__ast_grep__search matched one fixture declaration and zero for the negative control
+Isolated session store: 0 workspace key(s) checked
+<tarball>: OK
+[WARN] The "workspaces" field in package.json is not supported by pnpm. Create a "pnpm-workspace.yaml" file instead.
+dsh-tui node=v24.22.3 pnpm=11.23.0 dsh=0.3.0-rc.5
+Installing @deepseek-harness-tui/dsh-tui@0.21.4
+No peer dependency issues found
+Installed dsh-tui from <tarball> (AST launcher bytes match)
+dsh-tui: mcp__ast_grep__search matched one fixture declaration and zero for the negative control
+Isolated session store: 0 workspace key(s) checked
+<tarball>: OK

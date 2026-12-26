@@ -1,0 +1,144 @@
+{
+  "target": "smoke",
+  "version": "0.22.1",
+  "candidate": "e387143053808d0aba6eaabdf9fafda70a023d9e",
+  "stamp": "2026-12-26T04-55-57-473Z",
+  "toolchain": {
+    "node": "v24.22.3",
+    "dsh": "0.3.0-rc.5",
+    "bun": "1.4.0",
+    "pnpm": "11.23.0"
+  },
+  "documents": [
+    "AGENTS.md §§4,5,7,10,11",
+    "agent-references/verification-flow.md",
+    "agent-references/qa-discipline.md",
+    "skills/dsh-qa/SKILL.md"
+  ],
+  "providerPresent": true,
+  "files": 1443,
+  "sourceDigest": "SHA-256 of tracked paths outside evidence in git ls-files order, each followed by NUL, file SHA-256 in hex, then LF.",
+  "measurements": {
+    "first": {
+      "utc": "2026-12-26T04:55:57.556Z",
+      "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8",
+      "revision": "e387143053808d0aba6eaabdf9fafda70a023d9e"
+    },
+    "start": {
+      "utc": "2026-12-26T04:56:01.513Z",
+      "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8",
+      "revision": "e387143053808d0aba6eaabdf9fafda70a023d9e"
+    },
+    "end": {
+      "utc": "2026-12-26T04:57:54.837Z",
+      "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8",
+      "revision": "e387143053808d0aba6eaabdf9fafda70a023d9e"
+    },
+    "settled": true
+  },
+  "runs": [
+    {
+      "lane": "dual-track-smoke",
+      "before": {
+        "utc": "2026-12-26T04:55:57.858Z",
+        "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8"
+      },
+      "after": {
+        "utc": "2026-12-26T04:56:19.350Z",
+        "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8"
+      },
+      "actual": {
+        "started": "2026-12-26T04:56:02.315Z",
+        "finished": "2026-12-26T04:56:19.307Z",
+        "command": "node skills/dsh-qa/scripts/dual-track-smoke.ts --no-skip",
+        "exit": 0,
+        "signal": null,
+        "markers": [],
+        "outputSha256": "be31b165c711f63ffddea9264a9a5c5c6075ceffa016ad8df09db00681bd527e"
+      }
+    },
+    {
+      "lane": "mcp-call",
+      "before": {
+        "utc": "2026-12-26T04:55:57.968Z",
+        "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8"
+      },
+      "after": {
+        "utc": "2026-12-26T04:57:54.068Z",
+        "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8"
+      },
+      "pack": {
+        "started": "2026-12-26T04:56:01.979Z",
+        "finished": "2026-12-26T04:56:02.185Z",
+        "command": "node scripts/pack-mpd.ts",
+        "exit": 0,
+        "signal": null,
+        "markers": [],
+        "outputSha256": "ac2afc8d3cfbb102838b313316a94c1360e365afd4985d1c92eae06def0444a7"
+      },
+      "closure": {
+        "started": "2026-12-26T04:56:02.185Z",
+        "finished": "2026-12-26T04:56:02.314Z",
+        "command": "node scripts/verify-pack-closure.ts",
+        "exit": 0,
+        "signal": null,
+        "markers": [],
+        "outputSha256": "8672049159c4dbf9ec524fa6c3ac80311be2c786c315275358cfef8e457bb3e5"
+      },
+      "actual": {
+        "started": "2026-12-26T04:56:02.318Z",
+        "finished": "2026-12-26T04:57:54.028Z",
+        "command": "node skills/dsh-qa/scripts/mcp-call.ts --no-skip",
+        "exit": 0,
+        "signal": null,
+        "markers": [],
+        "outputSha256": "5e075fdb74ae6a7a1c15ef2e740073b57b673530e35abfdd142cc1f4ccac3b9a"
+      }
+    }
+  ],
+  "verifier": "release_live",
+  "records": [
+    {
+      "provider": "deepseek",
+      "ok": true,
+      "durationMs": 8948,
+      "exit": 0,
+      "hasToolEvidence": true,
+      "matched": [
+        "bash"
+      ],
+      "sha256": "138af954aa1bb4391d35daff9e5814c3eda89e16815d0323a3168330cfd721df"
+    },
+    {
+      "provider": "deepseek-official",
+      "ok": true,
+      "durationMs": 7965,
+      "exit": 0,
+      "hasToolEvidence": true,
+      "matched": [
+        "bash"
+      ],
+      "sha256": "35544bf0712a3e1dc47d0d9b2a6a0e960d7c1a93c041bff767ba228c5b7b496b"
+    },
+    {
+      "ok": true,
+      "durationMs": 111632,
+      "enumExit": 0,
+      "hasAstGrep": true,
+      "hasLsp": true,
+      "recordedToolCount": 127,
+      "callExit": 0,
+      "tool": "mcp__ast_grep__search",
+      "called": true,
+      "succeeded": true,
+      "resultHasFixtureLine": true,
+      "resultHasBinaryNotFound": false,
+      "cclsp": true,
+      "sha256": "15ffc573d805c74f6daf44d6a188237e43df34330a1972e2ae6a23d1523d6efb"
+    }
+  ],
+  "verdict": "PASS",
+  "isolation": "Each run used a private candidate archive, private HOME, temporary DSH_HOME, separate session workspace and sandboxed settings. The authorized one-time QA bootstrap supplied the DeepSeek key to the live cases. No personal home was passed to a case. Sandbox credential and settings copies were removed after the commands.",
+  "retryOf": "evidence/release/v0.22.1/smoke/2026-12-26T04-46-52-095Z",
+  "bounds": "The harness recorded successful bash results on both routes. MCP offered AST and LSP tools. Only the AST search tool has a fixture result in this case. The original case reports are represented by SHA-256 digests and selected observations."
+}
