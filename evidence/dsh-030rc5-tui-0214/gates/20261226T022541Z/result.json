@@ -1,0 +1,340 @@
+{
+  "subject": "DSH 0.3.0-rc.5 and DSH-TUI 0.21.4 compatibility",
+  "verifier": "Independent verifier",
+  "basis": [
+    "AGENTS.md sections 4, 5, 7",
+    "docs/compatibility.md",
+    "docs/tui-admission.md",
+    "agent-references/verification-flow.md",
+    "agent-references/qa-discipline.md",
+    "skills/dsh-qa/SKILL.md"
+  ],
+  "candidate": "7ee652519159b18d5f8c3c4ccdc23432500341a1",
+  "base": "53a7971f58302f4d3e4f27eadec882c12377f37e",
+  "snapshot": {
+    "started": "20261226T022541Z",
+    "settled": "20261226T022543Z",
+    "finished": "20261226T022830Z",
+    "changedFiles": 36,
+    "gitBinaryDiffSha256ExcludingEvidence": "545ce52d8df906f6e8831e65e721161cc30554d5d9578faed41e43afa0902f2c",
+    "unchanged": true,
+    "postDocker": "20261226T023304Z"
+  },
+  "environment": {
+    "node": "24.22.3",
+    "bun": "1.4.0",
+    "pnpm": "12.16.1",
+    "dsh": "0.3.0-rc.5",
+    "tui": "0.21.4",
+    "isolation": "Temporary HOME, DSH_HOME and boot workspaces, empty version-1 credential store, no version exemptions."
+  },
+  "verdict": "PASS for gates, admission, conformance, preset mounts, pack closure and required credential-free Docker checks.",
+  "gates": [
+    {
+      "command": "bun run verify:gates",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-workflows.ts",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-manual-paths.ts",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-no-host-override.ts",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-tui-admission.ts --self-test",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/docker-e2e.ts --self-test",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/docker-acceptance.ts --self-test",
+      "exit": 0
+    },
+    {
+      "command": "bash -n docker/verify-release-tarball.sh",
+      "exit": 0
+    },
+    {
+      "command": "bash -n docker/tui-lane.sh",
+      "exit": 0
+    },
+    {
+      "command": "bash -n docker/entrypoint.sh",
+      "exit": 0
+    },
+    {
+      "command": "bash -n docker/ui/entrypoint.sh",
+      "exit": 0
+    },
+    {
+      "command": "bash docker/verify-release-tarball.sh --self-test",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/install-profile.ts --dry-run",
+      "exit": 0
+    },
+    {
+      "command": "bun run typecheck",
+      "exit": 0
+    },
+    {
+      "command": ".toolchain/node_modules/.bin/bun test",
+      "exit": 0
+    },
+    {
+      "command": "bun run test:qa",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/pack-mpd.ts",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-pack-closure.ts",
+      "exit": 0
+    }
+  ],
+  "static": "11/11 passed. The DSH-Go cross-check excludes the official checker's string-only patch assumption after verifying every array entry. The check.mjs blob matched upstream f36bf91b0736e81ef40c2a7040b2ec337ca1ab40.",
+  "tests": {
+    "passed": 4477,
+    "skipped": 6,
+    "failed": 0,
+    "skips": [
+      "Two SVN tests without SVN tooling",
+      "One live team workspace test",
+      "Three optional comment-detector tests without its executable"
+    ]
+  },
+  "qa": {
+    "passed": 58,
+    "skipped": 0,
+    "failed": 0,
+    "initialRun": "57 passed, 1 skipped due to a missing distribution fixture. Repeated the full suite and packaging with T-Auto/dsh-distribution@7749488ae4b30e346d79e3b6484903f37cd5b1eb."
+  },
+  "presets": {
+    "command": "node skills/dsh-qa/scripts/preset-conformance.ts",
+    "mounts": [
+      {
+        "dsh": "0.3.0-rc.1",
+        "exit": 0,
+        "checked": 33,
+        "sessionStatus": 200,
+        "agentPreset": "mpd",
+        "bootSignatures": [],
+        "negativeControl": "agent-preset/invalid"
+      },
+      {
+        "dsh": "0.3.0-rc.2",
+        "exit": 0,
+        "checked": 33,
+        "sessionStatus": 200,
+        "agentPreset": "mpd",
+        "bootSignatures": [],
+        "negativeControl": "agent-preset/invalid"
+      },
+      {
+        "dsh": "0.3.0-rc.3",
+        "exit": 0,
+        "checked": 33,
+        "sessionStatus": 200,
+        "agentPreset": "mpd",
+        "bootSignatures": [],
+        "negativeControl": "agent-preset/invalid"
+      },
+      {
+        "dsh": "0.3.0-rc.4",
+        "exit": 0,
+        "checked": 33,
+        "sessionStatus": 200,
+        "agentPreset": "mpd",
+        "bootSignatures": [],
+        "negativeControl": "agent-preset/invalid"
+      },
+      {
+        "dsh": "0.3.0-rc.5",
+        "exit": 0,
+        "checked": 33,
+        "sessionStatus": 200,
+        "agentPreset": "mpd",
+        "bootSignatures": [],
+        "negativeControl": "agent-preset/invalid"
+      }
+    ]
+  },
+  "admission": {
+    "command": "node scripts/verify-tui-admission.ts --host-dir <installed TUI>",
+    "negotiation": [
+      {
+        "dshPeers": "0.3.0-rc.1",
+        "tui": "0.21.1",
+        "exit": 0,
+        "passed": 49,
+        "bundle": "compatible",
+        "plugin": "compatible"
+      },
+      {
+        "dshPeers": "0.3.0-rc.1",
+        "tui": "0.21.2",
+        "exit": 0,
+        "passed": 49,
+        "bundle": "compatible",
+        "plugin": "compatible"
+      },
+      {
+        "dshPeers": "0.3.0-rc.2",
+        "tui": "0.21.3",
+        "exit": 0,
+        "passed": 49,
+        "bundle": "compatible",
+        "plugin": "compatible"
+      },
+      {
+        "dshPeers": "0.3.0-rc.2",
+        "tui": "0.21.4",
+        "exit": 0,
+        "passed": 49,
+        "bundle": "compatible",
+        "plugin": "compatible"
+      },
+      {
+        "dshPeers": "0.3.0-rc.3",
+        "tui": "0.21.4",
+        "exit": 0,
+        "passed": 49,
+        "bundle": "compatible",
+        "plugin": "compatible"
+      },
+      {
+        "dshPeers": "0.3.0-rc.4",
+        "tui": "0.21.4",
+        "exit": 0,
+        "passed": 49,
+        "bundle": "compatible",
+        "plugin": "compatible"
+      },
+      {
+        "dshPeers": "0.3.0-rc.5",
+        "tui": "0.21.4",
+        "exit": 0,
+        "passed": 49,
+        "bundle": "compatible",
+        "plugin": "compatible"
+      }
+    ],
+    "bounds": "Static host negotiation only. Each report marks one R5 deviation and five bounds. No terminal or marketplace certification follows from this gate."
+  },
+  "conformance": {
+    "command": "bun skills/dsh-qa/scripts/tui-spec-conformance.ts --no-skip",
+    "profiles": "ccch1mneyyy/dsh-TUI/tui-profile",
+    "std": "T-Auto/dsh-std@614dfa1ac168db79fcf4577cf0ebb34e2e3b944b",
+    "specs": [
+      {
+        "tui": "0.21.4",
+        "commit": "e6502f69d8f4fcccd2775c00c8f7ad07b76313e8",
+        "verifiedGitBlobs": 104,
+        "exit": 0,
+        "suiteComplete": true,
+        "identityFiles": 9,
+        "passed": [
+          "BASE-STD-001",
+          "TUI-PKG-001",
+          "TUI-PKG-002",
+          "TUI-PRIVATE-001",
+          "TUI-HOST-001",
+          "TUI-OBS-001",
+          "TUI-BACKEND-001",
+          "TUI-TRUST-001"
+        ]
+      },
+      {
+        "tui": "0.21.3",
+        "commit": "6c1aaa8a280df5fa3b11d00245ea40f2767076a5",
+        "verifiedGitBlobs": 104,
+        "exit": 0,
+        "suiteComplete": true,
+        "identityFiles": 9,
+        "passed": [
+          "BASE-STD-001",
+          "TUI-PKG-001",
+          "TUI-PKG-002",
+          "TUI-PRIVATE-001",
+          "TUI-HOST-001",
+          "TUI-OBS-001",
+          "TUI-BACKEND-001",
+          "TUI-TRUST-001"
+        ]
+      }
+    ]
+  },
+  "packClosure": "672 byte comparisons identical, 0 drift, 0 expected-after-pack, 0 missing. One declared exemption for the QA roles probe.",
+  "docker": {
+    "command": "node scripts/docker-acceptance.ts",
+    "candidate": "7ee652519159b18d5f8c3c4ccdc23432500341a1",
+    "exit": 0,
+    "rootless": true,
+    "ubuntu": "ubuntu 24.04 (Ubuntu 24.04.5 LTS)",
+    "source": "git archive",
+    "mode": "source",
+    "dsh": "0.3.0-rc.5",
+    "tui": "0.21.4",
+    "node": "v24.22.3 (npm 11.19.1)",
+    "pnpm": "11.23.0",
+    "startedAt": "2026-12-26T02:28:40.000Z",
+    "finishedAt": "2026-12-26T02:33:01.616Z",
+    "complete": false,
+    "summary": {
+      "total": 248,
+      "passed": 165,
+      "failed": 0,
+      "unmeasured": 83,
+      "missingRequired": []
+    },
+    "unmeasuredByGroup": {
+      "qa": 1,
+      "oneclick": 4,
+      "live": 30,
+      "boot": 1,
+      "ui": 10,
+      "userSurface": 37
+    },
+    "tuiPassed": [
+      "tui.hostInstall",
+      "tui.pluginAddHost",
+      "tui.pluginAddBundle",
+      "tui.compose",
+      "tui.presetPreference",
+      "tui.presetRow",
+      "tui.mpdTuiRow",
+      "tui.agentTeamRows",
+      "tui.mergedPanelOpens",
+      "tui.mergedPanelOrder",
+      "tui.hostDashboardKeyIntact",
+      "tui.noDirectTuiSeam",
+      "tui.boot",
+      "tui.noFatalSignatures",
+      "tui.sessionPreset",
+      "tui.teamSceneOtherSessionInvisible",
+      "tui.teamFixtureBound",
+      "tui.teamSceneOpened",
+      "tui.teamGraphDrawn",
+      "tui.teamGraphEdges",
+      "tui.teamGraphContent",
+      "tui.laneExit"
+    ],
+    "userSurface": {
+      "passed": 87,
+      "failed": 0,
+      "unmeasured": 37
+    },
+    "bounds": "Credential-free source install. No browser, live model turns or one-click Git resolver. Some disabled, optional or preset-owned rows have no separate observation."
+  }
+}
