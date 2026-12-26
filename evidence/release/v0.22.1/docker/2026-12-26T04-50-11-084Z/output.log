@@ -1,0 +1,21 @@
+Release verification for e387143053808d0aba6eaabdf9fafda70a023d9e
+2026-12-26T04:50:16.105Z  node scripts/pack-mpd.ts  exit 0
+2026-12-26T04:50:16.324Z  node scripts/verify-pack-closure.ts  exit 0
+2026-12-26T04:50:16.459Z  node scripts/docker-e2e.ts --mode source --require-docker --live  exit 3  DEEPSEEK_API_KEY
+2026-12-26T04:50:16.108Z  node scripts/pack-mpd.ts  exit 0
+2026-12-26T04:50:16.325Z  node scripts/verify-pack-closure.ts  exit 0
+2026-12-26T04:50:16.461Z  node scripts/docker-e2e.ts --mode oneclick --require-docker --live --spec github:HaroldZ32/My-Power-Dsh#e387143053808d0aba6eaabdf9fafda70a023d9e  exit 3  DEEPSEEK_API_KEY
+2026-12-26T04:50:16.462Z  node scripts/docker-acceptance.ts  exit 0  DEEPSEEK_API_KEY, missing credentials
+2026-12-26T04:50:16.110Z  node scripts/pack-mpd.ts  exit 0
+2026-12-26T04:50:16.321Z  node scripts/verify-pack-closure.ts  exit 0
+2026-12-26T04:50:16.464Z  node scripts/docker-e2e.ts --mode oneclick --no-browser --require-docker --spec github:HaroldZ32/My-Power-Dsh#e387143053808d0aba6eaabdf9fafda70a023d9e  exit 0  DEEPSEEK_API_KEY, missing credentials
+source  Provider key absent. The live driver stopped before building a container.
+oneclick  Provider key absent. The live driver stopped before building a container.
+acceptance  2026-12-26T04-50-16Z  PASS  165 true  0 false  83 null  248 total
+  Ubuntu 24.04  DSH 0.3.0-rc.5  TUI 0.21.4  bundle 0.22.1  mpd session preset true  required missing 0  required unmeasured 0
+  14b  87 true  34 of 71 rows witnessed  37 named bounds
+oneclick-dry  2026-12-26T04-50-16Z  PASS  164 true  0 false  84 null  248 total
+  Ubuntu 24.04  DSH 0.3.0-rc.5  TUI 0.21.4  bundle 0.22.1  mpd session preset true  required missing 0  required unmeasured 0
+  14b  87 true  34 of 71 rows witnessed  37 named bounds
+Measured container overlap 328732 ms for acceptance, oneclick-dry
+Overall FAIL

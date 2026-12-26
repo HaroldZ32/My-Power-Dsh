@@ -18,7 +18,7 @@
 三个词各只有一个含义。**保证**意味着本仓库里有检查真正演练过它。**降级**意味着在缺少该能力的宿主上，
 有写明的兜底接手。**不可用**意味着该能力在那台宿主上就是不存在，本页不会假装它存在。
 
-当前源码默认搭配 **DSH 0.3.0-rc.5** 和 **DSH-TUI 0.21.4**。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。
+MPD 0.22.1 默认搭配 **DSH 0.3.0-rc.5** 和 **DSH-TUI 0.21.4**。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。
 [DSH-TUI 0.21.4](https://github.com/ccch1mneyyy/dsh-TUI/releases/tag/v0.21.4) 的 DSH 对等依赖新增了 `0.3.0-rc.3`、`0.3.0-rc.4` 和 `0.3.0-rc.5`。按以上版本安装无需豁免。
 
 如果保留 TUI `0.21.3`，请搭配 DSH `0.3.0-rc.2`，这是它声明支持的最高 DSH 版本。Web 和无界面模式仍支持 DSH `0.3.0-rc.3` 和 `0.3.0-rc.4`。
@@ -295,7 +295,9 @@ resolution.”* 这段措辞在 `0.2.1-rc.5` 与 `0.2.2-rc.1` 上完全相同，
 
 ## 7. 细节在哪里
 
-[`../CHANGELOG.md`](../CHANGELOG.md) 记录了 `0.22.0` 的变更。该版本搭配 DSH 0.3.0-alpha.1 与 TUI 0.21.0 的验证记录位于 `evidence/dsh-030rc1-tui-021/`。早期版本的测量记录见
+[`../CHANGELOG.md`](../CHANGELOG.md) 记录了 `0.22.1` 的变更。DSH 0.3.0-rc.5 与 TUI 0.21.4 的宿主验证记录位于 `evidence/dsh-030rc5-tui-0214/`。修复 TypeScript 对等依赖后，依赖检查和诊断功能的验证记录位于 `evidence/cclsp-typescript-peer/profiles/`。
+
+MPD 0.22.0 搭配 DSH 0.3.0-alpha.1 与 TUI 0.21.0 的验证记录位于 `evidence/dsh-030rc1-tui-021/`。早期版本的测量记录见
 `evidence/upstream/0.2.2/2026-11-07T05-45Z/` 下的实测证据包（挂载、路由、行对齐、`0.19.0` 协商探针与
 批量 API 发现）以及旁边的门禁记录。DSH-Go 标准见
 [`dsh-go-standard.zh-CN.md`](dsh-go-standard.zh-CN.md)；TUI 车道见 [`tui.zh-CN.md`](tui.zh-CN.md) 与

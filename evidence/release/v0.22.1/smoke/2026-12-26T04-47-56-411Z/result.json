@@ -1,0 +1,119 @@
+{
+  "target": "smoke",
+  "version": "0.22.1",
+  "candidate": "e387143053808d0aba6eaabdf9fafda70a023d9e",
+  "stamp": "2026-12-26T04-47-56-411Z",
+  "toolchain": {
+    "node": "v24.22.3",
+    "dsh": "0.3.0-rc.5",
+    "bun": "1.4.0",
+    "pnpm": "11.23.0",
+    "npm": "11.19.0",
+    "tui": "0.21.4"
+  },
+  "documents": [
+    "AGENTS.md §§4,5,7,10,11",
+    "agent-references/verification-flow.md",
+    ".github/workflows/publish.yml"
+  ],
+  "providerPresent": false,
+  "files": 1443,
+  "measurements": {
+    "first": {
+      "utc": "2026-12-26T04:47:56.492Z",
+      "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8",
+      "revision": "e387143053808d0aba6eaabdf9fafda70a023d9e"
+    },
+    "start": {
+      "utc": "2026-12-26T04:48:00.333Z",
+      "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8",
+      "revision": "e387143053808d0aba6eaabdf9fafda70a023d9e"
+    },
+    "end": {
+      "utc": "2026-12-26T04:48:39.797Z",
+      "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8",
+      "revision": "e387143053808d0aba6eaabdf9fafda70a023d9e"
+    },
+    "settled": true
+  },
+  "runs": [
+    {
+      "lane": "tarball",
+      "before": {
+        "utc": "2026-12-26T04:47:56.791Z",
+        "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8"
+      },
+      "after": {
+        "utc": "2026-12-26T04:48:39.762Z",
+        "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8"
+      },
+      "steps": [
+        {
+          "started": "2026-12-26T04:48:00.851Z",
+          "finished": "2026-12-26T04:48:01.004Z",
+          "command": "node scripts/verify-dshgo-standard.ts",
+          "exit": 0,
+          "signal": null,
+          "markers": [],
+          "outputSha256": "f1576f0b91091b1064ae76eb78cf3a7feedc94a92dde789817a040756696f719"
+        },
+        {
+          "started": "2026-12-26T04:48:01.004Z",
+          "finished": "2026-12-26T04:48:03.153Z",
+          "command": "node scripts/verify-plugin-manifest.ts --pack",
+          "exit": 0,
+          "signal": null,
+          "markers": [],
+          "outputSha256": "61191a80b5866d9ebe4f1c2bfe991c2f466bbf889714418f09461be805192f88"
+        },
+        {
+          "started": "2026-12-26T04:48:03.153Z",
+          "finished": "2026-12-26T04:48:05.221Z",
+          "command": "npm pack --quiet --ignore-scripts --pack-destination ../workspace",
+          "exit": 0,
+          "signal": null,
+          "markers": [],
+          "outputSha256": "98ec0dc7145890c7cd51ba02a634c253449a306ee305444d3362108aa18c717a"
+        },
+        {
+          "started": "2026-12-26T04:48:05.231Z",
+          "finished": "2026-12-26T04:48:39.712Z",
+          "command": "bash docker/verify-release-tarball.sh <private>/workspace/mpd-dsh-mpd-0.22.1.tgz <private>/workspace/smoke",
+          "exit": 0,
+          "signal": null,
+          "markers": [],
+          "outputSha256": "c07a4ecb02f1080e9afec21eff2c75a1e06402728431d4d5034735a89a19a271"
+        }
+      ],
+      "sha256": "a2b6c4a84e44d97708a9a2aa93527c547bc832eec97bab17b40e18e0b60af376",
+      "bytes": 12845925,
+      "afterSHA": "a2b6c4a84e44d97708a9a2aa93527c547bc832eec97bab17b40e18e0b60af376"
+    }
+  ],
+  "sourceDigest": "SHA-256 of tracked paths outside evidence in git ls-files order, each followed by NUL, file SHA-256 in hex, then LF.",
+  "verifier": "release_live",
+  "verdict": "PASS",
+  "scope": "Supplemental local npm tarball installation and direct AST search in Web and TUI profiles",
+  "profiles": [
+    {
+      "profile": "web",
+      "noPeerIssues": true,
+      "launcherBytesMatch": true,
+      "tool": "mcp__ast_grep__search",
+      "fixtureMatches": 1,
+      "controlMatches": 0,
+      "ok": true
+    },
+    {
+      "profile": "dsh-tui",
+      "noPeerIssues": true,
+      "launcherBytesMatch": true,
+      "tool": "mcp__ast_grep__search",
+      "fixtureMatches": 1,
+      "controlMatches": 0,
+      "ok": true
+    }
+  ],
+  "isolation": "The pack ran in a private candidate archive with a private HOME, DSH_HOME and temporary directory. The install check used two fresh profiles. No live provider key was forwarded.",
+  "bounds": "This supplementary check covers local package installation, peer checks and direct tool calls. Each profile reported zero session workspace keys. It provides no live model, Docker or npm publication result. The DSH-Go checker was supplied from the shared QA kit directory. Its upstream Git revision was not independently measured here."
+}

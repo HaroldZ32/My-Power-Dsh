@@ -1,0 +1,9 @@
+Release verification for e387143053808d0aba6eaabdf9fafda70a023d9e
+2026-12-26T04:56:02.315Z  node skills/dsh-qa/scripts/dual-track-smoke.ts --no-skip  exit 0
+2026-12-26T04:56:01.979Z  node scripts/pack-mpd.ts  exit 0
+2026-12-26T04:56:02.185Z  node scripts/verify-pack-closure.ts  exit 0
+2026-12-26T04:56:02.318Z  node skills/dsh-qa/scripts/mcp-call.ts --no-skip  exit 0
+deepseek  exit 0  recorded bash call with successful tool result  8948 ms
+deepseek-official  exit 0  recorded bash call with successful tool result  7965 ms
+MCP  offered 127 tools including AST Grep and LSP  cclsp dependency present  mcp__ast_grep__search returned fixture line  111632 ms
+Both DeepSeek routes and the MCP smoke passed.

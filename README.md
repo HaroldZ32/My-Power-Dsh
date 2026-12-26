@@ -2,10 +2,10 @@
 
 **English** | [中文](./README.zh-CN.md)
 
-[![Version](https://img.shields.io/badge/version-0.22.0-blue.svg)](https://github.com/HaroldZ32/My-Power-Dsh/releases)
+[![Version](https://img.shields.io/badge/version-0.22.1-blue.svg)](https://github.com/HaroldZ32/My-Power-Dsh/releases)
 [![npm](https://img.shields.io/badge/npm-%40mpd--dsh%2Fmpd-CB3837.svg)](https://www.npmjs.com/package/@mpd-dsh/mpd)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE.md)
-[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.3.0--rc.2-4B32C3.svg)](#acknowledgements)
+[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.3.0--rc.5-4B32C3.svg)](#acknowledgements)
 [![Platforms](https://img.shields.io/badge/platforms-Web%20GUI%20%7C%20DSH--TUI-informational.svg)](#one-plugin-two-surfaces)
 [![Runtime](https://img.shields.io/badge/runtime-Bun%201.4.0-black.svg)](https://bun.sh)
 [![Gates](https://github.com/HaroldZ32/My-Power-Dsh/actions/workflows/gates.yml/badge.svg)](https://github.com/HaroldZ32/My-Power-Dsh/actions/workflows/gates.yml)
@@ -120,7 +120,7 @@ dsh plugin --profile web add @mpd-dsh/mpd
 dsh plugin --profile dsh-tui add @mpd-dsh/mpd
 ```
 
-Once v0.22.0 is available on npm, use `@mpd-dsh/mpd@0.22.0` in either command to pin this release.
+Once v0.22.1 is available on npm, use `@mpd-dsh/mpd@0.22.1` in either command to pin this release.
 
 Then restart `dsh` and start a session on the **MPD (Main Working Agent)** preset. To uninstall:
 
@@ -161,11 +161,10 @@ supported harness range in `engines.dsh`. The `compat.hosts` lists in
 [`packages/mpd-tui-plugin/dsh-plugin.json`](./packages/mpd-tui-plugin/dsh-plugin.json)
 declare which TUI hosts the bundle admits. Pin both hosts to the versions listed for your release.
 
-The table lists published releases only.
-
 | `@mpd-dsh/mpd` | DeepSeek Harness | DSH-TUI | Notes |
 |---|---|---|---|
-| 0.22.0 | 0.3.0-alpha.1 | 0.21.0 | the current release |
+| 0.22.1 | 0.3.0-rc.5 | 0.21.4 | the current release |
+| 0.22.0 | 0.3.0-alpha.1 | 0.21.0 | previous |
 | 0.21.1 | 0.2.2-rc.5 | 0.20.2 | previous |
 | 0.21.0 | 0.2.2-rc.5 | 0.20.2 | previous |
 | 0.20.0 | 0.2.2-rc.3 | 0.20.1 | previous |
@@ -188,7 +187,7 @@ The table lists published releases only.
 | 0.15.0 | 0.2.1-rc.2 | 0.16.1 | previous |
 | 0.14.0 | 0.2.1-rc.2 | 0.16.1 | previous (the harness-0.2.1 adaptation release) |
 
-This checkout defaults to **DSH 0.3.0-rc.5** for Web, headless and terminal use. Pair it with **DSH-TUI 0.21.4** for the terminal. This pair needs no version exemption. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`.
+MPD 0.22.1 defaults to **DSH 0.3.0-rc.5** for Web, headless and terminal use. Pair it with **DSH-TUI 0.21.4** for the terminal. This pair needs no version exemption. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`.
 
 See the [full compatibility matrix](./docs/compatibility.md).
 
@@ -308,9 +307,9 @@ bilingual (English and 简体中文).
 
 ## Changelog
 
-**v0.22.0** supports DSH 0.3 prereleases and DSH-TUI 0.21.0 (#126). Team leads wake when
-member messages arrive, and dependent tasks dispatch when ready (#125). Ended teams can reclaim
-idle worktrees while preserving unfinished work and recovering interrupted cleanup (#124).
+**v0.22.1** extends support through DSH 0.3.0-rc.5 and DSH-TUI 0.21.4 (#128–#130).
+The optional tools now install TypeScript 5.9.3 alongside `cclsp`, so TypeScript diagnostics
+work in fresh Web and TUI profiles without a separate project installation (#131).
 
 For release details, see [`CHANGELOG.md`](./CHANGELOG.md). Annotated tags are listed under
 [Releases](https://github.com/HaroldZ32/My-Power-Dsh/releases).

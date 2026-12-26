@@ -21,7 +21,7 @@ Three words are used with one meaning each. **Guaranteed** means a check in this
 **Degrades** means a documented fallback takes over on a host that lacks the capability. **Not available**
 means the capability is absent on that host and nothing here pretends otherwise.
 
-This checkout defaults to **DSH 0.3.0-rc.5** with **DSH-TUI 0.21.4**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`.
+MPD 0.22.1 defaults to **DSH 0.3.0-rc.5** with **DSH-TUI 0.21.4**. DSH 0.3 requires Node.js `^24.22.3 || >=26.13.1`.
 [DSH-TUI 0.21.4](https://github.com/ccch1mneyyy/dsh-TUI/releases/tag/v0.21.4) adds `0.3.0-rc.3`, `0.3.0-rc.4` and `0.3.0-rc.5` to its DSH peer dependencies. The default pair needs no version exemption.
 
 If you keep TUI `0.21.3`, pair it with DSH `0.3.0-rc.2`. Its DSH peer range ends there. Web and headless users can still run DSH `0.3.0-rc.3` and `0.3.0-rc.4`.
@@ -342,7 +342,9 @@ bound is that the *page* is a markdown file the host renders, and its content is
 
 ## 7. Where the detail lives
 
-[`../CHANGELOG.md`](../CHANGELOG.md) covers the `0.22.0` changes. The checks for that release’s DSH 0.3.0-alpha.1 and TUI 0.21.0 pair are under `evidence/dsh-030rc1-tui-021/`. Earlier measurements are preserved
+[`../CHANGELOG.md`](../CHANGELOG.md) covers the `0.22.1` changes. The host checks for DSH 0.3.0-rc.5 and TUI 0.21.4 are under `evidence/dsh-030rc5-tui-0214/`. The follow-up checks for the TypeScript peer fix and diagnostics are under `evidence/cclsp-typescript-peer/profiles/`.
+
+The checks for MPD 0.22.0 with DSH 0.3.0-alpha.1 and TUI 0.21.0 are under `evidence/dsh-030rc1-tui-021/`. Earlier measurements are preserved
 under `evidence/upstream/0.2.2/2026-11-07T05-45Z/` (mount, routing, row parity, the `0.19.0` negotiation probe and
 the batch-API finding) and the gate transcripts beside it. The DSH-Go standard is
 [`dsh-go-standard.md`](dsh-go-standard.md); the TUI lane is [`tui.md`](tui.md) and

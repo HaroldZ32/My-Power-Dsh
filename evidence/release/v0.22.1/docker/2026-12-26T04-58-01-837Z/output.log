@@ -1,0 +1,21 @@
+Release verification for e387143053808d0aba6eaabdf9fafda70a023d9e
+2026-12-26T04:58:06.618Z  node scripts/pack-mpd.ts  exit 0
+2026-12-26T04:58:06.822Z  node scripts/verify-pack-closure.ts  exit 0
+2026-12-26T04:58:06.946Z  node scripts/docker-e2e.ts --mode source --require-docker --live  exit 0  DEEPSEEK_API_KEY, EACCES
+2026-12-26T04:58:06.621Z  node scripts/pack-mpd.ts  exit 0
+2026-12-26T04:58:06.826Z  node scripts/verify-pack-closure.ts  exit 0
+2026-12-26T04:58:06.949Z  node scripts/docker-e2e.ts --mode oneclick --require-docker --live --spec github:HaroldZ32/My-Power-Dsh#e387143053808d0aba6eaabdf9fafda70a023d9e  exit 0  DEEPSEEK_API_KEY
+2026-12-26T04:58:06.951Z  node scripts/docker-acceptance.ts  exit 0  DEEPSEEK_API_KEY, missing credentials
+source  2026-12-26T04-58-07Z  PASS  206 true  0 false  42 null  248 total
+  Ubuntu 24.04  DSH 0.3.0-rc.5  TUI 0.21.4  bundle 0.22.1  mpd session preset true  required missing 0  required unmeasured 0
+  14b  87 true  34 of 71 rows witnessed  37 named bounds
+  Live  30 true  UI 9 true  credential staged true  scoped true  removed true
+oneclick  2026-12-26T04-58-07Z  PASS  205 true  0 false  43 null  248 total
+  Ubuntu 24.04  DSH 0.3.0-rc.5  TUI 0.21.4  bundle 0.22.1  mpd session preset true  required missing 0  required unmeasured 0
+  14b  87 true  34 of 71 rows witnessed  37 named bounds
+  Live  30 true  UI 9 true  credential staged true  scoped true  removed true
+acceptance  2026-12-26T04-58-07Z  PASS  165 true  0 false  83 null  248 total
+  Ubuntu 24.04  DSH 0.3.0-rc.5  TUI 0.21.4  bundle 0.22.1  mpd session preset true  required missing 0  required unmeasured 0
+  14b  87 true  34 of 71 rows witnessed  37 named bounds
+Measured container overlap 328027 ms for source, oneclick, acceptance
+Overall PASS

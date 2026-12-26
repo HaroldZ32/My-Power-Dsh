@@ -1,0 +1,111 @@
+{
+  "target": "smoke",
+  "version": "0.22.1",
+  "candidate": "e387143053808d0aba6eaabdf9fafda70a023d9e",
+  "stamp": "2026-12-26T04-46-52-095Z",
+  "toolchain": {
+    "node": "v24.22.3",
+    "dsh": "0.3.0-rc.5",
+    "bun": "1.4.0",
+    "pnpm": "11.23.0"
+  },
+  "documents": [
+    "AGENTS.md §§4,5,7,10,11",
+    "agent-references/verification-flow.md",
+    "agent-references/qa-discipline.md",
+    "skills/dsh-qa/SKILL.md"
+  ],
+  "providerPresent": false,
+  "files": 1443,
+  "sourceDigest": "SHA-256 of tracked paths outside evidence in git ls-files order, each followed by NUL, file SHA-256 in hex, then LF.",
+  "measurements": {
+    "first": {
+      "utc": "2026-12-26T04:46:52.178Z",
+      "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8",
+      "revision": "e387143053808d0aba6eaabdf9fafda70a023d9e"
+    },
+    "start": {
+      "utc": "2026-12-26T04:46:56.128Z",
+      "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8",
+      "revision": "e387143053808d0aba6eaabdf9fafda70a023d9e"
+    },
+    "end": {
+      "utc": "2026-12-26T04:46:57.114Z",
+      "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8",
+      "revision": "e387143053808d0aba6eaabdf9fafda70a023d9e"
+    },
+    "settled": true
+  },
+  "runs": [
+    {
+      "lane": "dual-track-smoke",
+      "before": {
+        "utc": "2026-12-26T04:46:52.479Z",
+        "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8"
+      },
+      "after": {
+        "utc": "2026-12-26T04:46:57.039Z",
+        "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8"
+      },
+      "actual": {
+        "started": "2026-12-26T04:46:56.918Z",
+        "finished": "2026-12-26T04:46:56.995Z",
+        "command": "node skills/dsh-qa/scripts/dual-track-smoke.ts --no-skip",
+        "exit": 1,
+        "signal": null,
+        "markers": [
+          "missing credentials",
+          "DEEPSEEK_API_KEY",
+          "absent-credentials",
+          "ENOENT"
+        ],
+        "outputSha256": "627d2422bfc238fb2f53c1ac00db764167e14d865517b1b016d729b55953d449"
+      }
+    },
+    {
+      "lane": "mcp-call",
+      "before": {
+        "utc": "2026-12-26T04:46:52.584Z",
+        "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8"
+      },
+      "after": {
+        "utc": "2026-12-26T04:46:57.078Z",
+        "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8"
+      },
+      "pack": {
+        "started": "2026-12-26T04:46:56.598Z",
+        "finished": "2026-12-26T04:46:56.796Z",
+        "command": "node scripts/pack-mpd.ts",
+        "exit": 0,
+        "signal": null,
+        "markers": [],
+        "outputSha256": "a4095311b5406bcb8f3802f79875c6eb67f559ced86c3de520b89494ad541ada"
+      },
+      "closure": {
+        "started": "2026-12-26T04:46:56.797Z",
+        "finished": "2026-12-26T04:46:56.918Z",
+        "command": "node scripts/verify-pack-closure.ts",
+        "exit": 0,
+        "signal": null,
+        "markers": [],
+        "outputSha256": "f384c8df5807b8ba8271bde67ba9153fa896a99fc9be46eb45d37e2b767a55de"
+      },
+      "actual": {
+        "started": "2026-12-26T04:46:56.921Z",
+        "finished": "2026-12-26T04:46:57.039Z",
+        "command": "node skills/dsh-qa/scripts/mcp-call.ts --no-skip",
+        "exit": 1,
+        "signal": null,
+        "markers": [
+          "missing credentials"
+        ],
+        "outputSha256": "118d4f63400214ca8a8570082725be1bbca9eaacb7e77122c13adb5653b5605f"
+      }
+    }
+  ],
+  "verifier": "release_live",
+  "verdict": "FAIL",
+  "reason": "Both strict smoke checks reported missing credentials. No live provider or MCP result was demonstrated.",
+  "isolation": "Each run used a separate candidate archive, private HOME, temporary DSH_HOME and separate workspace directory. The environment lacked a DeepSeek key. No personal DSH state was accessed.",
+  "bounds": "The mcp-call prerequisite pack and closure passed. Closure measures completeness and byte identity for unchanged files. No runtime conclusion follows from either prerequisite."
+}
