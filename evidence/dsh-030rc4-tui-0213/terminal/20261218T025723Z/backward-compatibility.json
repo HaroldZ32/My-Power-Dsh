@@ -1,0 +1,55 @@
+{
+  "verdict": "PASS",
+  "verifier": "terminal",
+  "revision": "78038a2b3f69bf80193a8d31946623577a1088df",
+  "time": "2026-12-18T03:04:07.272Z",
+  "basis": [
+    "docs/tui.md",
+    "skills/dsh-qa/SKILL.md"
+  ],
+  "versions": {
+    "node": "v24.22.3",
+    "bun": "1.4.0",
+    "pnpm": "11.23.0",
+    "dsh": "0.3.0-rc.1"
+  },
+  "command": "MPD_E2E_TUI_VERSION=<tui> bun skills/dsh-qa/scripts/tui-mount.ts --sandbox-root <fresh> --install",
+  "runs": [
+    {
+      "tui": "0.21.1",
+      "exit": 0,
+      "hostInstallExit": 0,
+      "bundleInstallExit": 0,
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-harness-tui/dsh-tui",
+        "@mpd-dsh/mpd"
+      ],
+      "rowComposed": true,
+      "statusLine": true,
+      "counters": true,
+      "crashSignatures": [],
+      "isolationOffenders": [],
+      "presetWitness": "not-materialized"
+    },
+    {
+      "tui": "0.21.2",
+      "exit": 0,
+      "hostInstallExit": 0,
+      "bundleInstallExit": 0,
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-harness-tui/dsh-tui",
+        "@mpd-dsh/mpd"
+      ],
+      "rowComposed": true,
+      "statusLine": true,
+      "counters": true,
+      "crashSignatures": [],
+      "isolationOffenders": [],
+      "presetWitness": "not-materialized"
+    }
+  ],
+  "setup": "Both initial runs exited 1. The original CLI prefix also contained TUI 0.21.0, and rc.1 rejected that version despite pnpm installing the requested host. The recorded reruns copied only the same DSH bin and lib to a clean prefix and used separate matching TUI launchers. Each installed profile's package version was checked directly.",
+  "limits": "Each run used independent sandbox homes and workspaces. No credentials, version exemptions or model calls. Idle TUI launches did not write sessions, so these two tests make no preset selection claim."
+}

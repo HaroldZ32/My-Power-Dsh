@@ -1,0 +1,176 @@
+{
+  "subject": "DSH-TUI 0.21.1 integration",
+  "verifier": "verification (independent)",
+  "candidate": "d8d1e51e69718f96dc23242f165f7d89691e7c05",
+  "packageRevision": "aa506c09fb9a267aef8089aaddc2c295959c56de",
+  "coverage": "The follow-up changes only .github/workflows/gates.yml. The aggregate and workflow checks, preset boots, package closure and Docker use the final candidate. The five TUI mounts and admission checks use identical packaged inputs.",
+  "environment": {
+    "node": "24.22.3",
+    "bun": "1.4.0",
+    "pnpm": "12.16.1",
+    "isolation": "Disposable HOME, DSH_HOME and boot workspace. Static TUI copies used the matching CLI peers, as in CI. No compatibility overrides."
+  },
+  "gates": [
+    {
+      "command": "bun run verify:gates",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-workflows.ts",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-manual-paths.ts",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-tui-admission.ts --self-test",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/docker-e2e.ts --self-test",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/docker-acceptance.ts --self-test",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/install-profile.ts --dry-run",
+      "exit": 0
+    },
+    {
+      "command": "bun run typecheck",
+      "exit": 0
+    },
+    {
+      "command": ".toolchain/node_modules/.bin/bun test",
+      "exit": 0
+    },
+    {
+      "command": "bun run test:qa",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/pack-mpd.ts",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/verify-pack-closure.ts",
+      "exit": 0
+    },
+    {
+      "command": "node scripts/docker-acceptance.ts",
+      "exit": 0
+    }
+  ],
+  "matrix": [
+    {
+      "dsh": "0.3.0-rc.1",
+      "tui": "0.21.1",
+      "admissionExit": 0,
+      "mountExit": 0,
+      "statusLine": true,
+      "counters": true,
+      "applyCrashes": 0
+    },
+    {
+      "dsh": "0.3.0-alpha.1",
+      "tui": "0.21.1",
+      "admissionExit": 0,
+      "mountExit": 0,
+      "statusLine": true,
+      "counters": true,
+      "applyCrashes": 0
+    },
+    {
+      "dsh": "0.3.0-alpha.1",
+      "tui": "0.21.0",
+      "admissionExit": 0,
+      "mountExit": 0,
+      "statusLine": true,
+      "counters": true,
+      "applyCrashes": 0
+    },
+    {
+      "dsh": "0.2.2-rc.5",
+      "tui": "0.21.1",
+      "admissionExit": 0,
+      "mountExit": 0,
+      "statusLine": true,
+      "counters": true,
+      "applyCrashes": 0
+    },
+    {
+      "dsh": "0.2.2-rc.5",
+      "tui": "0.20.2",
+      "admissionExit": 0,
+      "mountExit": 0,
+      "statusLine": true,
+      "counters": true,
+      "applyCrashes": 0
+    }
+  ],
+  "preset": [
+    {
+      "dsh": "0.3.0-rc.1",
+      "exit": 0,
+      "checked": 33,
+      "agentPreset": "mpd",
+      "negativeControl": "agent-preset/invalid"
+    },
+    {
+      "dsh": "0.3.0-alpha.1",
+      "exit": 0,
+      "checked": 33,
+      "agentPreset": "mpd",
+      "negativeControl": "agent-preset/invalid"
+    },
+    {
+      "dsh": "0.2.2-rc.5",
+      "exit": 0,
+      "checked": 33,
+      "agentPreset": "mpd",
+      "negativeControl": "agent-preset/invalid"
+    }
+  ],
+  "retries": [
+    "The restricted runner blocked Node child pipes and local sockets (EPERM). The first aggregate and Bun suite failed, and the blocked QA process was stopped. Reran with subprocess and loopback access.",
+    "The shared RC prefix resolved a sibling 0.21.0 instead of the profile's requested 0.21.1. Used a separate CLI prefix. For static imports the standalone TUI needed its DSH peers linked, including dsh-llm for the Bun suite.",
+    "Offline install-dependencies expects a credentials document. Repeated with an empty refs mapping in a temporary home.",
+    "Concurrent preset checks collided on port 3198. Repeated on separate ports. The legacy .bin CLI layout also hid the standard preset from the schema probe. Repeated with a private npm global prefix."
+  ],
+  "limits": [
+    "Bun skipped two Subversion cases, one live team-record case and three external comment-detector cases.",
+    "QA skipped tui-distribution and tui-spec-conformance because the separate ecosystem-spec fixtures were absent.",
+    "The five idle TUI mount checks produced no session records. Docker recorded the primary TUI preset in the session store. The separate preset checks verified real session headers on all three DSH versions.",
+    "Credential-free Docker source acceptance excludes live provider turns and the browser.",
+    "Docker counted 83 null assertions, including 37 rows with declared bounds. Its command report describes seven entries but lists and asserts six distinct names. Only the six printed checks are counted here."
+  ],
+  "tests": {
+    "passed": 4477,
+    "skipped": 6,
+    "failed": 0
+  },
+  "qa": {
+    "passed": 56,
+    "skipped": 2,
+    "failed": 0
+  },
+  "docker": {
+    "mode": "source",
+    "rootless": true,
+    "credentialForwarded": false,
+    "browserEnabled": false,
+    "ok": true,
+    "complete": false,
+    "passed": 165,
+    "failed": 0,
+    "unmeasured": 83,
+    "startedAt": "2026-12-13T13:46:46.000Z",
+    "finishedAt": "2026-12-13T13:50:58.884Z",
+    "tuiPassed": 22,
+    "rowsWitnessed": 34,
+    "rowsUnproven": 37
+  }
+}

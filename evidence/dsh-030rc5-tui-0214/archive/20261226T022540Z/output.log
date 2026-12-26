@@ -1,0 +1,57 @@
+Revision 7ee652519159b18d5f8c3c4ccdc23432500341a1 at 20261226T022540Z
+$ npm pack --quiet --ignore-scripts --pack-destination <scratch>/pkg
+mpd-dsh-mpd-0.22.0.tgz
+SHA-256 3de8783352c02c0f826c1210775c7b6468602bedfb7ae18500ac1eeca236b70c
+exit 0
+
+$ bash docker/verify-release-tarball.sh <archive> <fresh-output> (DSH 0.3.0-rc.5)
+3de8783352c02c0f826c1210775c7b6468602bedfb7ae18500ac1eeca236b70c  <archive>
+web node=v24.22.3 pnpm=12.16.1 dsh=0.3.0-rc.5
+Installed web from <archive> (AST launcher bytes match)
+web: mcp__ast_grep__search matched one fixture declaration and zero for the negative control
+Isolated session store: 0 workspace key(s) checked
+<archive>: OK
+dsh-tui node=v24.22.3 pnpm=12.16.1 dsh=0.3.0-rc.5
+Installing @deepseek-harness-tui/dsh-tui@0.21.4
+Installed dsh-tui from <archive> (AST launcher bytes match)
+dsh-tui: mcp__ast_grep__search matched one fixture declaration and zero for the negative control
+Isolated session store: 0 workspace key(s) checked
+<archive>: OK
+web.json [{"count":1},{"count":0}]
+dsh-tui.json [{"count":1},{"count":0}]
+exit 0
+
+$ bash docker/verify-release-tarball.sh <archive> <fresh-output> --web-only 0.3.0-rc.4 (DSH 0.3.0-rc.4)
+3de8783352c02c0f826c1210775c7b6468602bedfb7ae18500ac1eeca236b70c  <archive>
+web node=v24.22.3 pnpm=12.16.1 dsh=0.3.0-rc.4
+Installed web from <archive> (AST launcher bytes match)
+web: mcp__ast_grep__search matched one fixture declaration and zero for the negative control
+Isolated session store: 0 workspace key(s) checked
+<archive>: OK
+web.json [{"count":1},{"count":0}]
+exit 0
+
+$ bash docker/verify-release-tarball.sh <archive> <fresh-output> --web-only 0.3.0-rc.3 (DSH 0.3.0-rc.3)
+3de8783352c02c0f826c1210775c7b6468602bedfb7ae18500ac1eeca236b70c  <archive>
+web node=v24.22.3 pnpm=12.16.1 dsh=0.3.0-rc.3
+Installed web from <archive> (AST launcher bytes match)
+web: mcp__ast_grep__search matched one fixture declaration and zero for the negative control
+Isolated session store: 0 workspace key(s) checked
+<archive>: OK
+web.json [{"count":1},{"count":0}]
+exit 0
+
+Repeated in all four MPD installation logs
++ @mpd-dsh/mpd 0.22.0
+Agent skills awaiting approval: @mpd-dsh/mpd@file:<archive>.
+[WARN] Issues with peer dependencies found. Run "pnpm peers check" to list them.
+
+TUI host installation log
++ @deepseek-harness-tui/dsh-tui 0.21.4
+
+$ bash docker/verify-release-tarball.sh <archive> <fresh-output> --web-only 0.3.0-rc.4 (DSH 0.3.0-rc.5, mismatched version control)
+3de8783352c02c0f826c1210775c7b6468602bedfb7ae18500ac1eeca236b70c  <archive>
+exit 1, only tarball.sha256 present
+
+Archive and test hashes unchanged after all runs. Repeated pack byte-identical at 20261226T022637Z.
+Revision 7ee652519159b18d5f8c3c4ccdc23432500341a1 at 20261226T022719Z

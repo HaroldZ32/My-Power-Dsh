@@ -1,0 +1,79 @@
+Candidate e50a1353c2a778fca2f9cf0f1f6a04b868d57eb6
+The archive profiles used empty project workspaces. No separate TypeScript install was made.
+
+$ .toolchain/node_modules/.bin/bun install --frozen-lockfile --ignore-scripts (exit 0)
++ cclsp@0.7.0
++ typescript@5.9.3
+
+$ bun run verify:gates (exit 0)
+[verify-gates] tui-admission out| [tui-admission] REPORT: PASS — 49 arms passed, 1 allowed deviation(s), 5 bound(s).
+[verify-gates] dshgo out| [dshgo-standard] RESULT: LEGAL — manifest, views, compatibility, host half and the official cross-check all agree
+[verify-gates] PASS - 11/11 member gate(s) green
+
+$ bun run verify:manifest (exit 0)
+ok    packed-content: npm pack --dry-run lists 1328 file(s); 0 required path(s) absent; 0 runtime state file(s) leaked
+
+$ node scripts/verify-plugin-manifest.ts --self-test (exit 0)
+self-test PASS (including invalid, missing and complete packlists, and an actual npm pack fixture)
+
+$ bun run verify:comments (exit 0)
+scanned 715 TypeScript file(s) of 715 in the source set; inspected 63447 declaration(s); skipped 31299 inline callback(s) as out of family
+
+$ bun run verify:docs (exit 0)
+[verify-docs-parity] links=692 checked=638 resolved=638 dead=0 exemptProvenance=0 absentSite=0 ignoredExternal=40 ignoredAnchorOnly=14 files=143
+
+$ .toolchain/node_modules/.bin/bun test (exit 0)
+(pass) the pinned cclsp diagnostics refresh after ordinary edits without restarting the MCP session [1362.37ms]
+ 4477 pass
+ 6 skip
+ 0 fail
+Ran 4483 tests across 297 files. [98.16s]
+
+$ bun run test:qa (exit 0)
+[test:qa] PASS - 58 passed, 0 skipped, 0 failed (58 total)
+
+$ node scripts/pack-mpd.ts (exit 0)
+[pack-mpd] launcher dependencies: 4 shipped launcher(s) resolve 12 npm package(s), every one declared in the packed manifest
+
+$ node scripts/verify-pack-closure.ts --self-test (exit 0)
+[verify-pack-closure] self-test PASS: 43/43 arms
+
+$ node scripts/verify-pack-closure.ts (exit 0)
+content bytes: 672 file(s) compared, 672 identical, 0 drift, 0 expected-after-pack; completeness: 562 declared source file(s) compared, 561 present, 1 declared exemption(s), 0 absent;
+
+Expected rejection in the copy without TypeScript
+$ node scripts/pack-mpd.ts (exit 1)
+[pack-mpd] FAIL: the shipped row launcher packages/mpd-mcp-lsp/dist/launch.js needs typescript at runtime, but the packed manifest declares it in neither `dependencies` nor `optionalDependencies`. Declare it in the root package.json so the relocatable manifest inherits it.
+
+One npm archive, SHA-256 7cba387c4d25abe48b8d34a589750a5c6a9464b646b3eaf6056b7864293df686
+$ bash docker/verify-release-tarball.sh <archive> <fresh-output> (exit 0)
+web node=v24.22.3 pnpm=11.23.0 dsh=0.3.0-rc.5
+No peer dependency issues found
+web: mcp__ast_grep__search matched one fixture declaration and zero for the negative control
+dsh-tui node=v24.22.3 pnpm=11.23.0 dsh=0.3.0-rc.5
+No peer dependency issues found
+dsh-tui: mcp__ast_grep__search matched one fixture declaration and zero for the negative control
+
+$ bash docker/verify-release-tarball.sh <archive> <fresh-output> --web-only 0.3.0-rc.4 (exit 0)
+web node=v24.22.3 pnpm=11.23.0 dsh=0.3.0-rc.4
+No peer dependency issues found
+web: mcp__ast_grep__search matched one fixture declaration and zero for the negative control
+
+$ bash docker/verify-release-tarball.sh <archive> <fresh-output> --web-only 0.3.0-rc.3 (exit 0)
+web node=v24.22.3 pnpm=11.23.0 dsh=0.3.0-rc.3
+No peer dependency issues found
+web: mcp__ast_grep__search matched one fixture declaration and zero for the negative control
+
+Earlier concurrent run, packages/mpd-bundle-plugin/test/team-view.test.ts:1425
+The route assertion received two sets of state, plan and task requests instead of one.
+(fail) team-view interaction > reads all three routes in one pass, each naming the session it was asked about [103.20ms]
+Full serial root rerun
+(pass) team-view interaction > reads all three routes in one pass, each naming the session it was asked about [49.75ms]
+
+$ node scripts/docker-acceptance.ts (exit 0)
+[docker-acceptance] candidate=e50a1353c2a778fca2f9cf0f1f6a04b868d57eb6 source=git-archive credentialFree=true
+[driver] docker mode: ROOTLESS (["name=seccomp,profile=builtin","name=rootless","name=cgroupns"])
++ cclsp@0.7.0
++ typescript@5.9.3
+ok=true complete=false passed=165 failed=0 null=83
+Missing required observations: []

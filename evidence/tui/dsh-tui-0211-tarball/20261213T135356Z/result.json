@@ -1,0 +1,74 @@
+{
+  "verdict": "PASS",
+  "revision": "41a2e8a19e1cb40dfe178fe469b45bf2b6e0bc05",
+  "verifier": "docs (independent final archive check)",
+  "startedUTC": "20261213T135356Z",
+  "contract": [
+    "AGENTS.md §§4,7",
+    ".github/workflows/publish.yml (release-smoke)",
+    "docker/verify-release-tarball.sh"
+  ],
+  "archive": {
+    "file": "mpd-dsh-mpd-0.22.0.tgz",
+    "bytes": 12845872,
+    "sha256": "b94d177a9de16989753a4dbdf3f4865949f0a888e67b33a7ba75d483294ba049",
+    "tuiSpecConformanceSha256": "8371b59e3a9b19478ee719e4c5fa2f24d808025bb78d93280538d582c8585ac9",
+    "manifestSha256": "cc96c43c8e534014dbe41e28c8796ab2b9b115133d506c3f3a6524b7589e24a5",
+    "distributionSha256": "4ed64d61da67f48e0ff4d895d7ac002563cbcaec4bb6fb5f7574d0ee3121d8bd",
+    "specEvidence": "../20261213T134422Z/spec-recheck.json"
+  },
+  "host": {
+    "node": "24.22.3",
+    "npm": "11.19.0",
+    "pnpm": "11.23.0",
+    "dsh": "0.3.0-rc.1",
+    "tui": "0.21.1"
+  },
+  "checks": [
+    [
+      "bash docker/verify-release-tarball.sh --self-test",
+      0
+    ],
+    [
+      "MPD_DSHGO_KIT=<pinned-kit> node scripts/verify-dshgo-standard.ts",
+      0
+    ],
+    [
+      "npm pack --quiet --ignore-scripts --pack-destination <scratch>",
+      0
+    ],
+    [
+      "bash docker/verify-release-tarball.sh <scratch>/mpd-dsh-mpd-0.22.0.tgz <scratch>/smoke",
+      0
+    ]
+  ],
+  "profiles": [
+    {
+      "name": "web",
+      "isolatedHomeDshHomeAndWorkspace": true,
+      "installedLauncherMatchesArchive": true,
+      "tool": "mcp__ast_grep__search",
+      "counts": [
+        1,
+        0
+      ],
+      "sessionStoreKeysChecked": 0
+    },
+    {
+      "name": "dsh-tui",
+      "isolatedHomeDshHomeAndWorkspace": true,
+      "installedLauncherMatchesArchive": true,
+      "tool": "mcp__ast_grep__search",
+      "counts": [
+        1,
+        0
+      ],
+      "sessionStoreKeysChecked": 0
+    }
+  ],
+  "notes": [
+    "The DSH-Go gate normalized the official checker’s string-only patch assumption after checking each patch path.",
+    "Both profile installs returned success with pnpm peer warnings. TUI setup recorded 0.21.1 in minimumReleaseAgeExclude in the fresh profile. No DSH version exemption was used.",
+    "Local credential-free smoke on the repaired archive. The TUI used a PTY. This checks AST tool calls, without asserting visual behavior, a model turn, session persistence, Docker or publication."
+  ]
+}

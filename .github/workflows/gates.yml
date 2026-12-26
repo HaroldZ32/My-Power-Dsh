@@ -11,9 +11,7 @@ name: gates
 #   * `preset-conformance --self-test` FAILS outright when no `dsh` is on PATH ("dsh is not on PATH —
 #     the case cannot verify the installed harness"): it validates every row config against the
 #     INSTALLED packages' own schemastery schemas, which is the only thing that sees a required key
-#     go missing. The version is deliberately NOT written here — it is read from `package.json`'s
-#     `@deepseek-ai/dsh-experimental-agent-team` pin, the same declaration the profile mechanism
-#     installs, so the two cannot drift apart.
+#     go missing. Read the primary host pair from `dsh-distribution.json`.
 # WHY THE UPSTREAM BASELINE IS *NOT* SET UP (de-vendored 2026-10-07): this job used to fetch the
 #   pinned `oh-my-openagent` checkout by SHA and export `MPD_UPSTREAM_ROOT` for the `vendor` member,
 #   whose commit and version were blockers. That baseline is now a HISTORICAL REFERENCE for
@@ -76,9 +74,7 @@ jobs:
 
       # The harness the gates validate AGAINST. Its version is READ from the ONE carrier that names
       # the harness release this bundle distributes: the `host-base` component's npm coordinate in
-      # `dsh-distribution.json`. `@deepseek-ai/dsh-base` ships in LOCKSTEP with the dsh CLI (measured
-      # at every supported release (0.2.1-rc.5 and the whole 0.2.2-rc lineage; the current pin is
-      # 0.3.0-alpha.1 — each dsh X depends on dsh-base X), so that coordinate IS the pin.
+      # `dsh-distribution.json`. Each supported dsh CLI version depends on the matching dsh-base.
       # Why not package.json: since wave A3/T8
       # this bundle declares NO team package at all — a declared team package can only refuse one
       # host generation at INSTALL time, and the rc.1 official team plane is supplied by the host's
@@ -92,7 +88,7 @@ jobs:
           fi
           echo "installing @deepseek-ai/dsh@${HARNESS_VERSION} (the harness release this bundle distributes)"
           npm i -g "@deepseek-ai/dsh@${HARNESS_VERSION}" pnpm@11.23.0
-          dsh --version
+          test "$(dsh --version)" = "${HARNESS_VERSION}"
 
       # The dsh-TUI HOST the admission gate negotiates against (`tui-admission`, AGENTS.md §4).
       # Its version is READ from `dsh-distribution.json`'s own coordinate, never restated here, so a
@@ -149,15 +145,31 @@ jobs:
       - name: Static gate aggregate
         run: bun run verify:gates
 
-      # The TUI peer range excludes the RC. Verify the additional Web target separately
-      # without replacing the paired CLI used by the tarball smoke test.
-      - name: Mount the MPD preset on DSH 0.3.0-rc.1
+      - name: Mount the MPD preset on the distribution's DSH release
+        run: node skills/dsh-qa/scripts/preset-conformance.ts
+
+      # Exercise older TUI hosts with the DSH peers they declare.
+      - name: Check preset mount and TUI admission on earlier DSH 0.3 releases
         run: |
-          prefix="$RUNNER_TEMP/dsh-web-rc"
-          npm install --global --prefix "$prefix" @deepseek-ai/dsh@0.3.0-rc.1
-          export PATH="$prefix/bin:$PATH"
-          test "$(dsh --version)" = "0.3.0-rc.1"
-          node skills/dsh-qa/scripts/preset-conformance.ts
+          for version in 0.3.0-alpha.1 0.3.0-rc.1 0.3.0-rc.2; do
+            prefix="$RUNNER_TEMP/dsh-$version"
+            npm install --global --prefix "$prefix" "@deepseek-ai/dsh@$version"
+            export PATH="$prefix/bin:$PATH"
+            test "$(dsh --version)" = "$version"
+            node skills/dsh-qa/scripts/preset-conformance.ts
+            case "$version" in
+              0.3.0-alpha.1) hosts=(0.21.0) ;;
+              0.3.0-rc.1)    hosts=(0.21.1 0.21.2) ;;
+              0.3.0-rc.2)    hosts=(0.21.3) ;;
+              *) exit 1 ;;
+            esac
+            for tui in "${hosts[@]}"; do
+              modules="$prefix/$tui/node_modules"
+              npm install --prefix "$prefix/$tui" --no-save --no-package-lock "@deepseek-harness-tui/dsh-tui@$tui"
+              ln -s "$prefix/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai" "$modules/@deepseek-ai"
+              node scripts/verify-tui-admission.ts --host-dir "$modules/@deepseek-harness-tui/dsh-tui"
+            done
+          done
 
       - name: Plugin manifest install-time rules and packaging contract
         run: node scripts/verify-plugin-manifest.ts
@@ -181,6 +193,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/npm-pack"
           filename="$(npm pack --quiet --ignore-scripts --pack-destination "$RUNNER_TEMP/npm-pack")"
           bash docker/verify-release-tarball.sh "$RUNNER_TEMP/npm-pack/$filename" "$RUNNER_TEMP/npm-pack/smoke"
+          # Retain Web installation coverage for both intervening DSH releases.
+          for version in 0.3.0-rc.3 0.3.0-rc.4; do
+            prefix="$RUNNER_TEMP/dsh-$version"
+            npm install --global --prefix "$prefix" "@deepseek-ai/dsh@$version"
+            export PATH="$prefix/bin:$PATH"
+            test "$(dsh --version)" = "$version"
+            node skills/dsh-qa/scripts/preset-conformance.ts
+            bash docker/verify-release-tarball.sh "$RUNNER_TEMP/npm-pack/$filename" "$RUNNER_TEMP/npm-pack/smoke/$version" --web-only "$version"
+          done
 
       - name: Upload tarball smoke logs and digest
         if: ${{ always() }}

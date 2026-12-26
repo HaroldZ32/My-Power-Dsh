@@ -25,6 +25,7 @@
         "@cyanheads/git-mcp-server": "2.15.3",
         "cclsp": "0.7.0",
         "mcp-server-commands": "0.8.2",
+        "typescript": "5.9.3",
       },
       "peerDependencies": {
         "dsh-better-sidebar": ">=0.28.0 <0.29.0",

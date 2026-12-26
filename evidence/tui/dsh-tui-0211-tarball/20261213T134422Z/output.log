@@ -1,0 +1,15 @@
+PASS: the result gate rejected an echoed answer and a missing engine
+35dff51f19041abb5d3e276ad7a820549105a4dbb42ccf2fd6afb7c3294bf6d3  <scratch>/mpd-dsh-mpd-0.22.0.tgz
+web node=v24.22.3 pnpm=11.23.0 dsh=0.3.0-rc.1 tui=0.21.1
+Installed web from <scratch>/mpd-dsh-mpd-0.22.0.tgz (AST launcher bytes match)
+web: mcp__ast_grep__search matched one fixture declaration and zero for the negative control
+Isolated session store: 0 workspace key(s) checked
+<scratch>/mpd-dsh-mpd-0.22.0.tgz: OK
+dsh-tui node=v24.22.3 pnpm=11.23.0 dsh=0.3.0-rc.1 tui=0.21.1
+Installed dsh-tui from <scratch>/mpd-dsh-mpd-0.22.0.tgz (AST launcher bytes match)
+dsh-tui: mcp__ast_grep__search matched one fixture declaration and zero for the negative control
+Isolated session store: 0 workspace key(s) checked
+<scratch>/mpd-dsh-mpd-0.22.0.tgz: OK
+web and dsh-tui MPD installs: [WARN] Issues with peer dependencies found.
+TUI host install: added @deepseek-harness-tui/dsh-tui@0.21.1 to minimumReleaseAgeExclude in temporary pnpm-workspace.yaml.
+Archive files matching workspace: 1328

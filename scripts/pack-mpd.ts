@@ -845,11 +845,11 @@ function decouplePatch(srcPatch: string): string {
  */
 const PACK_THIRD_PARTY_DEPENDENCIES: Readonly<Record<string, string>> = { "dsh-better-sidebar": "0.28.0" }
 
-/** One shipped MCP launcher and every npm package it resolves once its row starts it. */
+/** One shipped MCP launcher and the npm packages its runtime needs from the profile. */
 interface LauncherDependencies {
   /** Packed-relative path of the launcher module, spelled as a shipped row's `args` names it. */
   readonly launcher: string
-  /** Every npm package that launcher resolves from the installed profile at start-up. */
+  /** Include required peers that the launcher's direct dependencies expect MPD to supply. */
   readonly dependencies: readonly string[]
 }
 
@@ -860,7 +860,8 @@ interface LauncherDependencies {
  * their packages INDIRECTLY (`resolveDependencyEntry(import.meta.url, DEPENDENCY, …)`, a `SERVERS` table
  * keyed by the row's argv word, and the shared bin-resolve tiers), so a source scan cannot tell a
  * declared dependency from a deliberately-undeclared SUB-dependency — `typescript-language-server`
- * arrives inside `cclsp` and must never be declared here. The table is therefore the declaration, and
+ * arrives inside `cclsp`, but `typescript` is its required peer and must be declared here.
+ * The table is therefore the declaration, and
  * `verifyLauncherDependencies` below keeps it from rotting in both directions: a launcher a shipped row
  * names but this table omits is a hard FAIL, and a package it lists but the packed manifest does not
  * declare is a hard FAIL.
@@ -878,7 +879,7 @@ const LAUNCHER_DEPENDENCIES: readonly LauncherDependencies[] = [
   ] },
   { launcher: "packages/mpd-mcp-codegraph/dist/launch.js", dependencies: ["@colbymchenry/codegraph"] },
   { launcher: "packages/mpd-mcp-gitbash/dist/launch.js", dependencies: ["@cyanheads/git-mcp-server", "mcp-server-commands"] },
-  { launcher: "packages/mpd-mcp-lsp/dist/launch.js", dependencies: ["cclsp"] }
+  { launcher: "packages/mpd-mcp-lsp/dist/launch.js", dependencies: ["cclsp", "typescript"] }
 ]
 
 /**
@@ -925,7 +926,7 @@ function verifyLauncherDependencies(manifest: PackedManifest): void {
     for (const name of known.dependencies) {
       resolved.add(name)
       if (declared.has(name)) continue
-      console.error("[pack-mpd] FAIL: the shipped row launcher " + launcher + " resolves " + name + " at start-up, but the packed manifest declares it in neither `dependencies` nor `optionalDependencies` — a packed install would start that row degraded (zero tools / no binary). Declare it in the root package.json so the relocatable manifest inherits it.")
+      console.error("[pack-mpd] FAIL: the shipped row launcher " + launcher + " needs " + name + " at runtime, but the packed manifest declares it in neither `dependencies` nor `optionalDependencies`. Declare it in the root package.json so the relocatable manifest inherits it.")
       process.exit(1)
     }
   }

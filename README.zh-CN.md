@@ -2,10 +2,10 @@
 
 [English](./README.md) | **中文**
 
-[![版本](https://img.shields.io/badge/version-0.22.0-blue.svg)](https://github.com/HaroldZ32/My-Power-Dsh/releases)
+[![版本](https://img.shields.io/badge/version-0.22.1-blue.svg)](https://github.com/HaroldZ32/My-Power-Dsh/releases)
 [![npm](https://img.shields.io/badge/npm-%40mpd--dsh%2Fmpd-CB3837.svg)](https://www.npmjs.com/package/@mpd-dsh/mpd)
 [![许可证：MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE.md)
-[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.3.0--alpha.1-4B32C3.svg)](#致谢)
+[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.3.0--rc.5-4B32C3.svg)](#致谢)
 [![平台](https://img.shields.io/badge/platforms-Web%20GUI%20%7C%20DSH--TUI-informational.svg)](#一个插件两个端)
 [![运行时](https://img.shields.io/badge/runtime-Bun%201.4.0-black.svg)](https://bun.sh)
 [![质量门](https://github.com/HaroldZ32/My-Power-Dsh/actions/workflows/gates.yml/badge.svg)](https://github.com/HaroldZ32/My-Power-Dsh/actions/workflows/gates.yml)
@@ -104,7 +104,7 @@ dsh plugin --profile web add @mpd-dsh/mpd
 dsh plugin --profile dsh-tui add @mpd-dsh/mpd
 ```
 
-v0.22.0 在 npm 上可用后，可在上述任一命令中使用 `@mpd-dsh/mpd@0.22.0` 锁定此版本。
+v0.22.1 在 npm 上可用后，可在上述任一命令中使用 `@mpd-dsh/mpd@0.22.1` 锁定此版本。
 
 然后重启 `dsh`，用 **MPD (Main Working Agent)** preset 开一个会话。卸载：
 
@@ -118,10 +118,10 @@ dsh plugin --profile web remove @mpd-dsh/mpd
 
 ![一条安装命令之后 DSH Web GUI 的插件页：@mpd-dsh/mpd 列在 Installed 下且开关已打开。](./docs/assets/images/zh-CN/web-plugins-installed.png)
 
-想跟仓库而不是 npm 发布版，或者要钉住某个 revision，就从检出目录安装：
+如需使用开发版，请从 `dev` 分支安装。
 
 ```bash
-git clone https://github.com/HaroldZ32/My-Power-Dsh.git && cd My-Power-Dsh
+git clone --branch dev https://github.com/HaroldZ32/My-Power-Dsh.git && cd My-Power-Dsh
 bun install                                       # 先把声明的运行时依赖实体化
 dsh plugin --profile web add .
 ```
@@ -135,17 +135,16 @@ dsh plugin --profile web add .
 ## 版本对应关系
 
 表中每一行都是某个版本**构建并验证时**所针对的那一对宿主：Docker 真机车道正是拿着这一对跑安装与挂载。
-[`dsh-distribution.json`](./dsh-distribution.json) 通过 `host-base` 和 `host-tui` 钉定经过验证的宿主组合。
+[`dsh-distribution.json`](./dsh-distribution.json) 通过 `host-base` 和 `host-tui` 指定当前源码的宿主组合。
 [`package.json`](./package.json) 的 `engines.dsh` 声明支持的 harness 版本范围。
 [`dsh-plugin.json`](./dsh-plugin.json) 与
 [`packages/mpd-tui-plugin/dsh-plugin.json`](./packages/mpd-tui-plugin/dsh-plugin.json)
 中的 `compat.hosts` 列出套件接纳的 TUI 宿主。请将两个宿主都钉定到对应发布行的版本。
 
-首行列出本次发布的宿主组合。
-
 | `@mpd-dsh/mpd` | DeepSeek Harness | DSH-TUI | 说明 |
 |---|---|---|---|
-| 0.22.0 | 0.3.0-alpha.1 | 0.21.0 | 本次发布 |
+| 0.22.1 | 0.3.0-rc.5 | 0.21.4 | 当前发布版 |
+| 0.22.0 | 0.3.0-alpha.1 | 0.21.0 | 上一次发布 |
 | 0.21.1 | 0.2.2-rc.5 | 0.20.2 | 上一次发布 |
 | 0.21.0 | 0.2.2-rc.5 | 0.20.2 | 上一次发布 |
 | 0.20.0 | 0.2.2-rc.3 | 0.20.1 | 上一次发布 |
@@ -168,7 +167,7 @@ dsh plugin --profile web add .
 | 0.15.0 | 0.2.1-rc.2 | 0.16.1 | `previous` |
 | 0.14.0 | 0.2.1-rc.2 | 0.16.1 | `previous`（harness 0.2.1 适配发布） |
 
-MPD `0.22.0` 搭配 **DSH 0.3.0-alpha.1** 和 **DSH-TUI 0.21.0**。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。仅使用 Web 时也可以选 DSH `0.3.0-rc.1`。该版本的插件管理器会拒绝安装 TUI `0.21.0`，因为 TUI 的 peer 依赖范围只到 `0.3.0-alpha.1`。旧版组合仍可用 DSH `0.2.2-rc.5` 和 TUI `0.20.2`。
+MPD 0.22.1 的 Web、无界面和终端模式均默认使用 **DSH 0.3.0-rc.5**。终端模式搭配 **DSH-TUI 0.21.4**，无需版本豁免。DSH 0.3 需要 Node.js `^24.22.3 || >=26.13.1`。
 
 完整矩阵见
 [`docs/compatibility.zh-CN.md`](./docs/compatibility.zh-CN.md)。
@@ -238,7 +237,7 @@ MPD `0.22.0` 搭配 **DSH 0.3.0-alpha.1** 和 **DSH-TUI 0.21.0**。DSH 0.3 需�
 
 ## 状态与已知限制
 
-- **请锁定预发布版宿主。** TUI `0.21.0` 搭配 DSH `0.3.0-alpha.1`，Web 也支持 DSH `0.3.0-rc.1`。旧宿主支持情况见[兼容性矩阵](./docs/compatibility.zh-CN.md)。
+- **升级 DSH 前先检查 TUI 版本。** DSH `0.3.0-rc.5` 请搭配 TUI `0.21.4`。如果保留 TUI `0.21.3`，请继续使用 DSH `0.3.0-rc.2`。旧宿主支持情况见[兼容性矩阵](./docs/compatibility.zh-CN.md)。
 - **旧 harness 上缺少一项能力。** `list_agents` 在 `0.2.1-rc.5` 上不会被挂载：新 harness 移除了该行所需的
   子路径导出，而单个 preset 无法同时横跨两者。见
   [`docs/compatibility.zh-CN.md`](./docs/compatibility.zh-CN.md) §2。
@@ -279,7 +278,7 @@ MPD `0.22.0` 搭配 **DSH 0.3.0-alpha.1** 和 **DSH-TUI 0.21.0**。DSH 0.3 需�
 
 ## 变更日志
 
-**v0.22.0** 支持 DSH 0.3 预发布版和 DSH-TUI 0.21.0（#126）。成员消息可唤醒队长，依赖任务就绪后会自动派发（#125）。团队结束后可回收空闲工作树，同时保护未完成的工作，并能在清理中断后恢复（#124）。
+**v0.22.1** 将支持范围扩展至 DSH 0.3.0-rc.5 和 DSH-TUI 0.21.4（#128–#130）。可选工具现在会随 `cclsp` 一起安装 TypeScript 5.9.3，新建的 Web 和 TUI profile 无需在项目中单独安装 TypeScript 即可使用诊断功能（#131）。
 
 发布详情见 [`CHANGELOG.md`](./CHANGELOG.md)。
 带注释的 tag 列在 [Releases](https://github.com/HaroldZ32/My-Power-Dsh/releases)。

@@ -1,0 +1,451 @@
+{
+  "target": "docker",
+  "version": "0.22.1",
+  "candidate": "e387143053808d0aba6eaabdf9fafda70a023d9e",
+  "stamp": "2026-12-26T04-58-01-837Z",
+  "toolchain": {
+    "node": "v24.22.3",
+    "dsh": "0.3.0-rc.5",
+    "bun": "1.4.0",
+    "pnpm": "11.23.0",
+    "docker": "Docker version 29.10.2, build 57d3ebd",
+    "compose": "Docker Compose version v5.8.1",
+    "rootless": true
+  },
+  "documents": [
+    "AGENTS.md §§4,5,7,10,11",
+    "agent-references/verification-flow.md",
+    "agent-references/qa-discipline.md",
+    "skills/dsh-qa/SKILL.md",
+    "docker/README.md"
+  ],
+  "providerPresent": true,
+  "files": 1443,
+  "sourceDigest": "SHA-256 of tracked paths outside evidence in git ls-files order, each followed by NUL, file SHA-256 in hex, then LF.",
+  "measurements": {
+    "first": {
+      "utc": "2026-12-26T04:58:01.922Z",
+      "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8",
+      "revision": "e387143053808d0aba6eaabdf9fafda70a023d9e"
+    },
+    "start": {
+      "utc": "2026-12-26T04:58:06.068Z",
+      "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8",
+      "revision": "e387143053808d0aba6eaabdf9fafda70a023d9e"
+    },
+    "end": {
+      "utc": "2026-12-26T05:08:03.825Z",
+      "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8",
+      "revision": "e387143053808d0aba6eaabdf9fafda70a023d9e"
+    },
+    "settled": true
+  },
+  "runs": [
+    {
+      "lane": "source",
+      "before": {
+        "utc": "2026-12-26T04:58:02.255Z",
+        "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8"
+      },
+      "after": {
+        "utc": "2026-12-26T05:06:42.759Z",
+        "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8"
+      },
+      "pack": {
+        "started": "2026-12-26T04:58:06.618Z",
+        "finished": "2026-12-26T04:58:06.822Z",
+        "command": "node scripts/pack-mpd.ts",
+        "exit": 0,
+        "signal": null,
+        "markers": [],
+        "outputSha256": "1c99fdd7c614d53fa2c1102ab8428cee325a87c9226c2c6e169899ada2f61a80"
+      },
+      "closure": {
+        "started": "2026-12-26T04:58:06.822Z",
+        "finished": "2026-12-26T04:58:06.943Z",
+        "command": "node scripts/verify-pack-closure.ts",
+        "exit": 0,
+        "signal": null,
+        "markers": [],
+        "outputSha256": "4990bad809f2a5c088ccb3feeb2ed789192d58d90b295d09add9d38d459a6a7b"
+      },
+      "actual": {
+        "started": "2026-12-26T04:58:06.946Z",
+        "finished": "2026-12-26T05:06:42.713Z",
+        "command": "node scripts/docker-e2e.ts --mode source --require-docker --live",
+        "exit": 0,
+        "signal": null,
+        "markers": [
+          "DEEPSEEK_API_KEY",
+          "EACCES"
+        ],
+        "outputSha256": "62909a10e79d6145b1fbe15bc9f37580f3f29db3b5d730db0543e88cef63b8bf"
+      },
+      "containerObserved": {
+        "image": "mpd-docker-e2e:mpd221-e387143053-source",
+        "id": "d68795cb9e2c",
+        "started": "2026-12-26T04:58:09.531524145Z",
+        "seen": "2026-12-26T04:58:11.985Z",
+        "imageId": "sha256:2f3a7678d3df2f88c5fa6d7b5545441267f42e7a2c34f31c3d7938fe18840406",
+        "project": "mpd221-e387143053-source",
+        "mounts": [
+          "bind:/out"
+        ]
+      },
+      "stamp": "2026-12-26T04-58-07Z",
+      "installSpecMatched": true,
+      "candidateSha": "e387143053808d0aba6eaabdf9fafda70a023d9e",
+      "containerFinished": "2026-12-26T05:06:38.789Z",
+      "driver": {
+        "exit": 0,
+        "containerExit": 0,
+        "mode": "source",
+        "live": true,
+        "forwarded": true,
+        "browser": true,
+        "missingRequired": [],
+        "unmeasuredRequired": []
+      },
+      "hashes": {
+        "driver": "af35204405d1b26056fef85b317a7b583b53b7d9a9eb9691e846650c54f529b0",
+        "result": "c3a4d89e77b824cbdf86b03cd2b3d2bbc154e611eed2787ad711ad111ccf9e1d"
+      },
+      "harness": "0.3.0-rc.5",
+      "tui": "0.21.4",
+      "bundle": "0.22.1",
+      "evidenceScrubbed": true,
+      "imageMatched": true,
+      "assertions": {
+        "passed": 206,
+        "failed": 0,
+        "null": 42,
+        "total": 248
+      },
+      "failed": [],
+      "userSurface": {
+        "passed": 87,
+        "declaredRows": 71,
+        "witnessedRows": 34,
+        "nullRows": 37,
+        "pairedBounds": 37,
+        "witnessCounts": {
+          "declared-bound": 37,
+          "loader-active": 9,
+          "disabled-by-design": 2,
+          "sink": 14,
+          "registration": 9
+        }
+      },
+      "otherNull": [
+        "oneclick.scratchRepo",
+        "oneclick.requiredPaths",
+        "oneclick.filesAllowlist",
+        "oneclick.distByteIdentical",
+        "ui.teamBoard"
+      ],
+      "liveChecks": {
+        "passed": 30,
+        "uiPassed": 9,
+        "staged": true,
+        "scoped": true,
+        "removed": true
+      },
+      "missingChecks": [],
+      "verdict": "PASS"
+    },
+    {
+      "lane": "oneclick",
+      "before": {
+        "utc": "2026-12-26T04:58:02.390Z",
+        "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8"
+      },
+      "after": {
+        "utc": "2026-12-26T05:08:03.791Z",
+        "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8"
+      },
+      "pack": {
+        "started": "2026-12-26T04:58:06.621Z",
+        "finished": "2026-12-26T04:58:06.826Z",
+        "command": "node scripts/pack-mpd.ts",
+        "exit": 0,
+        "signal": null,
+        "markers": [],
+        "outputSha256": "245ae4a776ada0e1e1a422865bacb7d243828d980e351dcfc87f365c8c880d05"
+      },
+      "closure": {
+        "started": "2026-12-26T04:58:06.826Z",
+        "finished": "2026-12-26T04:58:06.946Z",
+        "command": "node scripts/verify-pack-closure.ts",
+        "exit": 0,
+        "signal": null,
+        "markers": [],
+        "outputSha256": "6ff9f11c0d71c333a2293a9645c306b21d22552e2b519b20f07a8e33eab03d82"
+      },
+      "actual": {
+        "started": "2026-12-26T04:58:06.949Z",
+        "finished": "2026-12-26T05:08:03.753Z",
+        "command": "node scripts/docker-e2e.ts --mode oneclick --require-docker --live --spec github:HaroldZ32/My-Power-Dsh#e387143053808d0aba6eaabdf9fafda70a023d9e",
+        "exit": 0,
+        "signal": null,
+        "markers": [
+          "DEEPSEEK_API_KEY"
+        ],
+        "outputSha256": "0548b7dea2a2f9c57c0c6083e7186fc5566d5e0bc074b82c852fce412752d737"
+      },
+      "containerObserved": {
+        "image": "mpd-docker-e2e:mpd221-e387143053-oneclick",
+        "id": "c81e8c647f4e",
+        "started": "2026-12-26T04:58:09.534280011Z",
+        "seen": "2026-12-26T04:58:12.023Z",
+        "imageId": "sha256:14b20f17defdfa32df0a81e0c3a59174a2fcc6da530121a9d3353706d55ce3dd",
+        "project": "mpd221-e387143053-oneclick",
+        "mounts": [
+          "bind:/out"
+        ]
+      },
+      "stamp": "2026-12-26T04-58-07Z",
+      "installSpecMatched": true,
+      "candidateSha": "e387143053808d0aba6eaabdf9fafda70a023d9e",
+      "containerFinished": "2026-12-26T05:07:58.543Z",
+      "driver": {
+        "exit": 0,
+        "containerExit": 0,
+        "mode": "oneclick",
+        "live": true,
+        "forwarded": true,
+        "browser": true,
+        "missingRequired": [],
+        "unmeasuredRequired": []
+      },
+      "hashes": {
+        "driver": "5ea98461d4300fcf141fdefed1a8a2a5612b0a8915e6e995c4c753bc1e4ce3f5",
+        "result": "d3ce6063368ab0f09d243f05642fc6153262e58960e2e3f1ba558e92467bc74a"
+      },
+      "harness": "0.3.0-rc.5",
+      "tui": "0.21.4",
+      "bundle": "0.22.1",
+      "evidenceScrubbed": true,
+      "imageMatched": true,
+      "assertions": {
+        "passed": 205,
+        "failed": 0,
+        "null": 43,
+        "total": 248
+      },
+      "failed": [],
+      "userSurface": {
+        "passed": 87,
+        "declaredRows": 71,
+        "witnessedRows": 34,
+        "nullRows": 37,
+        "pairedBounds": 37,
+        "witnessCounts": {
+          "declared-bound": 37,
+          "loader-active": 9,
+          "disabled-by-design": 2,
+          "sink": 14,
+          "registration": 9
+        }
+      },
+      "otherNull": [
+        "build.bunInstall",
+        "build.dists",
+        "pack.distFreshRebuild",
+        "pack.rebuildToolchain",
+        "pack.distFreshRebuildControl",
+        "ui.teamBoard"
+      ],
+      "liveChecks": {
+        "passed": 30,
+        "uiPassed": 9,
+        "staged": true,
+        "scoped": true,
+        "removed": true
+      },
+      "missingChecks": [],
+      "verdict": "PASS"
+    },
+    {
+      "lane": "acceptance",
+      "before": {
+        "utc": "2026-12-26T04:58:02.525Z",
+        "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8"
+      },
+      "after": {
+        "utc": "2026-12-26T05:03:40.155Z",
+        "sha256": "4dcc1799a2c9a83a1a9b363d1e16759ad4285856daaab4d4f1b673b4b85592b8"
+      },
+      "actual": {
+        "started": "2026-12-26T04:58:06.951Z",
+        "finished": "2026-12-26T05:03:40.108Z",
+        "command": "node scripts/docker-acceptance.ts",
+        "exit": 0,
+        "signal": null,
+        "markers": [
+          "DEEPSEEK_API_KEY",
+          "missing credentials"
+        ],
+        "outputSha256": "5c911ea9aeab689551f7e39810d35bdc5146c48bc62669ae3e15204621a3c4b8"
+      },
+      "containerObserved": {
+        "image": "mpd-docker-e2e:acceptance-e387143053808d0aba6eaabdf9fafda70a023d9e",
+        "id": "48da54cc0a16",
+        "started": "2026-12-26T04:58:09.519911523Z",
+        "seen": "2026-12-26T04:58:12.060Z",
+        "imageId": "sha256:9497f713dc9c9faeafce508ed0e60c282677814c89ac8ef97ead6c344fb739d2",
+        "project": "docker",
+        "mounts": [
+          "bind:/out"
+        ]
+      },
+      "stamp": "2026-12-26T04-58-07Z",
+      "installSpecMatched": true,
+      "candidateSha": "e387143053808d0aba6eaabdf9fafda70a023d9e",
+      "containerFinished": "2026-12-26T05:03:37.561Z",
+      "driver": {
+        "exit": 0,
+        "containerExit": 0,
+        "mode": "source",
+        "live": false,
+        "forwarded": false,
+        "browser": false,
+        "missingRequired": [],
+        "unmeasuredRequired": []
+      },
+      "hashes": {
+        "driver": "6daf6f055801875bd543c7adc39f29808d0c11435d3611706c12f26e49de6ffd",
+        "result": "469a4dccc9ae423bd2cfea792530f235f687e737f89783be941255cd602b36c7"
+      },
+      "harness": "0.3.0-rc.5",
+      "tui": "0.21.4",
+      "bundle": "0.22.1",
+      "evidenceScrubbed": true,
+      "imageMatched": true,
+      "assertions": {
+        "passed": 165,
+        "failed": 0,
+        "null": 83,
+        "total": 248
+      },
+      "failed": [],
+      "userSurface": {
+        "passed": 87,
+        "declaredRows": 71,
+        "witnessedRows": 34,
+        "nullRows": 37,
+        "pairedBounds": 37,
+        "witnessCounts": {
+          "declared-bound": 37,
+          "loader-active": 9,
+          "disabled-by-design": 2,
+          "sink": 14,
+          "registration": 9
+        }
+      },
+      "otherNull": [
+        "qa.mcpCall",
+        "oneclick.scratchRepo",
+        "oneclick.requiredPaths",
+        "oneclick.filesAllowlist",
+        "oneclick.distByteIdentical",
+        "live.credentialStaged",
+        "live.credentialScoped",
+        "live.credentialRemoved",
+        "live.web.turnStarted",
+        "live.web.turnCompleted",
+        "live.web.noErrorTurns",
+        "live.web.noPromptVariableError",
+        "live.web.noMalformedToolJson",
+        "live.web.toolCallsParsed",
+        "live.web.mpdToolCalled",
+        "live.web.assistantReplied",
+        "live.tui.turnStarted",
+        "live.tui.turnCompleted",
+        "live.tui.noErrorTurns",
+        "live.tui.noPromptVariableError",
+        "live.tui.noMalformedToolJson",
+        "live.tui.toolCallsParsed",
+        "live.tui.mpdToolCalled",
+        "live.tui.assistantReplied",
+        "live.headless.turnStarted",
+        "live.headless.turnCompleted",
+        "live.headless.noErrorTurns",
+        "live.headless.noPromptVariableError",
+        "live.headless.noMalformedToolJson",
+        "live.headless.toolCallsParsed",
+        "live.headless.mpdToolCalled",
+        "live.headless.assistantReplied",
+        "live.teamRecord",
+        "live.nativeExecutor",
+        "live.headlessPresetRow",
+        "boot.llmTurn",
+        "ui.loads",
+        "ui.workspaceSelected",
+        "ui.composerPresent",
+        "ui.promptSent",
+        "ui.replyRendered",
+        "ui.mpdSettingsSection",
+        "ui.teamPanel",
+        "ui.noConsoleErrors",
+        "ui.mpdSettingsSectionNegativeControl",
+        "ui.teamBoard"
+      ],
+      "missingChecks": [],
+      "verdict": "PASS"
+    }
+  ],
+  "verifier": "release_live",
+  "scope": "Final release checks",
+  "isolation": "Distinct private clones and source archives excluding historical evidence, private homes and Docker configurations. Each observed rootless container had only one bind mount at /out. The acceptance command separately archived and packed its own HEAD. Live driver arguments use the key name only.",
+  "commonUserSurfaceBoundRows": [
+    "agent-instructions",
+    "command-compact",
+    "command-goal",
+    "compaction",
+    "compaction-basic",
+    "delegation",
+    "mpd-agent-team",
+    "mpd-better-sidebar",
+    "mpd-tool-agent-team",
+    "mpd-ui-agent-team",
+    "persona",
+    "plan-mode",
+    "planning",
+    "present",
+    "skill-filesystem",
+    "time-context",
+    "tool-ask-user",
+    "tool-bash",
+    "tool-cordis",
+    "tool-document",
+    "tool-fs",
+    "tool-fs-search",
+    "tool-goal",
+    "tool-jobs",
+    "tool-office",
+    "tool-plugin-manager",
+    "tool-plugin-market",
+    "tool-pwsh",
+    "tool-result-pruner",
+    "tool-schedule",
+    "tool-skill",
+    "tool-subagent",
+    "tool-subagent-control",
+    "tool-subagent-fork",
+    "tool-todo",
+    "tool-web",
+    "tool-workflow"
+  ],
+  "concurrentLanes": [
+    "source",
+    "oneclick",
+    "acceptance"
+  ],
+  "containerOverlapMs": 328027,
+  "driverOverlapMs": 333157,
+  "bounds": "A named user-surface bound is accepted by the driver and does not establish that row individually. Disabled-by-design rows count in the driver witness total. Null assertions remain unmeasured. The optional team project was not requested. Credential-free checks skip browser and provider turns.",
+  "retryOf": "evidence/release/v0.22.1/docker/2026-12-26T04-50-11-084Z",
+  "cleanup": "Both live containers reported credential removal before writing their results. The authorized one-time bootstrap was deleted and its absence verified immediately after the three drivers finished.",
+  "logMarkerScope": "Markers are literal matches in a driver stream. The source stream includes EACCES in the task transcript. The credential-free stream includes missing credentials. Driver outcomes use the structured assertions and required checks.",
+  "verdict": "PASS"
+}

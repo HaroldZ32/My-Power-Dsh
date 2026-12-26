@@ -13,8 +13,10 @@ language-server plane of the bundle, exposed as `mcp__lsp__*` tools. Wrapped by 
   (`<root>/.mpd/logs/mpd-mcp-lsp.log`), then imports cclsp's `bin` entry in-process.
 - Nothing is vendored and nothing is built from `vendor/mcp-src/**`: that snapshot, the retired
   `scripts/build-mcp.ts` and the `lsp-daemon` build it produced are gone (de-omo wave B2).
-- The TS/JS language server needs no user installation: cclsp depends on
-  `typescript-language-server` (Apache-2.0) and the launcher's generated config points at that copy.
+- MPD installs `typescript@5.9.3` alongside `cclsp@0.7.0` as part of its optional toolchain.
+  This satisfies the `typescript@^5.8.3` peer required by `cclsp`, which supplies
+  `typescript-language-server` (Apache-2.0). TypeScript and JavaScript tools work without a
+  separate TypeScript installation in your project.
 - **Every other language is wired from the language→server catalog** (`src/server-catalog.ts`), so
   installing a language server is the whole user-side step — see
   [Language servers (the bootstrap)](#language-servers-the-bootstrap).

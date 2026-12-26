@@ -1,0 +1,83 @@
+{
+  "verdict": "PASS",
+  "reviewer": "host (independent archive verifier)",
+  "revision": "78038a2b3f69bf80193a8d31946623577a1088df",
+  "toolchain": {
+    "node": "24.22.3",
+    "pnpm": "11.23.0",
+    "npm": "11.19.0",
+    "bun": "1.4.0"
+  },
+  "pack": {
+    "command": "npm pack --quiet --ignore-scripts --pack-destination <scratch>",
+    "exit": 0,
+    "sha256": "6aaea975982c4608d0355dd6aacf9edd6546984f39ef5f5f965258ad34e4d332",
+    "filesComparedToSettledCheckout": 1328,
+    "differences": 0
+  },
+  "testSha256": "a404a1ffb1ead394ce051e8e6ca735968cd0cbf4ab6d3982b8635ca242ddd74a",
+  "command": "bash docker/verify-release-tarball.sh <archive> <fresh-output> [args]",
+  "runs": [
+    {
+      "dsh": "0.3.0-rc.2",
+      "args": [],
+      "exit": 0,
+      "astLauncherAndArchiveMatch": true,
+      "astSearchPositiveAndNegative": {
+        "web": [
+          1,
+          0
+        ],
+        "dsh-tui": [
+          1,
+          0
+        ]
+      },
+      "tui": "0.21.3"
+    },
+    {
+      "dsh": "0.3.0-rc.3",
+      "args": [
+        "--web-only",
+        "0.3.0-rc.3"
+      ],
+      "exit": 0,
+      "astLauncherAndArchiveMatch": true,
+      "astSearchPositiveAndNegative": {
+        "web": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "dsh": "0.3.0-rc.4",
+      "args": [
+        "--web-only",
+        "0.3.0-rc.4"
+      ],
+      "exit": 0,
+      "astLauncherAndArchiveMatch": true,
+      "astSearchPositiveAndNegative": {
+        "web": [
+          1,
+          0
+        ]
+      }
+    }
+  ],
+  "limits": [
+    "The archive was packed from the working tree before commit. All 1328 file contents matched after commit.",
+    "pnpm warned about peer dependencies during installation. No version exemption was used.",
+    "Credential-free profile boots and MCP calls only. No browser, interactive TUI assertions, model turn or persisted session."
+  ],
+  "negativeControl": {
+    "dsh": "0.3.0-rc.2",
+    "args": [
+      "--web-only",
+      "0.3.0-rc.4"
+    ],
+    "exit": 1,
+    "webInstallAttempted": false
+  }
+}

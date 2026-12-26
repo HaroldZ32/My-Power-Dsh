@@ -1,0 +1,27 @@
+{
+  "revision": "d8d1e51e69718f96dc23242f165f7d89691e7c05",
+  "scope": "V4 independent check of optional spec self-tests. Separate from release archive smoke.",
+  "node": "24.22.3",
+  "host": "@deepseek-harness-tui/dsh-tui@0.21.1 (npm payload, DSH_TUI_ROOT)",
+  "fixture": "https://github.com/ccch1mneyyy/dsh-TUI/tree/b978f8ba76a21766f8c32f35beee43bcbbe88e5b/tui-profile",
+  "env": "MPD_TUI_SPEC_ROOT=<tagged source>/tui-profile, isolated HOME, DSH_HOME and workspace",
+  "matrixSha256": "996e2fcdf51a6d415ccff14309ad84ff7bebfc9e2bce6a6e38d090685008d3c8",
+  "checks": [
+    {
+      "command": "node skills/dsh-qa/scripts/tui-spec-conformance.ts --self-test --no-skip",
+      "exit": 1,
+      "reason": "TUI-BACKEND-001 has no evaluator. Installed identity lookup uses dsh-ecosystem-spec, while the host packages tui-profile.",
+      "sourceVsPayloadMatched": 8,
+      "samples": 8,
+      "historicalDigestDrift": [
+        "registry/registry-0.15.json c3090dd129aadb06 -> 5c390eabce620c67",
+        "protocols/profile-definitions.js 2c0eead58688abaa -> 2133ae8156738ddc"
+      ]
+    },
+    {
+      "command": "node skills/dsh-qa/scripts/tui-distribution.ts --self-test --no-skip",
+      "exit": 1,
+      "reason": "Missing vendor/meta-protocols/dsh-distribution. The only submodule at this tag is vendor/dsh-std."
+    }
+  ]
+}

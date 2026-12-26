@@ -1,0 +1,85 @@
+{
+  "scope": "Independent V4b recheck after spec-self-tests.json. This is a source conformance test with an example host descriptor.",
+  "parentRevision": "d8d1e51e69718f96dc23242f165f7d89691e7c05",
+  "worktreeScriptSha256BeforeAndAfter": "8371b59e3a9b19478ee719e4c5fa2f24d808025bb78d93280538d582c8585ac9",
+  "timestampUTC": "2026-12-13T13:52:34.963Z",
+  "setup": {
+    "node": "24.22.3",
+    "pnpm": "11.21.0",
+    "isolation": "Temporary HOME, DSH_HOME, working directory and fresh sandbox. No credentials.",
+    "MPD_TUI_SPEC_ROOT": "ccch1mneyyy/dsh-TUI@b978f8ba76a21766f8c32f35beee43bcbbe88e5b/tui-profile (v0.21.1 source archive)",
+    "DSH_TUI_ROOT": "@deepseek-harness-tui/dsh-tui@0.21.1 (npm archive)",
+    "DSH_STD_ROOT": "T-Auto/dsh-std@614dfa1ac168db79fcf4577cf0ebb34e2e3b944b (vendor/dsh-std gitlink at v0.21.1)",
+    "build": "pnpm install --ignore-scripts --frozen-lockfile && pnpm -r run build (16 compiled entries)"
+  },
+  "firstAttempt": {
+    "scriptSha256": "b5952751985d866573a7c964c6719dd6e4f4ec496295b0f63e8f9c793b1245b8",
+    "liveExit": 1,
+    "reason": "TUI-BACKEND-001 blocked because upstream Backend cases were unproven. Rechecked after file-backed reporting."
+  },
+  "checks": [
+    [
+      "node skills/dsh-qa/scripts/tui-spec-conformance.ts --self-test --no-skip",
+      0
+    ],
+    [
+      "node skills/dsh-qa/scripts/tui-spec-conformance.ts --no-skip --sandbox-root <fresh>",
+      0
+    ]
+  ],
+  "ok": true,
+  "manifestSha256": "cc96c43c8e534014dbe41e28c8796ab2b9b115133d506c3f3a6524b7589e24a5",
+  "requirementsSha256": "sha256:996e2fcdf51a6d415ccff14309ad84ff7bebfc9e2bce6a6e38d090685008d3c8",
+  "identityMatches": 9,
+  "identitySamples": 9,
+  "requirementResults": {
+    "BASE-STD-001": "pass",
+    "TUI-PKG-001": "pass",
+    "TUI-PKG-002": "pass",
+    "TUI-PRIVATE-001": "pass",
+    "TUI-HOST-001": "pass",
+    "TUI-OBS-001": "pass",
+    "TUI-BACKEND-001": "pass",
+    "TUI-TRUST-001": "pass"
+  },
+  "upstreamCLI": {
+    "exit": 0,
+    "valid": true,
+    "decision": "compatible_degraded",
+    "missingOptional": [
+      "tui.dsh/v1alpha1#DecisionEvents"
+    ]
+  },
+  "upstreamSuite": {
+    "exit": 0,
+    "reportSha256": "46c13a942bfafd9928dcef71a579e88a2ba1c20e256f3efc747ebf4353c799f5",
+    "fixtures": 47,
+    "negotiations": 9,
+    "backend": "conformance/tests/run.js verified 17 Backend cases (6 accepted, 11 refused)"
+  },
+  "distribution": {
+    "fixture": "T-Auto/dsh-distribution@7749488ae4b30e346d79e3b6484903f37cd5b1eb, independently supplied under <separate-root>/vendor/meta-protocols/dsh-distribution. TUI 0.21.1 contains no distribution pin.",
+    "checks": [
+      [
+        "MPD_TUI_SPEC_ROOT=<separate-root> node skills/dsh-qa/scripts/tui-distribution.ts --self-test --no-skip",
+        0
+      ],
+      [
+        "pnpm install --ignore-scripts --frozen-lockfile && pnpm run build",
+        0
+      ],
+      [
+        "node packages/conformance/lib/cli.js <repo>/dsh-distribution.json",
+        0
+      ]
+    ],
+    "descriptorSha256": "4ed64d61da67f48e0ff4d895d7ac002563cbcaec4bb6fb5f7574d0ee3121d8bd",
+    "cli": {
+      "valid": true,
+      "complete": true,
+      "issues": [],
+      "unchecked": []
+    },
+    "limits": "The independent CLI checks descriptor format and consistency only."
+  }
+}

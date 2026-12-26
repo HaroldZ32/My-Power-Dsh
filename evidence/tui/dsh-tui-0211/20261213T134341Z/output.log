@@ -1,0 +1,170 @@
+$ bun run verify:gates (exit 0)
+[verify-gates] member vendor: exit=0 PASS - 167ms
+[verify-gates] member dist-fresh: exit=0 PASS - 873ms
+[verify-gates] member rows-parity: exit=0 PASS - 130ms
+[verify-gates] docs-parity out| [verify-docs-parity] links=680 checked=630 resolved=630 dead=0 exemptProvenance=0 absentSite=0 ignoredExternal=36 ignoredAnchorOnly=14 files=143
+[verify-gates] docs-parity out| [verify-docs-parity] root=<repo> pairs=61 failed=0 violations=0 exempt=24 derived=3 links=680 dead=0 — PASS
+[verify-gates] member docs-parity: exit=0 PASS - 109ms
+[verify-gates] member preset-conformance: exit=0 PASS - 377ms
+[verify-gates] member plugin-manifest: exit=0 PASS - 2461ms
+[verify-gates] member comment-coverage: exit=0 PASS - 3771ms
+[verify-gates] member graph-model: exit=0 PASS - 1007ms
+[verify-gates] member workflows: exit=0 PASS - 64ms
+[verify-gates] member tui-admission: exit=0 PASS - 297ms
+[verify-gates] dshgo out| [dshgo-standard] CROSS-CHECK: PASSED — PASSED: verdicts agree — official check.mjs exit=1 stops=false (array-patch false negative excluded: the official checker requires a string patch, DSH allows an array and this gate verified every path); this gate stops=false
+[verify-gates] member dshgo: exit=0 PASS - 148ms
+[verify-gates] PASS - 11/11 member gate(s) green
+$ node scripts/verify-workflows.ts (exit 0)
+[verify-workflows] PASS - every workflow is loadable YAML with a sane job/step shape
+$ node scripts/verify-manual-paths.ts (exit 0)
+[verify-manual-paths] PASS resolved=166 over-report=69 under-report=79 declared=2 (every audited path exists; the DECLARED anticipatory class is named with its reason and counted apart; the two matcher-error directions above are reported, not merged)
+$ node scripts/verify-tui-admission.ts --self-test (exit 0)
+[tui-admission] self-test PASS: 19/19 arms
+$ node scripts/docker-e2e.ts --self-test (exit 0)
+[self-test] all arms passed (offline: no docker, no network)
+$ node scripts/docker-acceptance.ts --self-test (exit 0)
+[docker-acceptance self-test] PASS private HOME and Docker config, no credential or Compose env-file inheritance
+$ node scripts/install-profile.ts --dry-run (exit 0)
+[install-profile] DRY-RUN done (nothing written); add --yes to actually install, and --dsh-home to override the target
+$ bun run typecheck (exit 0)
+$ tsgo --noEmit
+$ .toolchain/node_modules/.bin/bun test (exit 0)
+4477 pass
+ 6 skip
+ 0 fail
+ 56358 expect() calls
+Ran 4483 tests across 297 files. [98.93s]
+$ bun run test:qa (exit 0)
+[test:qa] COMPLETE WITH SKIPS - 56 passed, 2 skipped, 0 failed (58 total)
+$ node scripts/pack-mpd.ts (exit 0)
+[pack-mpd] launcher dependencies: 4 shipped launcher(s) resolve 11 npm package(s), every one declared in the packed manifest
+$ node scripts/verify-pack-closure.ts (exit 0)
+[verify-pack-closure] ok: 25 dist/index.js row(s) + 0 adopted lib/index.ts row(s) + 4 mcp row(s) of the bundle patch all resolve; 26 PLUGIN_PKGS + 4 MCP_PKGS entries all exist; root assets skills/presets/extensions/templates/docs/agent-references/specs declared and present; CLI validator surface 9 exports in step; packed tree: <repo>/dist/mpd-package (524 asset files); agent references 2/2; root files 9/9; declared packages 30/30 present in the artifact; content bytes: 672 file(s) compared, 672 identical, 0 drift, 0 expected-after-pack; completeness: 562 declared source file(s) compared, 561 present, 1 declared exemption(s), 0 absent; pack stamp 2026-12-13T13:45:17.233Z (inferred: the newest mtime among the artifact's own files (cpSync gives every copied file the pack's write time)); exemption exercised: packages/mpd-qa-roles-probe/dist/index.js
+
+DSH 0.3.0-rc.1 / TUI 0.21.1
+$ node scripts/verify-tui-admission.ts --host-dir <matching-host> (exit 0)
+$ bun skills/dsh-qa/scripts/tui-mount.ts --sandbox-root <sandbox> --install (exit 0)
+[tui-admission] arm H.chain:bundle PASS — the host parsed, validated and negotiated dsh-plugin.json to `compatible`
+[tui-admission] arm H.chain:package PASS — the host parsed, validated and negotiated packages/mpd-tui-plugin/dsh-plugin.json to `compatible`
+[tui-admission] REPORT: PASS — 49 arms passed, 1 allowed deviation(s), 5 bound(s).
+[tui-mount] host install exit=0
+[tui-mount] bundle install exit=0
+[tui-mount] dump-config exit=0 bundles=["@deepseek-ai/dsh-base","@deepseek-harness-tui/dsh-tui","@mpd-dsh/mpd"] rowComposed=true
+[tui-mount] statusLine=true counters=true crashes=[]
+[tui-mount] preset=undefined session=undefined witness=not-materialized isolationOffenders=0
+[tui-mount] PASS: third layer mounted, 0 session record(s) decoded, zero apply-crash signatures
+$ node skills/dsh-qa/scripts/preset-conformance.ts (exit 0)
+conformance: {"ok":true,"checked":33,"schemaFree":5}
+  sessionHeader: {"ok":true,"agentPreset":"mpd"}
+  bootLog: {"ok":true,"signatures":[]}
+  negativeControl: {"ok":true,"code":"agent-preset/invalid"}
+[preset-conformance] PASS
+
+DSH 0.3.0-alpha.1 / TUI 0.21.1
+$ node scripts/verify-tui-admission.ts --host-dir <matching-host> (exit 0)
+$ bun skills/dsh-qa/scripts/tui-mount.ts --sandbox-root <sandbox> --install (exit 0)
+[tui-admission] arm H.chain:bundle PASS — the host parsed, validated and negotiated dsh-plugin.json to `compatible`
+[tui-admission] arm H.chain:package PASS — the host parsed, validated and negotiated packages/mpd-tui-plugin/dsh-plugin.json to `compatible`
+[tui-admission] REPORT: PASS — 49 arms passed, 1 allowed deviation(s), 5 bound(s).
+[tui-mount] host install exit=0
+[tui-mount] bundle install exit=0
+[tui-mount] dump-config exit=0 bundles=["@deepseek-ai/dsh-base","@deepseek-harness-tui/dsh-tui","@mpd-dsh/mpd"] rowComposed=true
+[tui-mount] statusLine=true counters=true crashes=[]
+[tui-mount] preset=undefined session=undefined witness=not-materialized isolationOffenders=0
+[tui-mount] PASS: third layer mounted, 0 session record(s) decoded, zero apply-crash signatures
+
+DSH 0.3.0-alpha.1 / TUI 0.21.0
+$ node scripts/verify-tui-admission.ts --host-dir <matching-host> (exit 0)
+$ MPD_E2E_TUI_VERSION=0.21.0 bun skills/dsh-qa/scripts/tui-mount.ts --sandbox-root <sandbox> --install (exit 0)
+[tui-admission] arm H.chain:bundle PASS — the host parsed, validated and negotiated dsh-plugin.json to `compatible`
+[tui-admission] arm H.chain:package PASS — the host parsed, validated and negotiated packages/mpd-tui-plugin/dsh-plugin.json to `compatible`
+[tui-admission] REPORT: PASS — 49 arms passed, 1 allowed deviation(s), 5 bound(s).
+[tui-mount] host install exit=0
+[tui-mount] bundle install exit=0
+[tui-mount] dump-config exit=0 bundles=["@deepseek-ai/dsh-base","@deepseek-harness-tui/dsh-tui","@mpd-dsh/mpd"] rowComposed=true
+[tui-mount] statusLine=true counters=true crashes=[]
+[tui-mount] preset=undefined session=undefined witness=not-materialized isolationOffenders=0
+[tui-mount] PASS: third layer mounted, 0 session record(s) decoded, zero apply-crash signatures
+$ node skills/dsh-qa/scripts/preset-conformance.ts (exit 0)
+conformance: {"ok":true,"checked":33,"schemaFree":5}
+  sessionHeader: {"ok":true,"agentPreset":"mpd"}
+  bootLog: {"ok":true,"signatures":[]}
+  negativeControl: {"ok":true,"code":"agent-preset/invalid"}
+[preset-conformance] PASS
+
+DSH 0.2.2-rc.5 / TUI 0.21.1
+$ node scripts/verify-tui-admission.ts --host-dir <matching-host> (exit 0)
+$ bun skills/dsh-qa/scripts/tui-mount.ts --sandbox-root <sandbox> --install (exit 0)
+[tui-admission] arm H.chain:bundle PASS — the host parsed, validated and negotiated dsh-plugin.json to `compatible`
+[tui-admission] arm H.chain:package PASS — the host parsed, validated and negotiated packages/mpd-tui-plugin/dsh-plugin.json to `compatible`
+[tui-admission] REPORT: PASS — 49 arms passed, 1 allowed deviation(s), 5 bound(s).
+[tui-mount] host install exit=0
+[tui-mount] bundle install exit=0
+[tui-mount] dump-config exit=0 bundles=["@deepseek-ai/dsh-base","@deepseek-harness-tui/dsh-tui","@mpd-dsh/mpd"] rowComposed=true
+[tui-mount] statusLine=true counters=true crashes=[]
+[tui-mount] preset=undefined session=undefined witness=not-materialized isolationOffenders=0
+[tui-mount] PASS: third layer mounted, 0 session record(s) decoded, zero apply-crash signatures
+$ node skills/dsh-qa/scripts/preset-conformance.ts (exit 0)
+conformance: {"ok":true,"checked":33,"schemaFree":5}
+  sessionHeader: {"ok":true,"agentPreset":"mpd"}
+  bootLog: {"ok":true,"signatures":[]}
+  negativeControl: {"ok":true,"code":"agent-preset/invalid"}
+[preset-conformance] PASS
+
+DSH 0.2.2-rc.5 / TUI 0.20.2
+$ node scripts/verify-tui-admission.ts --host-dir <matching-host> (exit 0)
+$ MPD_E2E_TUI_VERSION=0.20.2 bun skills/dsh-qa/scripts/tui-mount.ts --sandbox-root <sandbox> --install (exit 0)
+[tui-admission] arm H.chain:bundle PASS — the host parsed, validated and negotiated dsh-plugin.json to `compatible`
+[tui-admission] arm H.chain:package PASS — the host parsed, validated and negotiated packages/mpd-tui-plugin/dsh-plugin.json to `compatible`
+[tui-admission] REPORT: PASS — 49 arms passed, 1 allowed deviation(s), 5 bound(s).
+[tui-mount] host install exit=0
+[tui-mount] bundle install exit=0
+[tui-mount] dump-config exit=0 bundles=["@deepseek-ai/dsh-base","@deepseek-harness-tui/dsh-tui","@mpd-dsh/mpd"] rowComposed=true
+[tui-mount] statusLine=true counters=true crashes=[]
+[tui-mount] preset=undefined session=undefined witness=not-materialized isolationOffenders=0
+[tui-mount] PASS: third layer mounted, 0 session record(s) decoded, zero apply-crash signatures
+
+$ node scripts/docker-acceptance.ts (exit 0)
+candidate=d8d1e51e69718f96dc23242f165f7d89691e7c05 mode=source rootless=true credentialForwarded=false browserEnabled=false
+Ubuntu 24.04.5 LTS, Node 24.22.3, pnpm 11.23.0, DSH 0.3.0-rc.1, TUI 0.21.1
+tui.hostInstall=true
+tui.pluginAddHost=true
+tui.pluginAddBundle=true
+tui.compose=true
+tui.presetPreference=true
+tui.presetRow=true
+tui.mpdTuiRow=true
+tui.agentTeamRows=true
+tui.mergedPanelOpens=true
+tui.mergedPanelOrder=true
+tui.hostDashboardKeyIntact=true
+tui.noDirectTuiSeam=true
+tui.boot=true
+tui.noFatalSignatures=true
+tui.sessionPreset=true
+tui.teamSceneOtherSessionInvisible=true
+tui.teamFixtureBound=true
+tui.teamSceneOpened=true
+tui.teamGraphDrawn=true
+tui.teamGraphEdges=true
+tui.teamGraphContent=true
+tui.laneExit=true
+userSurface.probe=true
+userSurface.rowsEnumerated=true
+userSurface.rowsWitness=true
+userSurface.rowsDeclaredBound=true
+userSurface.commandCorpus=true
+userSurface.command.autoproject=true
+userSurface.command.cellwork=true
+userSurface.command.agent-teams=true
+userSurface.command.mpd=true
+userSurface.command.mpd-model=true
+userSurface.findings=true
+userSurface.negativeControl=true
+userSurface.profileRowListWins=true
+userSurface.bundleResolution=true
+userSurface.isolation=true
+userSurface.command.mpd-codegraph=true
+tui.sessionPreset agentPreset=mpd scope=this-boot-session
+userSurface.rowsWitness loader-active=9 disabled-by-design=2 sink=14 registration=9 declared-bound=37
+ok=true complete=false passed=165 failed=0 null=83 evidenceScrubbed=true

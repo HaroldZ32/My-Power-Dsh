@@ -503,7 +503,7 @@ lane hold this line.
 ### Primary flow: ONE command, no extra step
 
 - **The USER-facing install is ONE command against the PUBLISHED package — no clone, no build:**
-  `dsh plugin --profile web add @mpd-dsh/mpd@0.22.0` pins this release once it is available on npm.
+  `dsh plugin --profile web add @mpd-dsh/mpd@0.22.1` pins this release once it is available on npm.
   The unversioned `@mpd-dsh/mpd` takes whatever `latest` the registry serves.
   `dsh plugin --profile web add github:HaroldZ32/My-Power-Dsh` is the same one
   command from the repository (and the Docker lane's proof spec, §4). pnpm packs it through the
@@ -524,8 +524,8 @@ lane hold this line.
   `dsh-better-sidebar` is an optional PEER (`>=0.28.0 <0.29.0`) + a `devDependency` pinned at `0.28.0`
   (the transitive `node-pty` postinstall that OLDER releases pulled is the historical reason; it has been
   gone since 0.24.1, measured 2026-10-02, and 0.28.0 ships no install script either, measured 2026-10-21
-  — its row's mount guard disables it when absent). 0.28.0 requires harness 0.2.1-rc.1+ (this repo pins
-  0.3.0-alpha.1 and retains the 0.2.x hosts in `docs/compatibility.md`), injects `["webServer","sessions","connection","tools"]`, and contributes each mpd sidebar
+  — its row's mount guard disables it when absent). 0.28.0 declares DSH peers `^0.2.1-rc.1`
+  (excludes DSH 0.3, see `docs/development.md`), injects `["webServer","sessions","connection","tools"]`, and contributes each mpd sidebar
   page twice — the primary tab plus a `bottomOnly` bottom-workbench twin (`<id>:bottom`) — with the
   official right sidebar as the fallback when the package is absent. Use `package.json` for the
   current optional dependency list.

@@ -1,0 +1,18 @@
+{
+  "verdict": "PASS",
+  "verifier": "sidebar_qa",
+  "finding": "https://github.com/HaroldZ32/My-Power-Dsh/pull/129#discussion_r4972483952",
+  "base": "6777a7d2ba9e454651844f3f9dcaec3f8d3a3955",
+  "gitBinaryDiffSha256": "3500ec500e06733241cf906278ebd91c519ba5f377bd0d32336b0aa9d0d897d8",
+  "basis": ["bun.lock:706", "node_modules/dsh-better-sidebar/package.json", "package.json"],
+  "declarations": "All 13 @deepseek-ai/dsh-* peer declarations of dsh-better-sidebar@0.28.0 match the lock at ^0.2.1-rc.1. MPD lists the sidebar as an optional peer and a development dependency. Its only dependencies entry is @dsh-std/sdk@0.1.1-rc.2.",
+  "semver": "semver@7.8.6 satisfies accepted 0.2.1-rc.1 for all 13 peers. It rejected 0.3.0-rc.2, 0.3.0-rc.3 and 0.3.0-rc.4 for each peer, while engines.dsh admitted all three.",
+  "review": "The English and Chinese user guides distinguish MPD checks from sidebar compatibility. Both development guides and the manual state the same range. No sidebar runtime test was run.",
+  "locations": ["docs/user-guide.md:32-35", "docs/user-guide.zh-CN.md:30-32", "docs/development.md:58-61", "docs/development.zh-CN.md:54-56", "AGENTS.md:527-528"],
+  "checks": [
+    {"command": "bun run verify:docs", "exit": 0, "pairs": 61, "resolvedLinks": 636, "deadLinks": 0},
+    {"command": "node scripts/verify-manual-paths.ts", "exit": 0, "resolved": 166},
+    {"command": "wc -c AGENTS.md", "exit": 0, "bytes": 60857, "budget": 65536},
+    {"command": "git diff --check", "exit": 0}
+  ]
+}
