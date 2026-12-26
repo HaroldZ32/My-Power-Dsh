@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exercise the mounted AST tool in fresh profiles. CI uses --web-only for additional DSH
+# Check installed peers and exercise the mounted AST tool in fresh profiles. CI uses --web-only for additional DSH
 # versions. Release verification always runs both profiles on the distribution's host pair.
 set -euo pipefail
 
@@ -90,6 +90,9 @@ for profile in "${profiles[@]}"; do
       "${clean[@]}" timeout -k 5s 180s dsh plugin --profile "$profile" add "${hosts[1]}" > "$out/tui-host.log" 2>&1
     fi
     "${clean[@]}" timeout -k 5s 180s dsh plugin --profile "$profile" add "$archive" > "$out/$profile-install.log" 2>&1
+    # A successful install can still leave cclsp without its TypeScript peer. Inspect the
+    # profile's own lockfile, isolated from the checkout's development dependencies.
+    "${clean[@]}" pnpm --dir "$lane/dsh/profiles/$profile" peers check | tee "$out/$profile-peers.log"
     bundle="$(realpath -- "$lane/dsh/profiles/$profile/node_modules/@mpd-dsh/mpd")"
     [[ "$bundle" == "$lane/dsh/"* && -f "$bundle/cordis.patch.yml" && ! -e "$bundle/.toolchain" ]]
     # Verify the launcher under test came from the archive, even if the profile symlinks packages.
