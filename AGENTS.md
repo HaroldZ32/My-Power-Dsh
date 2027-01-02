@@ -83,7 +83,7 @@ Read §4 of `agent-references/manual-details.md` for gate limits, negative contr
 | Row or preset composition only | `node scripts/dump-config.ts --profile <p>` |
 | Extension API, manifest or CLI | `bun scripts/mpd-ext.ts --self-test` and `bun scripts/mpd-ext.ts validate extensions/mpd-ext-example` (broken control must exit 1) |
 | dshGo manifest, static view, host half or before npm pack · R | `node scripts/verify-dshgo-standard.ts` (missing kit exits 3) |
-| Verification law (§5 rule 4) · R | `mpd_verify_evidence {kind:"gate"}`, `mpd_verify_record` and `node skills/dsh-qa/scripts/verify-law.ts` |
+| Every change covered by §5 rule 4 and every release | `mpd_verify_evidence {kind:"gate"}`, `mpd_verify_record` and `node skills/dsh-qa/scripts/verify-law.ts` |
 | Install or mount path including `files`, `dsh.*`, patch rows and `docker/**` · R | `bun run verify:docker` **last**. Require userSurface (14b) in every mode. SKIP never passes. |
 
 For patch/preset edits and releases run the static aggregate. Check that the prefixed

@@ -1,0 +1,69 @@
+{
+  "revision": "f874de516d9ef0876e25277bc64e016f3446cf7c",
+  "reviewer": "Independent reviewer V2",
+  "basis": [
+    "Frozen size and policy contract",
+    "aaa6350f7:AGENTS.md",
+    "agent-references/context-discipline.md §2",
+    "agent-references/verification-flow.md",
+    "agent-references/git-model.md §5"
+  ],
+  "toolchain": {
+    "bun": "1.4.2",
+    "node": "v24.21.0",
+    "git": "git version 2.53.0",
+    "npm": "11.19.0"
+  },
+  "before": {
+    "bytes": 60751,
+    "sha256": "09ff7ce2d1ee1219b7ab9e3dcd573ad8fd2a6ca708a3feb73983f49f9cc80fdd",
+    "last_section_started_at_32768_bytes": 5
+  },
+  "after": {
+    "AGENTS.md": {
+      "bytes": 13637,
+      "sha256": "040d45b8d2c1a1113ed43a96cbf5ae5b91e2ec30a0cb946ca846cff33736a46e"
+    },
+    "agent-references/manual-details.md": {
+      "bytes": 18479,
+      "sha256": "ad3cd7397dcb9ea991d44b45bbb4ea7913ba3462d3392e89ee02491078cd011a"
+    },
+    "agent-references/index.md": {
+      "bytes": 4877,
+      "sha256": "cb30b6a89180e0335cdfda8ce140cb63b8f5b45a187797ba431a9fddf49f59c6"
+    }
+  },
+  "reduction_percent": 77.55,
+  "last_section_complete_at_16384_bytes": 13,
+  "matching_numbered_sections": 13,
+  "links": {
+    "relative_targets_checked": 19,
+    "anchors_checked": [
+      "./verification-flow.md#evidence-retention-for-new-runs",
+      "./installer-and-profiles.md#publishing-to-npm-the-staged-lane"
+    ]
+  },
+  "review": "PR #134 r5121145619 fixed. AGENTS.md:86 changes only the §4 trigger to “Every change covered by §5 rule 4 and every release”. The three commands are unchanged. The scope matches aaa6350f7 §4.",
+  "commands": [
+    {
+      "command": "node scripts/verify-manual-paths.ts",
+      "exit": 0
+    },
+    {
+      "command": "bun run verify:docs",
+      "exit": 0
+    },
+    {
+      "command": "git diff --check",
+      "exit": 0
+    },
+    {
+      "command": "bun run verify:manifest",
+      "environment": "outside restricted sandbox with temporary HOME and DSH_HOME",
+      "exit": 0
+    }
+  ],
+  "checks": "Settled pre/post hashes match. Rechecked headings, size and §4 against aaa6350f7. The other sections match f874de516 reviewed under evidence/gates/agents-budget/20270102T063900Z/. Checked relative Markdown links outside code spans and both fragments.",
+  "bounds": "Documentation-only review. Cutoffs simulated by byte slicing. No runtime or live loader validation. No MPD verification tools in this harness. Gate output is excerpted.",
+  "verdict": "PASS"
+}
