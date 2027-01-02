@@ -1,672 +1,215 @@
 # AGENTS.md — my-power-dsh Repository Manual
 
-This document is the binding operating manual for this repository. It is read by both humans and
-agents. Where this document and habit disagree, this document wins. Agent-facing content in this
-repository is English-only (see Language Policy).
+These rules bind every harness. Only instructions naming MPD tools, the `mpd` preset or DSH state
+depend on that environment.
 
-**This manual is harness-agnostic.** Most of it — the git model, the gates, the plugin rules, the QA
-discipline, the release process — binds any agent working in this tree, whatever harness runs it. Only
-the passages that name a `mpd_*` tool, the `mpd` preset or DSH-wide state describe behaviour of THIS
-bundle, and each of those says so. An agent without those tools still owes every rule in §4, §5, §6, §9
-and §11.
-
-**Language policy (binding):**
-- Agent-facing content (this manual, code comments, QA scripts/logs) stays **English-only**.
-- **Human-facing documentation is BILINGUAL**: every doc a person reads — `README.md`, `docs/*.md`,
-  and every `packages/*/README.md` — ships BOTH an English file and a **简体中文** (`*.zh-CN.md`)
-  translation, and every bilingual doc carries its language switch link directly under the title
-  (`[中文](./<name>.zh-CN.md)` from the English file, `[English](./<name>.md)` from the Chinese one).
-  A change to one updates BOTH in the same commit.
-- **The PULL REQUEST description is human-facing**: it follows the same bilingual rule (EN + 简体中文 in
-  ONE description, English first). See §5.
-- The policy is executable: `bun run verify:docs` (`scripts/verify-docs-parity.ts`, which ships
-  `--self-test` with a negative control) enforces the pair, the switch link, the heading tree, real
-  CJK content and the RESOLUTION of relative link targets across the band it discovers — every `*.md`
-  under `docs/` at any depth, `extensions/**/README.md`, `templates/**/README.md`,
-  `packages/*/README.md` and the root README. A `./`- or `../`-spelled target resolves from the
-  LINKING file's own directory, a ROOT-relative `/`-spelled one against the REPO ROOT, a `#fragment` is
-  stripped first, a directory counts, and external URLs, in-page anchors and code spans are ignored.
-  A zh-CN doc with no EN twin, a non-exempt package with no README and an unresolved target are
-  violations.
-- **Classification is DECLARED, not directory-sensitive**: a `*.md` carrying `<!-- docs-parity: doc -->`
-  is a doc wherever it lives, so a misplaced doc reddens instead of escaping. A file kept VERBATIM as
-  provenance is exempt from the link check (its dead targets print as EXEMPT); in a packed copy with no
-  root `AGENTS.md` an unresolved target is a NOTE (T-75).
-- **The agent-facing band is deliberately OUT of that discovery.** `agent-references/**` is
-  agent-facing content, so it is English-only and ships no `*.zh-CN.md` twin; the docs gate does not
-  discover that tree (T-28). An English-only agent document belongs OUTSIDE `docs/` — never inside a
-  band whose every `*.md` is policed.
-- **A lone file exempts ITSELF, not by a hand-maintained list**: a doc carrying
-  `<!-- docs-parity: exempt <reason> -->` is reported with that reason, and the same doc without the
-  marker is a normal policed file (T-30). The policy classes named BY GLOB (`docs/plan-*.md`) stay a
-  declared pattern, and the two ANTICIPATORY paths (`docs/adder4.md`, `docs/cnt8.md`) print as their own
-  class, so an exemption for a missing file cannot rot silently.
-- Process records exempt from the bilingual requirement (see §3): internal QA/golden reference docs;
-  plan files (`docs/decisions.md`); prior-phase reports (`docs/bline-report.md`, `docs/omo-parity-gap.md`,
-  `docs/review-p0-p3.md`, `docs/track-a-report.md`, `docs/ulw-deepseek-optimization.md`,
-  `docs/tui-edition-report.md`). Every remaining human-facing doc is policed; the upstream
-  acknowledgements live in `LICENSE-NOTICES.md`.
+- Start changes from `dev` on `feature/<slug>` or `fix/<slug>`. One Git writer per worktree. Open a bilingual PR
+  to `dev`. Request GitHub Copilot review and wait for it before merging (§5).
+- Delegate by workload. Freeze acceptance criteria before work. A different agent verifies against
+  the contract and docs. Commit redacted evidence from the applicable §4 gates with the change.
+- Isolate `HOME`, `DSH_HOME` and workspace in QA. Never touch the real `~/.dsh` or expose secrets (§7, §10).
+- Write agent instructions, code comments, QA scripts and logs in English. Update human docs in
+  English and Simplified Chinese together.
 
 ## Reference Index (on-demand)
 
-The manual's bulk reference material lives in `agent-references/` — **agent-facing, English-only**
-files (`verify:docs` does not discover this tree). They are deliberately NOT named
-`AGENT.md`/`AGENTS.md`/`CLAUDE.md`, so the loader never injects them: **open them on demand** when a
-pointer here or in a section sends you there. `§1`–`§13` stay in place, so every `§N` citation from
-code, scripts and docs still resolves. The register is `agent-references/index.md`.
-
-| File | Holds | Open it when |
-|---|---|---|
-| `agent-references/troubleshooting.md` | the full symptom → cause/fix table (the former body of §12, moved verbatim 2026-09-17 by the T-22 instruction-budget split) | a boot, gate, tool or team behaviour is wrong — look the symptom up before inventing a fix |
-| `agent-references/repository-layout.md` | the map of §3: every root entry, every `packages/<dir>` and what each one owns (moved VERBATIM 2026-10-08) | you need to know where a file, a package or a gate lives |
-| `agent-references/verification-flow.md` | the ordered verification flow behind §4/§11 — AND the former §4 body verbatim (the full gate table with every per-row measurement), the Docker-lane policy, and "§5 rule 2 — the captain's tool pack" | you run a verification pass, or a Docker step skipped |
-| `agent-references/seam-adapters.md` | §6's two contact surfaces: the harness adapter and the DSH-TUI adapter, the fifteen `tui*` seams with their binder/probe/degrade discipline, the R5 rule and its gates, the WEB-plane residual | you touch a `ctx.tui*` seam, an MPD log sink, an MCP launcher's stdio, or add a THIRD contact surface |
-| `agent-references/overview-and-provenance.md` | the full §1 body: what the bundle carries from upstream, the retired agent-teams body, the declared-dependency mount mechanism, the autoproject/GOAL detail and the gate's softer signals | you need the provenance or composition history before restating it |
-| `agent-references/plugin-authoring.md` | the full §6 body: the adapter surfaces, the counted host-setup bypass, the R1–R5 residuals, the tool/guard/waterfall/subagent API signatures and the state-resolution rules | you author or debug a plugin row or need an exact adapter signature |
-| `agent-references/qa-discipline.md` | the full §7 body: the triple-isolation rationale, the session-log decode trap, the T-90 calibration bound and the conformance failure modes | you set up a QA lane or a conformance case reddens without a cause |
-| `agent-references/installer-and-profiles.md` | the full §8 body: the one-command install, the build-script-free dependency closure, the packed layout and the legacy `install-profile.ts` flow | you change `files`/`dsh.*`, a patch row or an install path |
-| `agent-references/glossary.md` | the full §13 body: every glossary term (DSH, bundle, patch layer, preset and the 0.1.7 preset-form change, mpd, golden) plus the long forms of roster/workmate/slot/verifier's-envelope | a term's long form or history is needed |
-| `agent-references/context-discipline.md` | HOW to work cheaply in this repository: the instruction budget and MOVE-FIRST, output hygiene for spawns/gates/`gh api`, session and handoff discipline, evidence-and-measurement rules | you are starting a wave, about to edit this manual, or the session is running out of context |
-
----
+Read only the relevant section of [manual details](agent-references/manual-details.md) for each task.
+It follows the same §1–§13 numbering and carries binding details. Use
+[the index](agent-references/index.md) for specialist references. Current rules take precedence
+over historical snapshots. Locate sections with `rg -n "^## " agent-references/manual-details.md`.
+Read [context discipline](agent-references/context-discipline.md)
+when starting a wave or editing this manual.
 
 ## 1. Overview & Provenance
 
-**my-power-dsh** is a DeepSeek Harness (DSH) plugin bundle. **From upstream**: the roster's names and
-stable ids, the model-chain vocabulary and a pinned capability baseline —
-`code-yeongyu/oh-my-openagent` (base commit `8c57e46`, v5.0.0-beta.20, recorded in `VENDOR_LOCK.json` as
-HISTORICAL provenance). **That upstream is a REFERENCE, not a dependency**: nothing in this tree reads,
-copies, patches, fingerprints or audits its sources, nothing needs a checkout, and no gate fails when it
-is unreachable. **Ours**: the DSH plumbing, the plugin set, the `mpd` preset and the QA suite. Upstream
-spec parity (`docs/feature-audit.md`) is an engineering reference, not an identity label. The skill
-corpus is MIT (re-sourced from `lazycodex`), the 11 persona texts were re-sourced from permissively
-licensed public agent prompts, and the vendored cores, MCP servers and adopted agent-teams body were
-replaced or deleted. License: **MIT** (`LICENSE.md`); third-party components keep their own licences in
-`LICENSE-NOTICES.md`. Composition and provenance narrative:
-`agent-references/overview-and-provenance.md`.
+`@mpd-dsh/mpd` is a DeepSeek Harness (DSH) plugin bundle. Its only preset, `mpd`, tries
+`AGENT.md`, then `AGENTS.md`, then `CLAUDE.md`. Keep this filename. Use the `mpd` prefix
+for our components.
+See `agent-references/overview-and-provenance.md` for origins and §9 for asset integrity.
 
-- **Naming.** Our prefix is **`mpd`** (packages, plugin ids, tool names `mpd_*`, preset id `mpd`, env
-  keys `MPD_DSH_*`, state dir `.mpd`). Three deliberate exceptions: DSH plugin names
-  (`@deepseek-ai/dsh-llm-deepseek`, `dsh-llm-pi-ai`, `dsh-mcp-client`, …) are the host's API and are
-  never renamed; **adopted plugins keep their plugin ids and tool names** (the `context7`/`grep_app`
-  remote MCP rows follow the same rule); and the two vendored env keys (`MPD_AST_GREP_SG_PATH`,
-  `MPD_CODEGRAPH_BIN`) are read by upstream vendored code.
-- **Roster.** The 11 specialists are teammate instantiation templates — NOT presets — addressed by NAME,
-  never by their internal stable `id` (§13). Single-call consult: `mpd-roles-plugin` (ONE-SHOT — one
-  bounded delegation, one report, then the activation is disposed: never reused, so a new question means
-  a NEW spawn; the harness catalog is append-only, so a settled child may still list `inactive`); team
-  work: the **official Agent Teams plugin**; durable, evolving instances: the **workmate library**
-  (`mpd_workmate_spawn` — the same one-shot mechanics, plus persona/memory; what is durable is the
-  RECORD, never the child session). **A consult can also run in the BACKGROUND (2026-11-05):**
-  `mpd_role_spawn_async` returns a `consultId` at once and `mpd_role_consult` lists/waits/collects/
-  cancels, so several consults overlap; every consult — blocking or async — carries a SILENCE
-  deadman (`consult.forceAfterMs` → `watchdog.forceAfterMs` → 900 000 ms; a declared `0` disables it)
-  that writes a handoff and interrupts only a child with no observable activity — any in-flight tool
-  younger than `watchdog.toolInFlightMaxMs` counts as activity, and an OPEN `bash` call is exempt at
-  any age. **The TEAM force rule matches:** silence for `forceAfterMs` (default 900 000 ms),
-  `maxTaskAgeMs` (default `0`) as the opt-in age path, `graceMs` (default 90 000) for ONE
-  handoff-and-end-turn directive before a single interrupt, and completed rows never reopen.
-  Long form: `agent-references/supervision.md`.
-- **THE TEAM RECORD IS OURS (team-plane split, 2026-09-30).** `mpd-team-core-plugin` owns the team
-  (roster, board, DAG, `kind`/`attempt`/`round`/`verdict`) in `.mpd/team/teams/<id>.json`, served as
-  `mpdTeams` and over `/plugins/mpd-team/state`; `mpd-dsh-adapter` mediates the ONE execution seam,
-  **`TeamExecutor`** — its native backend (the `startActivation` seam on 0.2.1+, the retired
-  `startContinuable` below it) is the DEFAULT, and the official `dsh.team*` calls are the FALLBACK. NO
-  mpd surface treats `dsh.teamLiveTeams()` as truth: the RECORD is authoritative everywhere, and the
-  official call remains only the contained FALLBACK for a composition that runs the official executor
-  (the team-compact read, the TUI team state and the watchdog).
-- **The vendored `agent-teams` body is RETIRED (2026-09-27) AND REMOVED (2026-10-07)** — its
-  `agent_teams_*` tools and `mpd-delta` registry belong to no shipped session;
-  `packages/mpd-schemastery/**` survived as our own code. Narrative:
-  `agent-references/overview-and-provenance.md`.
-- **The host installation supplies the official Agent Teams packages.** From DSH 0.2.2-rc.2 the host
-  mounts its own team rows. The bundle's guarded legacy rows use the host's experimental packages on
-  older supported hosts. See `docs/compatibility.md` §2.1.
-- **The persisted GOAL and autoproject.** `mpd-goal-plugin` bridges the harness goal domain (`mpd_goal_status` /
-  `mpd_goal_anchor` / `mpd_goal_finish` plus the `goal.*` auto-anchor contract); a run that ends
-  `max-rounds` deliberately LEAVES ITS GOAL ARMED, and goal mutations go through the harness goal TOOLS,
-  never `ctx.goals`. `mpd-autoproject-plugin` answers `/autoproject` by submitting the autoproject activation
-  directive as the invoking agent's OWN next user turn, so the run actually starts.
-- **Choose the route before the first consult.** For an initial request or a follow-up that expands
-  it, use the conversation to identify planned owners, dependencies and integration. Use a team for
-  substantial work with several owners, shared implementation or a build/test handoff. Reuse a suitable
-  live board or plan, or stage one. Add members and owner-bound tasks, approve, dispatch to declared
-  owners and confirm delivery. Keep a one-shot consult for isolated work or one bounded question to
-  resolve scope. If planning or activation fails, name the blocker and report any limits of serial work.
-  See `agent-references/supervision.md`, "Choosing the route before consulting".
-- **The session-start complexity gate can stage an inert plan shell.** An explicit `team:` / `!team`
-  request or a signal selected by `team.sensitivity` (`easy` default | `normal` | `strict`) can
-  trigger `[AgentTeams] Session-start team rule`. Only approval can activate the plan and may also
-  anchor a goal and seed `todo_write`. A missed signal leaves the routing decision to the captain.
-  `team.gate` is `mechanical` by default. `advisory` leaves staging to the captain and `off` disables
-  automatic routing. See `agent-references/overview-and-provenance.md`, "Gate default".
-- **Re-team and consult volume.** The gate can attempt to end a clean-terminal board once per team per
-  process. A failed row blocks the automatic close and asks for a `kind=repair` row. With no live team,
-  mechanical mode can stage a `[AgentTeams] Re-team rule` shell after completed consult calls or
-  redirect overlapping public role/workmate consults before another child starts. `team.reteam.enabled`
-  (default true) controls both volume checks and `team.reteam.afterConsults` defaults to 4. The long
-  form and recovery are in `agent-references/supervision.md`.
-- **The ONLY shipped preset is `mpd`** — the main working agent — which also carries the
-  project-instruction convention: every session MUST attempt to read `AGENT.md` (falling back to
-  `AGENTS.md`, then `CLAUDE.md`) via `dsh-agent-instructions`. **`mpd-project-init` (host row) closes
-  the empty-repo case**: a TOP-LEVEL session in a project-like directory with no instruction file writes
-  one generic English `AGENT.md` ONCE (via `wx`, a `<ws>/.mpd/project-init.json` marker and one log
-  line) and is silent for HOME/`/`, a non-project directory, or any existing `AGENT*`/`CLAUDE.md`
-  (case-insensitive); the file is injected from the NEXT session.
-
----
+Choose a route before consulting, including when scope grows. For shared work, several owners
+or a build/test handoff, reuse or stage a team, add members and owner-bound tasks, approve,
+dispatch and confirm delivery. Report planning or activation failures and serial limits.
+Use a fresh one-shot consult for each isolated question. The mpd team record is authoritative.
+See `agent-references/supervision.md` for staging, re-team, async consults and watchdogs.
 
 ## 2. Principles
 
-1. **The agent is the worker.** Everything here optimizes for an agent that reads the repo cold and
-   behaves correctly: explicit conventions, executable gates, evidence on disk.
-2. **Plugin form.** Every delivered capability is a DSH cordis plugin (self-written) or an official
-   plugin instance configured in the bundle patch. No logic in profiles, scripts, or the user home.
-   **Mounting is by `cordis.patch.yml` + the profile mechanism and NOTHING else — binding** (§8): this
-   repository is an independent PACKAGE the profile references; it never injects rows into the harness,
-   never edits DSH sources, and never writes the home by hand.
-3. **Evidence without evidence is incomplete.** A change without QA evidence is not done — and that
-   evidence is produced by a DIFFERENT agent (the verifier), never by the agent that wrote the change.
-4. **Isolation.** QA never touches the real `~/.dsh`. Everything boots in a temp DSH_HOME.
-5. **Fingerprinted bytes, historical identity.** The assets this repository SHIPS are verified by their
-   own fingerprints — a corrupted one still reddens — while the upstream identity behind them is
-   PROVENANCE, never a dependency to re-fetch, re-sync or audit.
-6. **Minimal diffs.** Prefer the smallest change that satisfies the requirement; no speculative refactors.
-7. **Backward compatibility is a HARD requirement of any upstream adaptation** (user ruling 2026-11-07).
-   A new upstream capability is OPTIONAL: probe it, degrade along a written fallback where the host lacks
-   it, and keep the older host working — a release that would refuse the older host at install time is a
-   defect, not an upgrade. The gate that proves an adaptation carries a compatibility arm, and a support
-   claim no arm checks is not a claim (§4).
-
----
+1. Make conventions explicit and executable for an agent starting cold.
+2. Deliver functionality as Cordis plugins mounted only through the package and profile (§8).
+3. Require independent QA evidence on disk (§5 rule 4).
+4. Isolate every QA boot (§7).
+5. Fingerprint shipped assets. Keep upstream identity as provenance.
+6. Make minimal changes. Avoid speculative refactoring.
+7. Preserve older hosts. Probe new capabilities, document fallbacks and test compatibility.
+   Never raise the install floor to adopt an optional feature. Claim only tested support.
 
 ## 3. Repository Layout
 
-**The full map — every root entry, every package directory and what each one owns — is in
-`agent-references/repository-layout.md` (on demand; moved there VERBATIM on 2026-10-08 by the
-instruction-budget split).** The root IS the bundle package `@mpd-dsh/mpd`: `package.json` carries
-`dsh.bundle.patch` (the patch ARRAY) and `dsh.client`, `cordis.patch.yml` is the host-plane patch layer,
-`presets/` holds the `mpd` preset row, `packages/` holds one plugin package per directory, `skills/` is
-the served skill corpus, `scripts/` holds the gates / packer / installer, `templates/` and `extensions/`
-are the author-facing scaffolds and the extension root, and `docs/` / `agent-references/` / `evidence/`
-are the human-facing docs, the on-demand agent reference and the QA records.
+See `agent-references/repository-layout.md` and the relevant `packages/<pkg>/README.md`.
+Keep English-only agent material in `agent-references/`, outside `docs/`. Pair human Markdown
+with `*.zh-CN.md` in the same commit. Directly under each title link to the other language with
+`[中文](./<name>.zh-CN.md)` or `[English](./<name>.md)`. For discovery and exemptions see
+the language policy in `agent-references/manual-details.md`. The two anticipatory paths
+are `docs/adder4.md` and `docs/cnt8.md`.
 
-Each `packages/<pkg>/README.md` holds that plugin's own contract — this tree is a map, not a
-specification.
-
-**Instruction budget (binding):** this manual is INJECTED into every session and the budget is
-**65536 bytes** (`agent-instructions.config.maxBytes` in `presets/mpd.patch.yml`); a longer file is
-silently TRUNCATED, so a section past the cut stops binding unnoticed. The rule is **MOVE-FIRST**: before
-adding to this file, move a LONG FORM of comparable or larger size into `agent-references/` and leave a
-SHORT definition **plus an exact pointer** — never drop the term — then re-measure. Keep a margin of at least
-**2 KB** below the cut (the historical target was **≤ 63.5 KiB / 65024 B**). A truncated manual is one whose tail silently stops binding,
-and a reader cannot tell. Measured re-baselines are recorded in `agent-references/context-discipline.md`.
-
----
+**MOVE-FIRST.** Measure with `wc -c AGENTS.md` before and after. Move comparable or longer detail
+to a reference before adding text. Keep a definition and exact pointer, §1–§13, gate commands
+and triggers. Leave at least 2 KiB below the 65,536-byte injection limit in `presets/mpd.patch.yml`.
+Shorter readers can truncate earlier.
 
 ## 4. Gates (binding)
 
-| Gate | Command | When |
-|---|---|---|
-| Vendor | `node scripts/verify-vendor.ts`; the corpus re-pin is DERIVED — `node scripts/repin-vendor.ts` (dry-run by default, `--check` asserts, `--write` applies; it REFUSES the repository's own `VENDOR_LOCK.json` without `--i-know-this-is-the-captains-step`) — and lands in the commit that invalidated the `treeSha` (§9/§11). Its subject is the bytes this repo SHIPS: asset fingerprints, no upstream checkout, no network; a corrupted fingerprint still FAILS | any baseline/asset change; before release |
-| **Verification law (STANDING)** | `mpd_verify_evidence {kind:"gate"}` runs the FIXED table (`gates`, `tests`, `typecheck`, `docs`, `manifest`, `comments`, `rows`, `vendor`, `dist`, `pack`) and `mpd_verify_record` REFUSES a PASS with no documents, no gate evidence, a forged evidence id or a same-agent verifier — the guarantee lives in those TOOLS, not in a hook (2026-10-17 ruling; §5 rule 4). Boot-level falsifier: `node skills/dsh-qa/scripts/verify-law.ts` (its `--self-test` runs offline; the boot line reports `verifyGate=absent reason=…`) | any change under the law (§5), and every release sweep |
-| Dist freshness | `node scripts/verify-dist-fresh.ts` (deterministic rebuild-and-diff of every `packages/*/src` entry against its committed `dist/`; unmatched `dist/` files print in a loud NOT COVERED section; the canonical REBUILD command and the package-directory trap are in §6) | any `packages/*/src` or `dist/` change; before release |
-| Row/parity | `bun run verify:rows` + `node skills/dsh-qa/scripts/preset-conformance.ts --self-test` | any bundle-patch / preset / overlay / row change |
-| Pack closure | `node scripts/verify-pack-closure.ts` (completeness + byte identity of files whose sources did not move; `--self-test` is the fixture-driven arm; `--pack-stamp <t>` re-anchors the comparison) | any pack, any post-pack writer, and the release sweep (§11) |
-| Tests | `.toolchain/node_modules/.bin/bun test` (repo root, `bunfig.toml` excludes evidence and packed output) + `bun run typecheck` (root) | every plugin change |
-| QA self-tests | `bun run test:qa` (all `--self-test`) | every plugin/QA-script change |
-| QA real cases | `bun skills/dsh-qa/scripts/<case>.ts` (a case whose module graph reaches the extensionless `packages/*/src` needs `bun` — `team-dispatch-guard` is one; a case that reaches no src may run under `node`) | runtime-behavior changes |
-| Installer | `node scripts/install-profile.ts --dry-run` | any bundle-patch/installer change |
-| Doc pairs | `bun run verify:docs` (`scripts/verify-docs-parity.ts`; `--self-test` with a negative control; fails on a zh-only doc or an undocumented package) | any human-facing doc change (`README*.md`, `docs/**`, `packages/*/README*.md`, `extensions/**`, `templates/**`); before release |
-| **Plugin manifest (STANDING — user-mandated)** | `bun run verify:manifest` (= `node scripts/verify-plugin-manifest.ts --pack`): **no `cordis`** in any dependency field (by NAME; the optional field is NOT an exemption), no `preinstall`/`install`/`postinstall`/`prepare` script NAME, VERSION COHERENCE (`dsh-plugin.json` + `dsh-distribution.json` carry `package.json`'s version), plus the packaging contract a one-command install rests on (declared patch files exist, every row module path resolves, `files` admits every runtime path, `evidence/` stays out, `npm pack --dry-run` carries them) | every manifest/patch/row/file-layout/version change, and EVERY release sweep |
-| **Declaration comments (STANDING — user-mandated)** | `bun run verify:comments` (= `node scripts/verify-comment-coverage.ts`): a TypeScript-AST check (never a line scan) that every declaration has a precise comment and every NAMED function writes down its parameter and return types (§6) | any source edit, and EVERY release sweep |
-| **DSH-Go conformance (STANDING — user-mandated)** | `node scripts/verify-dshgo-standard.ts` — five lanes (MANIFEST / VIEW / COMPAT / HOST / CROSS-CHECK); exit 0 legal, 1 violations, 2 cannot-run, 3 NOT-PASSED; `--self-test` = 46 arms; `MPD_DSHGO_KIT` supplies the official checker and its absence is NOT-PASSED, never a green. The COMPAT lane is the compatibility arm §2 rule 7 requires | every `dshGo` manifest / static-view / host-half change, every release sweep, and BEFORE `npm pack` (`publish.yml`) |
-| No host override | `node scripts/verify-no-host-override.ts`: fails when ANY shipped patch row id-targets an id a host layer declares; refuses a vacuous PASS; `--self-test` 6 arms + a live seed | any bundle-patch row edit, and EVERY release sweep |
-| Manual paths | `node scripts/verify-manual-paths.ts` (T-66: a path-shaped token this manual spells in a code span is AUDITED only when its first segment is an entry at the repo root; a non-root-anchored or non-literal token is counted in its own bucket and NEVER fails — so it catches a wrong ROOT-relative path, not a wrong package-relative spelling) | any edit to this manual |
-| Extension CLI | `bun scripts/mpd-ext.ts --self-test` + `bun scripts/mpd-ext.ts validate extensions/mpd-ext-example` (exit 0; a deliberately broken extension MUST exit 1 with per-item errors) | any extension-interface/manifest/CLI change |
-| Boot check (MOUNT) | a boot that really applies the rows in an isolated `DSH_HOME` + sandbox `HOME` — e.g. `bun skills/dsh-qa/scripts/bundle-lifecycle.ts` (host rows) and `node skills/dsh-qa/scripts/preset-conformance.ts` (the `mpd` preset's standing mount + every harness-owned row config; its negative control proves the assertion is falsifiable) | any patch change, any preset/row change, and REQUIRED for any tool-schema change |
-| Composition only | `node scripts/dump-config.ts --profile <p>` (repo wrapper around the raw harness flag: prints the composition-only banner itself and propagates the child's exit code) | whenever a row/preset composition question is asked |
-| **Docker real-machine (LAST step)** | `bun run verify:docker` (`node scripts/docker-e2e.ts`; flags and the 14b rules: `agent-references/verification-flow.md`). Builds a real `ubuntu:24.04` and asserts the INSTALL then the MOUNT (rows activating, tools registering, TUI, `agentPreset=mpd`). **Without a ROOTLESS Docker it SKIPS (exit 0)**: rootless runs, rootful skips unless `--allow-rootful-docker`, an absent daemon skips; `--require-docker` makes any skip exit 3, and a SKIP is never a pass. **The USER-SURFACE arm (14b) is REQUIRED in every mode**: `userSurface.*` rows; a lane that never ran them exits 3 | every release sweep, and any install/mount-path change (`files`/`dsh.*`, a patch row, `docker/**`) |
+Run from the root. Apply every matching row. **R** marks gates also required on every release (§11).
+Use `agent-references/verification-flow.md` for order, evidence, tool access and Docker rules.
+Read §4 of `agent-references/manual-details.md` for gate limits, negative controls and exit codes.
 
-Long form (per-row measurements, and why the Docker lane is LAST):
-`agent-references/verification-flow.md`.
+| Change or question | Command |
+|---|---|
+| `AGENTS.md` | `node scripts/verify-manual-paths.ts` and `bun run verify:docs` |
+| Human docs, extensions or templates · R | `bun run verify:docs` |
+| Source · R | `bun run verify:comments` |
+| Manifest, patch, row, layout or version · R | `bun run verify:manifest` |
+| Baseline or asset · R | `node scripts/verify-vendor.ts` |
+| `packages/*/src` or `dist` · R | `node scripts/verify-dist-fresh.ts` |
+| Pack or post-pack writer · R | `node scripts/verify-pack-closure.ts` (completeness and byte identity only, T-91) |
+| Plugin · R | `.toolchain/node_modules/.bin/bun test` and `bun run typecheck` |
+| Plugin or QA script · R | `bun run test:qa` |
+| Runtime behaviour | `bun skills/dsh-qa/scripts/<case>.ts` |
+| Bundle patch, preset, overlay or row | `bun run verify:rows` and `node skills/dsh-qa/scripts/preset-conformance.ts --self-test` |
+| Patch, preset, overlay, row or tool schema (real mount) | `bun skills/dsh-qa/scripts/bundle-lifecycle.ts` and `node skills/dsh-qa/scripts/preset-conformance.ts` |
+| Bundle patch or installer | `node scripts/install-profile.ts --dry-run` |
+| Bundle patch row · R | `node scripts/verify-no-host-override.ts` |
+| Row or preset composition only | `node scripts/dump-config.ts --profile <p>` |
+| Extension API, manifest or CLI | `bun scripts/mpd-ext.ts --self-test` and `bun scripts/mpd-ext.ts validate extensions/mpd-ext-example` (broken control must exit 1) |
+| dshGo manifest, static view, host half or before npm pack · R | `node scripts/verify-dshgo-standard.ts` (missing kit exits 3) |
+| Every change covered by §5 rule 4 and every release | `mpd_verify_evidence {kind:"gate"}`, `mpd_verify_record` and `node skills/dsh-qa/scripts/verify-law.ts` |
+| Install or mount path including `files`, `dsh.*`, patch rows and `docker/**` · R | `bun run verify:docker` **last**. Require userSurface (14b) in every mode. SKIP never passes. |
 
-**Pack-closure bound (T-91):** the exit code certifies COMPLETENESS + byte identity, **not freshness**;
-the `--self-test` arms are the operative evidence. Long form: `agent-references/verification-flow.md`.
+For patch/preset edits and releases run the static aggregate. Check that the prefixed
+`dsh --version` matches `host-base` in `dsh-distribution.json`. Refresh the prefix if needed.
+List members with `node scripts/verify-gates.ts --list`.
 
-`--dump-config` proves COMPOSITION ONLY, never a plugin load: use `node scripts/dump-config.ts` (T-31).
-Long form: `agent-references/verification-flow.md`.
-
-No evidence on disk for a gate = the change is not complete. Merge to dev only after the relevant gates
-pass and their evidence is committed with the change.
-
-`bun run verify:gates` aggregates the static gates for patch/preset edits and release sweeps.
-`node scripts/verify-gates.ts --list` prints the current count, member IDs and commands. A dirty
-`skills/**` corpus fails the vendor gate until the wave's single re-pin lands (§9/§11).
-
-**A bare `bun run verify:gates` is RED by design**: it needs the PINNED harness FIRST on `PATH` and a
-pinned `dsh-Go` checkout in `MPD_DSHGO_KIT`:
-`PATH="$PWD/.qa-tmp/dsh-022/bin:$PATH" MPD_DSHGO_KIT="$PWD/.mpd/tmp-dshgo/kit" bun run verify:gates`.
-Otherwise `preset-conformance` can fail under the ambient host and `dshgo` exits 3 NOT-PASSED. **Verify
-that the prefix's `dsh --version` exactly matches the `host-base` version in `dsh-distribution.json`.**
-Refresh the prefix whenever the declared pin moves.
-
----
+```sh
+PATH="$PWD/.qa-tmp/dsh-022/bin:$PATH" MPD_DSHGO_KIT="$PWD/.mpd/tmp-dshgo/kit" bun run verify:gates
+```
 
 ## 5. Git Model (dev/release/defect separation)
 
-| Branch | Purpose | Rules |
-|---|---|---|
-| `master` | release line | only release merges; never direct commits or pushes |
-| `dev` | integration | feature/fix branches merge here; full gates must pass |
-| `feature/<slug>` | capabilities | from dev, kebab-case, atomic commits + evidence |
-| `fix/<slug>` | defects | from dev; one branch per defect; reproduction evidence + QA PASS before merge |
-| `release/vX.Y.Z` | release prep | from dev; version/docs-only; merged to master with annotated tag |
+Use kebab-case branches from `dev`, one defect per fix. Cite the defect and reproduce before fixing.
+Tag `backup/<branch>-<sha>` before history writes. Only the top-level captain writes Git in the
+main checkout and merges member branches. Members may write Git only in their own worktrees
+(`agent/<team>/<member>`). Never rebase published branches. Attribute by task, content and reflog order.
 
-- Commit format: `<type>(<scope>): <summary>` (feat/fix/docs/test/chore/release).
-- Fixes cite the defect. Every defect branch is merged only after its evidence lands.
-- Never rebase published branches; merge with `--no-ff` and a descriptive message.
-- **ONE git writer per working tree — binding.** Two writers in one checkout race on the single
-  `.git/HEAD` (measured 2026-09-14; incident: `agent-references/git-model.md` §1). A member with a
-  worktree is the single writer of ITS worktree (branch `agent/<team>/<member>`) and MAY run git
-  writes there; the **captain alone** writes the main checkout, commits there and merges member
-  branches. Without a worktree a teammate NEVER runs
-  `commit`/`add`/`checkout`/`switch`/`reset`/`stash`/`merge`/`branch`/`rebase`/`tag`; it edits files,
-  runs gates and writes evidence, and the **captain alone** commits and branches — or the captain
-  serializes ONE delegated writer and freezes everyone else first. Read-only
-  `status`/`log`/`diff`/`show`/`grep` stay open to all. Tag `backup/<branch>-<sha>` before any
-  history-writing step. **WHO THE CAPTAIN IS:** the workspace's **top-level session** (no parent
-  session, delegation depth `0`) — NOT a preset name (`sessionIsTopLevel` in `complexity-gate.ts`;
-  history: `agent-references/git-model.md` §2).
-- **Every change lands through a BRANCH + a PULL REQUEST — binding (user-set, 2026-10-06).** Nothing is
-  committed straight to `dev` or `master`: cut a `feature/<slug>` or `fix/<slug>` branch, commit the wave
-  there, push it, and open a PR against `dev`. **A PR DESCRIPTION IS BILINGUAL**: an English body and a
-  简体中文 body, English first, as two sections of ONE description (`## English` then `## 简体中文`). Every
-  PR body states, in both languages: what changed, the measured evidence (paths under `evidence/`), the
-  gates run WITH their observed results, and the honest bounds — never a claim the evidence does not
-  carry. A single-language PR description is not ready for review.
-- **Request GitHub Copilot review** and wait for completion before merging. Reconcile every inline
-  finding in the PR. CodeRabbit is optional and never blocks a merge. See
-  `agent-references/git-model.md` §5 for the command, evidence, escalation and three-round cap per bot.
-- **Attribution cannot come from the author field.** A shared checkout writes every commit under ONE
-  configured identity, so attribute by task ownership + content + reflog ORDER, never by `%an`.
-- **The captain's standing rules (user-set, 2026-09-16)** — instructions, not suggestions:
-  1. **Archive the team as soon as its wave is merged.** One team that keeps accumulating is what
-     inflates the session's context and erases the wave boundary (measured: one team reached **86 tasks
-     across four waves**, after which one wave's seven fixes read as unrelated chores). Keep ONE team per
-     wave, and end it when the wave lands.
-  2. **Dispatch by WORKLOAD SIZE — size picks the EXECUTOR, it never decides "do it myself".** Team mode
-     is NOT a precondition for using specialists: outside a team the MPD-native path is always available
-     — `mpd_role_spawn` for a single-call specialist consult and the workmate library (`mpd_workmate_*`) for an
-     instance that accumulates across sessions. A small mechanical change goes to a Junior Engineer, a
-     bounded independent piece to a Senior Engineer or Deep Worker, an evidence question to a Researcher
-     or Explorer, a verdict to a Reviewer. The captain executes only what must not be delegated by rule —
-     committing in the main checkout, amending contracts, shaping plans and rosters, releasing a
-     watchdog hold, and final integration. The top-level `mpd` captain delegates source reconnaissance
-     and uses `mpd_role_spawn`, workmates or Agent Teams under `captain.investigation` and `delegation.gate`.
-     Direct writes remain available. Under the default `captain.shell` and `verify.evidenceBy` settings,
-     a different agent runs gate commands and records verification. For tool and path access, probe
-     evidence and boot diagnostics, see `agent-references/verification-flow.md`, "§5 rule 2 — the captain's tool pack".
-  3. **Keep requirement / task / review SEPARATE.** A dispatched piece of work gets a requirement task
-     (the frozen acceptance contract), a work task and a review task rather than one lumped
-     implementation task; finding-driven work uses `kind=repair` + `sourceTaskId` (+ `coverageOf`) on the
-     BOARD — `sourceFindingIds` is NOT a board field, it belongs to the verify plane's repair record
-     (`.mpd/verify/repairs/<id>.json`) — and
-     `coverageOf` names the user clause a task serves. **Every task MUST declare its dependency answer** —
-     `blocked_by: [...]` (possibly empty, an explicit root) or `independent: true`; omitting both is
-     REFUSED, and `approve` REFUSES two tasks whose declared write scopes overlap with no dependency path
-     between them (naming the pair and the two remedies: add the edge, or make the scopes disjoint).
-  4. **A-writes/B-verifies is the RECOMMENDED discipline; its MECHANICAL form is withdrawn.** The
-     top-level `mpd` agent MAY `write`/`edit` a code path directly and NO loop needs arming (the
-     2026-10-17 ruling removed the write guard; the 2026-10-20 restore did NOT bring it back — only the
-     reconnaissance and delegation guards — and the 2026-11-09 captain self-test fence adds
-     `captain.shell` + `verify.evidenceBy`, never the write guard). The normal path is still to hand the
-     scope to a write-capable member. Code is verified by a DIFFERENT agent that works from the frozen
-     contract and the docs —
-     **never from the implementation** — with the verdict recorded BEFORE any implementation read; only a
-     recorded FAIL justifies implementation reading, for diagnosis. A PASS with no cited documents or no
-     gate evidence is REFUSED, and a FAIL bounces the work back to a writer as a `kind=repair` task. That
-     REFUSAL guarantee lives in the five `mpd_verify_*` TOOLS and their validator, not in an installed
-     hook — and it reaches the RECORD only: neither the tools nor anything else OBSERVE the read order or a
-     seat's blindness, so an unproven basis is UNVERIFIED, never established.
-     **Long form: `agent-references/verification-flow.md`, "§5 rule 2 — the captain's tool pack".**
-  5. **The board has terminal verbs, and dispatch honours the declared owner.** `agent_teams_task`
-     carries `complete`/`fail` (owner-only, optional `note`, optional `expected_revision`
-     compare-and-set; a FAIL releases its dependents per OPT-1). `claim` REFUSES a task whose declared
-     blockers are not satisfied — the SAME readiness predicate dispatch uses — while `complete`/`fail`/
-     `release` stay open, so a stranded row is always closable. `agent_teams_dispatch` defaults to
-     owner-only: an unavailable owner is reported and the task stays pending. Roster-order fallback
-     requires explicit `mode:"roster"` and reports why it substituted. **ONE git writer per working tree** (the binding bullet earlier in this section) is
-     PROSE since 2026-10-17 and still binding: its enforcement is the dispatch contract — members edit
-     files, run gates and may commit inside their own worktree; the captain alone commits in the main
-     checkout and merges — plus review. The five official Agent Teams authoring
-     verbs are REFUSED at the tool boundary (2026-10-23), so the mpd RECORD is the only board any
-     session can create a task on. **Long form** — the withdrawn hook's command list, how a session is
-     classified as a child versus the captain, and where the closure stops (a row calling the team
-     SERVICE directly is not gated): `agent-references/git-model.md`.
+Commit atomic changes as `<type>(<scope>): <summary>` (feat/fix/docs/test/chore/release).
+Push the branch and open a PR to `dev`. In both `## English` and `## 简体中文`, English first,
+give changes, evidence paths, observed gate results and limits. Request GitHub Copilot review,
+wait for completion and reconcile every inline finding. CodeRabbit is optional. Track rounds
+per bot (three maximum without user approval). See `agent-references/git-model.md` §5.
+Merge with `--no-ff` and a descriptive message only after passing gates and committing evidence.
+Never commit directly to `dev` or `master`. Never push directly to `master`.
+Only release merges reach `master` through §11.
 
----
+**Captain’s standing rules**
+
+1. Keep one team per wave. Archive it immediately after merge.
+2. Delegate by workload even outside teams. Use Junior Engineer for mechanical edits, Senior
+   Engineer or Deep Worker for bounded work, Researcher or Explorer for evidence, Reviewer for
+   verdicts. Reserve contracts, plans, rosters, watchdog holds, main Git writes and integration
+   for the captain. Top-level `mpd` delegates source reconnaissance and gate execution.
+3. Separate requirement, work and review tasks. Declare `blocked_by` (empty for roots) or
+   `independent: true`. Order overlapping writes by dependency. For repairs set `kind=repair`,
+   `sourceTaskId` and `coverageOf`. Only verification records take `sourceFindingIds`.
+4. Direct edits are available. Have a different agent run gates and record the verdict from
+   frozen requirements and docs **before reading implementation**. Only a recorded FAIL permits
+   implementation diagnosis. Return failures for repair. PASS needs docs and gate evidence.
+   Verification tools validate records. Unproven read order stays UNVERIFIED.
+5. Use the mpd board and dispatch to declared owners. Only explicit roster mode allows fallback.
+   Claim ready tasks only. Owners complete or fail them. See `agent-references/git-model.md`.
 
 ## 6. Plugin Authoring Guide
 
-Structure per plugin package: `src/index.ts` (cordis `name`/`inject`/`apply`),
-`packages/<pkg>/dist/index.js` (bun build), `README.md`, optional `package.json` with `@mpd-dsh/<name>`
-naming. **The full former §6 body — the two adapter surfaces in detail, the adopted-plugin residual
-analysis, the delta-registry mechanics and every adapter API signature — is in
-`agent-references/plugin-authoring.md`.**
+For plugin APIs see `agent-references/plugin-authoring.md`. For host contacts see
+`agent-references/seam-adapters.md`. Route harness access exclusively through `mpd-dsh-adapter` and TUI
+access through `mpd-tui-adapter`. Bind and probe each seam separately. Degrade missing seams
+to absent. R5 keeps diagnostics off the terminal. Never target host row IDs or choose the user's default preset.
 
-- **Harness seams go through `mpd-dsh-adapter` — binding.** No plugin row may touch a harness service
-  directly (`ctx.tools`, `ctx.subagents`, `ctx.skills`, `ctx.agentPresets`, `ctx.commands`, `ctx.llm`);
-  `packages/mpd-dsh-adapter-plugin` is the ONE file allowed to, so a harness release that renames a seam
-  is absorbed there instead of across every plugin. Resolve it with `const dsh =
-  resolveDshAdapter(ctx)` (the mounted `mpdDsh` instance, or a row-private `createDshAdapter` so the
-  plugin stays standalone in unit tests) — or `createLazyDshAdapter(ctx, { label })` when the row must
-  also survive a transient "provider not ACTIVE yet" miss; the SEAM surface stays `src/index.ts`.
-- **DSH-TUI seams go through `mpd-tui-adapter` — binding, the SAME rule on the second plane.** No file
-  outside `packages/mpd-tui-adapter-plugin` may name a `ctx.tui*` service, nor the `commands`/`settings`
-  services that plane uses; resolve it with `resolveTuiAdapter(ctx)` / `createLazyTuiAdapter(ctx, {
-  label })`, binder = ONE deferred `ctx.inject([id], …)` PER SEAM, probe = `ctx.get(id, false)`, and a
-  seam that never binds degrades to `absent` rather than failing the boot. Two gates pin it:
-  `no-direct-tui-access` and `no-terminal-writes`. **ONE DSH-TUI contact is NOT a seam, is COUNTED, and
-  lives in that same adapter (2026-10-05)**: the host's `dashboard` (`Ctrl+A`) `useStdin`, reached by
-  dynamic-importing `<root>/lib/types/ui.js` by file URL. Since 0.13.0 it is VERSION-GATED: the contact
-  arms only while the `tuiPanels` seam is ABSENT, and on a host that offers the seam it stays inert —
-  Ctrl+A keeps the host meaning and the merged view opens through `alt+a` / `/mpd panel`. Route any future
-  host-internals need through this same adapter — never a second contact site. The fifteen seams and the
-  declared WEB-plane residual: `agent-references/seam-adapters.md`.
-- **A patch row NEVER id-targets a host-owned row — binding** (`node scripts/verify-no-host-override.ts`,
-  §4). The deployment default preset is the USER's to choose, not the bundle's: `docs/preset-default.md`
-  and `node scripts/set-default-preset.ts`.
-- **There is NO adopted third-party plugin body any more — the de-vendor wave (2026-10-07) ended that
-  chapter.** The vendored `dsh-agent-teams` tree, its adapter facade, its counted bypass inventory, its
-  six bridged files, its five named residuals (R1–R5) and its `mpd-delta` registry were deleted with the
-  body. What remains is OUR code: the schemastery validator is `packages/mpd-schemastery/**`, the
-  prebuilt browser client lives in the web package, and every shipped plugin — including every future
-  one — reaches the harness through `mpd-dsh-adapter-plugin`. The historical account is in
-  `agent-references/plugin-authoring.md`; nothing in the live tree depends on it.
-- **State**: workspace-scoped only (`.mpd/` under the **calling session's workspace**, never the dsh
-  process cwd); never write `~/.dsh` from a plugin. Every plugin resolves that root through the ONE
-  adapter helper — `dsh.workspaceRoot(exec)` with precedence **session header cwd →
-  `DSH_WORKSPACE_ROOT` → `process.cwd()`** — plus `dsh.workspaceRootsAll()` (the union of live session
-  cwds, `[]` when the agent registry is absent) for agentless surfaces such as web routes. Resolve it
-  PER CALL: never cache the root in a module-level const, never `chdir`, and never set
-  `DSH_WORKSPACE_ROOT` from a row. An explicit row/config override (`boulder.dir`,
-  `hashline.registryFile`, `memory.dir`, `autoproject.planDir`, `config.projectFile`,
-  `MPD_DSH_VERIF_VENV|WORK`) still wins. Sanctioned exceptions: (1) the bundle writes NOTHING to the home
-  any more — `mpd-bootstrap` serves `<bundle>/skills` by reference and the patch roots `agent-presets` at
-  `<bundle>/presets` (§8); (2) the **workmate library** lives under the user's HOME (`~/.mpd/workmate`,
-  §13) and QA must boot with `HOME=<sandbox>`; (3) **`mpd-codegraph`** keeps its index in `.codegraph/`
-  under the workspace.
-- **TypeScript is the only source language, run directly by Node — binding.** Every file this repository
-  owns is `.ts` and runs as `node <file>.ts` (type stripping; `engines.node` states the floor). Four
-  rules: **erasable syntax only** (no `enum`, `namespace`, parameter properties or decorators); **every
-  relative specifier carries the explicit `.ts` extension**; `import type` for type-only imports; no
-  `tsconfig`-`paths` mapping. `packages/*/src` differs in FORM only (`bun build` → `dist/*.js`,
-  extensionless specifiers), and a genuine CommonJS module is spelled `.cts`. The ONLY JavaScript left is
-  **58 files**, for a MEASURED reason (a shipped bundle sits under `node_modules`, where Node refuses to
-  strip types): 34 `packages/*/dist/**` build artifacts, 2 browser bundles and 22 vendored skill-corpus
-  files — the list is in `agent-references/troubleshooting.md`.
-- **Every declaration is documented and every named function is fully typed — binding, enforced by §4's
-  `verify:comments`.** A comment states the contract, unit, invariant or reason — never a restatement of
-  the name; a local inside a function body counts as a declaration. Types are precise: `unknown` plus
-  narrowing instead of `any`, an existing interface reused instead of a structural clone, and a cast only
-  where narrowing is impossible, with a comment saying why.
-- **Build — from the REPO ROOT, with path-qualified args**: `bun build
-  packages/<pkg>/src/index.ts --target node --format esm --outfile packages/<pkg>/dist/index.js`
-  (a multi-entry package repeats it per entry). **BUILD WITH THE PINNED TOOLCHAIN, not the `bun` on your
-  PATH** — this is a MEASURED trap (2026-10-07, T16): `package.json`'s `buildToolchain` pins `bun@1.4.0`
-  at `.toolchain/node_modules/.bin/bun`, while a PATH `bun` here is `1.4.2`; the SAME canonical command
-  produced **24 of 30 targets STALE under 1.4.2 and 30/30 fresh under the pinned binary**. Use
-  `.toolchain/node_modules/.bin/bun build packages/<pkg>/src/index.ts --target node --format esm
-  --outfile packages/<pkg>/dist/index.js`, or the one the gate prints; a build run from a PACKAGE
-  directory is flagged STALE even though it looks sanctioned. Zero runtime deps preferred (type-only
-  imports). **An ADAPTER edit fans out**: `bun build` INLINES every imported module, so touching
-  `packages/{mpd-dsh,mpd-tui}-adapter-plugin/src` changes the emitted bytes of every package that
-  imports it — rebuild each dependent with the pinned toolchain
-  (`agent-references/plugin-authoring.md`).
-- **Load/test**: a bundle row lives in the bundle, never ALSO in a QA overlay while it is already in the
-  bundle — the loader rejects duplicate entry ids. QA boots a checkout through the dev-flavor rewrite
-  (`devPatch()` in `skills/dsh-qa/scripts/preset-register.ts`).
-- **Docstrings/comments**: English only.
+Resolve state per call via `dsh.workspaceRoot(exec)` under the calling workspace's `.mpd/`.
+Use `dsh.workspaceRootsAll()` for agentless views. Respect explicit overrides. Never cache roots,
+change cwd or set `DSH_WORKSPACE_ROOT` from a row. Exceptions include workmates and `.codegraph/`.
 
----
+Write only erasable TypeScript. Use explicit `.ts` relative imports, `import type` and `.cts` for
+CommonJS. Never use `tsconfig` path aliases. Package src uses extensionless imports. Document the
+contract or reason for each declaration including locals. Type every named function's parameters
+and return. Reuse interfaces, narrow `unknown` and justify unavoidable casts. Rebuild each entry
+and every affected dependent from the root.
+
+```sh
+.toolchain/node_modules/.bin/bun build packages/<pkg>/src/index.ts --target node --format esm --outfile packages/<pkg>/dist/index.js
+```
 
 ## 7. QA Discipline (mirrors upstream, adapted)
 
-**The full former §7 body — the isolation rationale, the session-log decode trap, the T-90 calibration
-bound and the conformance failure modes — is in `agent-references/qa-discipline.md`.**
+Follow `agent-references/qa-discipline.md`. Use temporary `DSH_HOME`, sandbox `HOME` and an explicit
+sandbox workspace for every spawn. Assert session isolation. Copy credentials once and include
+`settings.yaml` when present for live cases. Never duplicate bundle rows in overlays.
 
-- Skill: `skills/dsh-qa` (SKILL.md + case scripts + references). Every script ships `--self-test`.
-- **Isolation is THREE things, not one.** (a) `DSH_HOME=<mktemp>`: credentials copied ONCE into the
-  sandbox, the sandbox path asserted, the real `~/.dsh` never read or written. (b) `HOME=<sandbox>` —
-  skill roots leak through HOME (measured 2026-09-14: `SKILLS=24 BUNDLED=18` → FAIL). (c) A SANDBOXED
-  WORKSPACE: every dsh spawn carries an explicit sandbox cwd (`sandboxWorkspace(sandbox)` from
-  `skills/dsh-qa/scripts/lib/workspace-isolation.ts`) and each live case asserts no
-  `<DSH_HOME>/sessions/<projectKey(realCwd)>` key exists (`assertSessionsSandboxed`) — without it an
-  "isolated" boot writes real `.mpd/team/*` records into the repo. Live-LLM cases must ALSO copy
-  `settings.yaml` when present (gateway providers configure the chain there; otherwise headless falls
-  back to `deepseek-official` → `MISSING_CREDENTIAL`).
-- **Provability: assert a REAL tool result, never just "it ran".** For composition-only questions the
-  subject is `--dump-config` rows — which proves COMPOSITION ONLY and never a plugin load (§4). Anything
-  about plugin BEHAVIOUR (a tool registered, a route answering, a schema accepted) needs a boot that
-  MOUNTS the rows in an isolated `DSH_HOME` with registration instrumentation, or a real tool call.
-- **A live case proves a tool call from the HARNESS's session log, never from the model's prose**
-  (`skills/dsh-qa/scripts/lib/session-evidence.ts`): `tool/call.data.name` + a non-error `tool/result` is
-  tool evidence; `request/header.data.header.tools[]` is tool-list evidence. Asserting a tool NAME
-  against the model's ANSWER is wrong in BOTH directions (both measured). The store is a
-  CONCATENATED-ZSTD-FRAME container, so decode frame by frame.
-- Evidence path: `evidence/<domain>/<slug>/<timestamp>/{result.json, output.log}`. Keep compact,
-  redacted proof in Git and link needed bulk artifacts. See "Evidence retention for new runs" in
-  `agent-references/verification-flow.md`.
-- **Durable anchors (T-90): an ARTIFACT PATH is the anchor — a mailbox id is not a link.** A line
-  pointer rots by an EDIT (T-55), a mailbox id by a MAILBOX CLEARING; a seat citing an EXCHANGE copies
-  the quoted bytes into its own artifact. Long form: `agent-references/qa-discipline.md`.
-- **Derived surfaces are declared at PLAN time (T-88): `packages/*/dist/**`, `dist/mpd-package/**`,
-  `VENDOR_LOCK.json` and `.mpd/plans/**` belong to the INTEGRATION task's `inScope` at CREATION.** A LANE
-  must not declare a `dist/**` pattern for itself: on the OFFICIAL plane write-scope overlap is ADVISORY
-  ("advisory, not a lock"), and on the mpd record plane `approve` REFUSES two tasks whose scopes overlap
-  with no dependency path between them. Pre-declare the derived path on the task whose edits redden it.
-- **Preset/row conformance against the INSTALLED harness** (`preset-conformance`, required for any
-  preset/patch/overlay change): the installed plugin's own schemastery `Config` validates each row, and
-  the `mpd` preset's row set is pinned against `standard`; only a real mount sees this class.
-  Long form: `agent-references/qa-discipline.md`.
-- New case checklist: add row to SKILL.md case table; script + `--self-test`; real run; evidence dir.
-- **Verify on SETTLED hashes** (pin by hash, re-check after a settle window, sandwich a verifier's
-  read: hash -> work -> re-hash) and run a long-lived `dsh` with stdio to FILES, never pipes — both
-  long form: `agent-references/qa-discipline.md`.
-
----
+Prove behaviour with a real mount, registration or tool result. Decode session logs frame by
+frame and check calls plus non-error results. Model prose and config dumps cannot prove a load.
+Register new cases in `skills/dsh-qa/SKILL.md`, provide `--self-test` and run the real case.
+Compare settled hashes before and after verification. Direct long-lived DSH stdio to files.
+Commit compact redacted `evidence/<domain>/<slug>/<timestamp>/{result.json,output.log}`.
+Cite artifact paths and preserve quoted bytes (T-90). At planning time assign generated dist,
+pack, lock and plan paths to integration (T-88).
 
 ## 8. Installer & Profiles
 
-**The full former §8 body — the one-command install in detail, the build-script-free dependency closure,
-the packed-artifact layout and the legacy flow's measurements — is in
-`agent-references/installer-and-profiles.md`.**
+Use only `dsh.bundle.patch` (`cordis.patch.yml`, `presets/mpd.patch.yml`) through the profile loader.
+Never edit DSH sources, hand-write profiles or copy rows, skills or presets into the home.
+Keep dependencies build-script-free. See `agent-references/installer-and-profiles.md`.
 
-### The mounting contract — BINDING (user-set)
-
-**A row reaches the harness ONLY through `cordis.patch.yml` + the profile mechanism.** Concretely:
-(a) the deliverable is an INDEPENDENT PACKAGE (`@mpd-dsh/mpd`) whose `dsh.bundle.patch` array names its
-patch layers — this bundle's `cordis.patch.yml` (host rows) and `presets/mpd.patch.yml` (the `mpd` preset
-as an ordinary row); (b) the profile mechanism is the only way in: `dsh plugin --profile <p> add <spec>`
-installs the package, `reconcile` validates that the patch files load and appends the package name to
-`dsh.profile.bundles`, and the rows resolve from `<profile>/node_modules`; (c) this repository NEVER
-edits DSH sources, NEVER writes a profile by hand and NEVER pushes a row into `<DSH_HOME>` (the retired
-escape hatches — a home `cordis.patch.yml`, a copied `skills/` tree, a preset directory — are dev/QA
-flows or removed outright); (d) uninstall is the mirror image, one command, leaving no INSTALLED
-residue (no profile rows, no home copy of skills or presets) while user data under `~/.mpd/**` and
-the workspace's `.mpd/` are RETAINED BY POLICY (`docs/tui.md` §2.1). A
-capability that arrives by any other route is a defect — `verify-plugin-manifest --pack` plus the Docker
-lane hold this line.
-
-### Primary flow: ONE command, no extra step
-
-- **The USER-facing install is ONE command against the PUBLISHED package — no clone, no build:**
-  `dsh plugin --profile web add @mpd-dsh/mpd@0.22.1` pins this release once it is available on npm.
-  The unversioned `@mpd-dsh/mpd` takes whatever `latest` the registry serves.
-  `dsh plugin --profile web add github:HaroldZ32/My-Power-Dsh` is the same one
-  command from the repository (and the Docker lane's proof spec, §4). pnpm packs it through the
-  manifest's **`files` allowlist**, then `reconcile` reads the
-  installed package's `dsh.bundle.patch` files, validates that they load, and appends the package name to
-  `dsh.profile.bundles`. Proof: the live lane `node scripts/docker-e2e.ts --mode oneclick --spec
-  github:HaroldZ32/My-Power-Dsh` on a bare `ubuntu:24.04`.
-- **A plain `github:<owner>/<repo>` spec resolves the repository's DEFAULT BRANCH** (measured 2026-09-28:
-  it served `master` while the wave sat on `dev`, so the install ran OLD code). An installable wave is
-  RELEASED to the default branch (§11); a dev install must name the ref (`github:<owner>/<repo>#dev`).
-- **`cd <repo> && dsh plugin --profile web add .`** is the whole install from a CHECKOUT. The repo root IS
-  the bundle package: `package.json` is named `@mpd-dsh/mpd` and declares `dsh.bundle.patch` (an ARRAY:
-  `./cordis.patch.yml` then `./presets/mpd.patch.yml`), `dsh.client` (`platform: web`), the `exports` map
-  the rows resolve through, and the toolchain `optionalDependencies`. `dsh plugin --profile web remove @mpd-dsh/mpd`
-  is the one-command uninstall.
-- **The published dependency closure is BUILD-SCRIPT-FREE on purpose**: pnpm 11 hard-exits on unapproved
-  dependency build scripts (`ERR_PNPM_IGNORED_BUILDS`) and `dsh plugin add` has no approval channel, so
-  `dsh-better-sidebar` is an optional PEER (`>=0.28.0 <0.29.0`) + a `devDependency` pinned at `0.28.0`
-  (the transitive `node-pty` postinstall that OLDER releases pulled is the historical reason; it has been
-  gone since 0.24.1, measured 2026-10-02, and 0.28.0 ships no install script either, measured 2026-10-21
-  — its row's mount guard disables it when absent). 0.28.0 declares DSH peers `^0.2.1-rc.1`
-  (excludes DSH 0.3, see `docs/development.md`), injects `["webServer","sessions","connection","tools"]`, and contributes each mpd sidebar
-  page twice — the primary tab plus a `bottomOnly` bottom-workbench twin (`<id>:bottom`) — with the
-  official right sidebar as the fallback when the package is absent. Use `package.json` for the
-  current optional dependency list.
-- Every path-bearing patch value resolves through the loader's `baseUrl` (the profile directory), so the
-  same patch works for a checkout install and for a packed install. The `mpd` preset and the skill corpus
-  are SERVED by reference (`preset-mpd` → the inline plugin list, `mpd-bootstrap` → `<bundle>/skills`) —
-  no home copy, so uninstall leaves no residue.
-- **`node scripts/pack-mpd.ts` (alias `npm run pack`) is the RELEASE step, not an install step**: it
-  assembles the relocatable `dist/mpd-package/` (tarball installs: `dsh plugin --profile web add
-  dist/mpd-package`); a checkout install never needs it.
-- **After a code change:** rebuild the touched package's `dist/` and restart dsh — a `link:` install
-  reads the checkout directly. Re-pack only when the distribution artifact must be refreshed, and bump
-  `package.json` version for releases.
-
-### Dev/QA flow (legacy): `scripts/install-profile.ts`
-
-- `node scripts/install-profile.ts --yes [--profile mpd|mpd-headless] [--dsh-home X]` (default
-  `--dry-run`); never run it against the real home from a QA context. Long form:
-  `agent-references/installer-and-profiles.md`.
-
----
+Install with `dsh plugin --profile web add @mpd-dsh/mpd@0.22.1` once published, or
+`dsh plugin --profile web add .` from a checkout. Rebuild changed dist and restart DSH.
+Remove with `dsh plugin --profile web remove @mpd-dsh/mpd`. Retain user and workspace data.
+Use `node scripts/pack-mpd.ts` for distribution only.
 
 ## 9. Vendor & Baseline
 
-- `VENDOR_LOCK.json`: upstream commit/version/stats recorded as HISTORICAL provenance, plus per-asset
-  `fileCount` + `sha256` (single file) or `treeSha` (dir, sorted relpath + per-file sha256). **The
-  FINGERPRINTS are blocking; the identity half is a record.** Since the de-vendor wave (2026-10-07)
-  nothing reads, copies, patches or audits the upstream repositories, so the gate needs no checkout and
-  no network. **Nor is anything built from an in-repo snapshot any more** (wave B2, 2026-10-08): the MCP
-  servers are our own code or DECLARED npm dependencies started by thin launchers.
-- Update policy: never chase upstream; a baseline change requires a deliberate branch + evidence.
-- Vendored skill corpus: refresh as whole-dir replacements from upstream, keep provenance links.
-- **`skills/**` has ONE writer per wave (single-skills-writer rule).** Every `skills/**` edit invalidates
-  the corpus `treeSha` in `VENDOR_LOCK.json`, and the re-pin must land in the SAME commit as the change
-  that invalidated it (§11). Two writers therefore force two coupled commits, a mid-wave re-pin, and a
-  `verify-vendor` failure on anyone who commits in between. Serialize all `skills/**` edits of a wave
-  through a single writer and re-pin exactly once.
-
----
+Change baselines deliberately on a branch with evidence. Verify local fingerprints offline.
+Never chase or audit upstream. Replace whole skill directories with provenance links.
+One writer handles all `skills/**` edits per wave. The captain runs
+`node scripts/repin-vendor.ts --write --i-know-this-is-the-captains-step` once and commits
+`VENDOR_LOCK.json` with the edits that invalidate its treeSha. Run `bun run verify:vendor`.
 
 ## 10. Security & Privacy
 
-- Credentials: only ever copied into an ephemeral QA sandbox; never committed, logged, or echoed.
-- Evidence logs must not contain secret material (api key values, tokens).
-- License: MIT (LICENSE.md, Copyright (c) 2026 HaroldZ32); third-party components keep their own
-  licences (LICENSE-NOTICES.md).
-
----
+Copy credentials only into ephemeral QA sandboxes. Never log, echo or commit secrets.
+See `LICENSE.md` (MIT) and `LICENSE-NOTICES.md` for third-party terms.
 
 ## 11. Release Process
 
-1. From dev: `git checkout -b release/vX.Y.Z`; bump the version in ALL THREE carriers —
-   `package.json`, `dsh-plugin.json`, `dsh-distribution.json` (`verify:manifest` reddens on any
-   mismatch) — plus the changelog note.
-   - **Version + docs move TOGETHER:** every version literal and every published-version statement
-     (README table row + Notes, §8's install line) lands in THIS commit — no post-publish docs PR.
-2. Full gate sweep. §4's gate table is the authority: run every row it marks for this change, plus the
-   two it does not carry — `node scripts/verify-no-host-override.ts` (NOT a `verify:gates` member) and
-   `node scripts/verify-manual-paths.ts` (whenever `AGENTS.md` changed) — plus the real smoke cases
-   `dual-track-smoke` and `mcp-call`. Run the static aggregate and pinned root tests from §4. Run
-   `bun run verify:vendor` after the wave's single
-   `node scripts/repin-vendor.ts --write --i-know-this-is-the-captains-step` re-pin when `skills/**`
-   changed.
-   - **LAST: the Docker real-machine lane, per §4's Docker row — all three runs, all three stamps cited.** The
-     credentialed `node scripts/docker-e2e.ts --mode source --require-docker --live` then `--mode
-     oneclick --require-docker --live`, AND the credential-free `node scripts/docker-acceptance.ts`
-     regression run shared with GitHub Actions — a credentialed run cannot see a path that depends on an EMPTY model
-     catalog (measured 2026-10-23, PR #62). The shared command sets `--no-browser`: a
-     browser-enabled one records `ui.replyRendered` as a DECLARED BOUND that the required-arm gate turns
-     into exit 3 by design, and `--live` with no key exits 3 before the build.
-   - **Release-checklist line (VENDOR_LOCK pairing rule):** `VENDOR_LOCK.json` lands in the SAME commit
-     as every `skills/**` change that invalidates its `treeSha`; with the single-skills-writer rule (§9)
-     that is exactly ONE re-pin per wave — verify the wave's single re-pin is present and that no
-     `skills/**` change is committed without it.
-3. Merge `--no-ff` to master with `release: vX.Y.Z …`; annotated tag `vX.Y.Z`.
-4. Push master + tag; GitHub Release; announce.
-5. **Publish — a human step.** The `v*` tag push STAGES the release on npm; nothing is public and
-   `latest` does not move until a human runs `npm stage approve <stage-id>`. Runbook:
-   `agent-references/installer-and-profiles.md`, "Publishing to npm".
-
----
+1. From dev run `git checkout -b release/vX.Y.Z`. Limit changes to version and docs. Update
+   `package.json`, `dsh-plugin.json`, `dsh-distribution.json`, changelog, README versions,
+   publication statements and §8 together.
+2. Run the full §4 sweep including the separate host override check, §9 pairing check and
+   real `dual-track-smoke` and `mcp-call` cases.
+   Run Docker last in this order and cite all three stamps.
+   - `node scripts/docker-e2e.ts --mode source --require-docker --live`
+   - `node scripts/docker-e2e.ts --mode oneclick --require-docker --live`
+   - `node scripts/docker-acceptance.ts` without credentials
+3. Merge `--no-ff` to master with `release: vX.Y.Z …` and create annotated tag `vX.Y.Z`.
+4. Push master and tag, create the GitHub Release and announce.
+5. Tag push stages npm publication. Only a human runs `npm stage approve <stage-id>`. See `agent-references/installer-and-profiles.md`.
 
 ## 12. Troubleshooting (known)
 
-The full symptom → cause/fix table lives in **`agent-references/troubleshooting.md`** (on demand, not
-injected; see the Reference Index): the former body of this section, moved verbatim 2026-09-17 by the T-22
-instruction-budget split and hash-verified under `evidence/gates/agents-budget/`.
-
-**Harness-owned frictions — CLOSED by a rule plus a helper** (user decision 2026-09-17): T-21, T-23, T-24,
-T-26, T-43, T-54, T-55, T-92, T-93. Each is DSH behaviour we do not fight; its rule, helper command and
-measurement are in `agent-references/troubleshooting.md` (quick index: that file's last section).
-
----
+Check `agent-references/troubleshooting.md` for boot, gate, tool or team failures before fixing.
 
 ## 13. Glossary
 
-**The full glossary — every term with its long form, plus the 0.1.7 preset-form change — is in
-`agent-references/glossary.md`.** The three definitions this section is CITED for (roster, team-model
-slot, workmate) stay here, with the verifier's envelope.
-
-- **roster**: the specialist roster served by `mpd-roles-plugin` (`mpd_roles_list` / `mpd_role_spawn` /
-  `mpd_role_persona`) as teammate instantiation templates for the OFFICIAL Agent Teams plugin. The eleven
-  members are addressed by NAME: Architect, Researcher, Planner, Deep Worker, Senior Engineer, Lead,
-  Explorer, Reviewer, Plan Reviewer, Vision Analyst, Junior Engineer. The stable `id` is INTERNAL —
-  refused as TOOL INPUT and exposed by NO tool output, render, web route or GUI. The **read-only
-  discipline is the exported deny list**, exactly ten names, identical in `mpd-roles-plugin` and
-  `mpd-workmate-plugin` (asserted by `roles.test.ts`): `write`, `edit`, `mpd_hashline_edit`, `bash`,
-  `mcp__ast_grep__rewrite`, `mcp__ast_grep__scan`, `mcp__lsp__rename_symbol`,
-  `mcp__lsp__rename_symbol_strict`, `mpd_role_spawn_async`, `mpd_role_consult`. **Do NOT re-add `str_replace_editor` / `apply_patch`, and do not filter the list with `dsh.hasTool`** —
-  the harness validates the WHOLE list at spawn time; the tolerant validation (`restrictToolsTolerant`),
-  the 2026-10-10 change, the ONE-logged-retry behaviour and the two enforcement surfaces are in
-  `agent-references/glossary.md`.
-- **team-model slot → agent route**: the slot is NO LONGER a persisted unit; the unit of model
-  configuration is the AGENT. Each of the eleven roster members has its OWN persisted route —
-  `agentRoutes.<Agent>.{provider,model,reasoningEffort?,fallbacks?}`, set and cleared individually — in
-  `mpd.jsonc` / the `mpd` settings namespace, with ZERO `.default()` in the subtree (it would beat the
-  user's file). **THERE IS NO PERSISTED BIG SLOT:** the four groups (`TEAM_MODEL_SLOT_GROUPS`) survive
-  ONLY as the `/mpd-model` BULK-EDIT shortcut — a group write OVERWRITES every member's own entry, after
-  a confirmation panel that lists the affected agents and their current routes, and stores nothing of its
-  own; a cancel writes nothing. An agent with no usable route REFUSES a single-call spawn
-  (`mpd_role_spawn` / `mpd_workmate_spawn`) with ONE structured `AGENT_UNCONFIGURED` error naming the
-  agent, the missing leaves (`agentRoutes.<Agent>.provider`, `.model`) and BOTH recovery paths
-  (`/mpd-model`, or `agentRoutes.<Agent>` in `<ws>/.mpd/mpd.jsonc`) — nothing written, no child started;
-  `unrouted` is NOT a refusal (an EXTENSION role keeps its own chain and still spawns), so only a BASE
-  roster agent is refused. The service read is TOTAL, so displays render `<unconfigured>` and only spawn
-  appliers throw. A team member the executor cannot match INHERITS the staging session's route with ONE
-  log line and NO throw (identity precedence `role` → HEAD of `description` → whole `name`). **The
-  legacy `teamModels` block is MIGRATED ONCE, then IGNORED and NEVER rewritten**: on mount all eleven
-  entries are written to `<ws>/.mpd/mpd.jsonc` — materialized from the groups or seeded from the live
-  catalog (`deepseek-flash`) — and `<ws>/.mpd/model-config-seed.json` records `{"version": 2}`;
-  initialization runs while that marker is absent, unparsable or below v2 (a v0.15.x marker does NOT
-  strand a returning workspace), and a v2 marker means a deleted block is never re-seeded.
-  `mpd-roster-provider-plugin` serves only the refused `spawn_teammate` path (§5 rule 5), so it routes
-  nothing by default. Long form: `agent-references/glossary.md`.
-- **verifier's envelope**: the tool/path boundary a BOUND VERIFIER SEAT works inside — **PROSE since
-  2026-10-17** once the hook was withdrawn, so a seat is BOOKKEEPING, not a fence; an unproven basis is
-  UNVERIFIED. **Long form: `agent-references/glossary.md`.**
-- **workmate**: a durable, evolving agent instance in `~/.mpd/workmate/` created by `mpd-workmate-plugin`
-  (`mpd_workmate_*`) from a roster BASE template with an independent name; it self-summarizes after each
-  work (persona + independent memory, size-capped) and keeps a short note card. Reuse is via
-  `mpd_workmate_match`; weak matches must NOT be forced. Two rules a caller must know: **the directory
-  name IS the instance key** (`meta.name` is only a display mirror), and `delete` is ARCHIVE-FIRST
-  (permanent only with `purge: true` + `confirm === name`), with both mutations refused while the workmate
-  is in use. A base is addressed by its functional NAME only; `baseId` is internal provenance no tool
-  output, web route or GUI ever exposes. Long form: `agent-references/glossary.md`.
+See `agent-references/glossary.md` for details. Address the eleven roster templates by name.
+Keep internal IDs private. Each agent has its own route. Team-model slots only group bulk edits.
+A workmate keeps a durable record under `~/.mpd/workmate/`. Never force weak matches or reuse
+a one-shot session. Delete by archiving unless purge is explicitly confirmed.
+The verifier's envelope describes expected access. A seat records assignment and cannot
+prove blindness.

@@ -1,0 +1,18 @@
+$ node scripts/verify-manual-paths.ts
+[verify-manual-paths] manual-sha256 040d45b8d2c1a1113ed43a96cbf5ae5b91e2ec30a0cb946ca846cff33736a46e bytes=13637 mtime=2027-01-02T06:43:16.718Z
+[verify-manual-paths] census bucket=unresolved direction=audited count=0 reason="audited: the path does NOT exist at the repo root"
+[verify-manual-paths] census bucket=anticipatory direction=declared count=2 reason="DECLARED anticipatory class: the manual names it, the repository keeps it by design and deliberately does NOT create it (AGENTS.md §3) — printed with its count so an exemption for a file that does not exist can never rot silently"
+[verify-manual-paths] PASS resolved=56 over-report=36 under-report=15 declared=2 (every audited path exists; the DECLARED anticipatory class is named with its reason and counted apart; the two matcher-error directions above are reported, not merged)
+exit 0
+
+$ bun run verify:docs
+[verify-docs-parity] root=/home/haroldzhao/MyProj/DshProj/My-Power-Dsh pairs=61 failed=0 violations=0 exempt=24 derived=3 links=692 dead=0 — PASS
+exit 0
+
+$ git diff --check
+exit 0
+
+$ bun run verify:manifest (temporary HOME and DSH_HOME)
+ok    packed-content: npm pack --dry-run lists 1329 file(s); 0 required path(s) absent; 0 runtime state file(s) leaked
+VERDICT: PASS — the install-time rules and the packaging contract hold.
+exit 0

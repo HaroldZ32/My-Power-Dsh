@@ -1,0 +1,22 @@
+$ node scripts/verify-manual-paths.ts
+[verify-manual-paths] manual-sha256 2e7cf3492c883feda560c73095e3d92e2330ee3f1936e9db733b31642995e14a bytes=13619 mtime=2027-01-02T06:37:39.791Z
+[verify-manual-paths] census bucket=unresolved direction=audited count=0 reason="audited: the path does NOT exist at the repo root"
+[verify-manual-paths] census bucket=anticipatory direction=declared count=2 reason="DECLARED anticipatory class: the manual names it, the repository keeps it by design and deliberately does NOT create it (AGENTS.md §3) — printed with its count so an exemption for a file that does not exist can never rot silently"
+[verify-manual-paths] PASS resolved=56 over-report=36 under-report=15 declared=2 (every audited path exists; the DECLARED anticipatory class is named with its reason and counted apart; the two matcher-error directions above are reported, not merged)
+exit 0
+
+$ bun run verify:docs
+[verify-docs-parity] root=/home/haroldzhao/MyProj/DshProj/My-Power-Dsh pairs=61 failed=0 violations=0 exempt=24 derived=3 links=692 dead=0 — PASS
+exit 0
+
+$ git diff --check
+exit 0
+
+$ bun run verify:manifest (sandbox)
+FAIL  packed-content: npm pack --dry-run could not be read, so the packed set is UNKNOWN: npm did not return valid JSON
+exit 1
+
+$ bun run verify:manifest (outside restricted sandbox, temporary HOME and DSH_HOME)
+ok    packed-content: npm pack --dry-run lists 1329 file(s); 0 required path(s) absent; 0 runtime state file(s) leaked
+VERDICT: PASS — the install-time rules and the packaging contract hold.
+exit 0

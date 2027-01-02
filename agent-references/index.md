@@ -2,18 +2,15 @@
 
 Agent-facing, English-only reference files for the repository manual `AGENTS.md`. They live outside
 the instruction-file discovery path (no `AGENT.md`/`AGENTS.md`/`CLAUDE.md` here), so they are never
-auto-injected: an agent opens them when `AGENTS.md`'s "Reference Index (on-demand)" section, or a
-pointer inside `AGENTS.md`, sends it here.
+auto-injected. Read the matching section of [manual details](./manual-details.md) before using a
+historical snapshot. The current manual and its companion take precedence over older examples.
 
-This tree is agent-facing, not human-facing: the bilingual rule does not apply, no `*.zh-CN.md`
-twin is required, and `bun run verify:docs` does not discover these files.
-
-In a packed artifact (`dist/mpd-package/`) there is no `AGENTS.md` and no Reference Index: the
-pointers above do not resolve there, so each file in this tree stands alone — the two moved bodies
-keep their `§N` provenance lines as historical citations of the repository manual, not links.
+Keep agent references in English. `bun run verify:docs` skips this directory.
+Section numbers (§N) refer to the repository manual.
 
 | File | Holds |
 |---|---|
+| `manual-details.md` | Current language policy details and sections numbered to match `AGENTS.md` §§1–13 |
 | `troubleshooting.md` | the full symptom → cause/fix table (former `AGENTS.md` §12 body) |
 | `repository-layout.md` | the map of `AGENTS.md` §3 (the tree moved there VERBATIM 2026-10-08 by the wave E instruction-budget split): every root entry, every `packages/<dir>` and what each one owns |
 | `verification-flow.md` | the ordered verification flow behind `AGENTS.md` §4/§11 — AND the former §4 body verbatim (the full gate table with every per-row measurement): what each gate is worth, why the Docker real-machine lane is the LAST step, and the measured rootless / skip / `--require-docker` policy |
