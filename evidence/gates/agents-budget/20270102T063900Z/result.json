@@ -1,0 +1,75 @@
+{
+  "revision": "aaa6350f741529868df4c16760208c2e72ff450f",
+  "reviewer": "Independent reviewer V1",
+  "basis": [
+    "Frozen size and policy contract",
+    "HEAD:AGENTS.md",
+    "agent-references/context-discipline.md §2",
+    "agent-references/verification-flow.md",
+    "agent-references/git-model.md §5"
+  ],
+  "toolchain": {
+    "bun": "1.4.2",
+    "node": "v24.21.0",
+    "git": "git version 2.53.0",
+    "npm": "11.19.0"
+  },
+  "before": {
+    "bytes": 60751,
+    "sha256": "09ff7ce2d1ee1219b7ab9e3dcd573ad8fd2a6ca708a3feb73983f49f9cc80fdd",
+    "last_section_started_at_32768_bytes": 5
+  },
+  "after": {
+    "AGENTS.md": {
+      "bytes": 13619,
+      "sha256": "2e7cf3492c883feda560c73095e3d92e2330ee3f1936e9db733b31642995e14a"
+    },
+    "agent-references/manual-details.md": {
+      "bytes": 18479,
+      "sha256": "ad3cd7397dcb9ea991d44b45bbb4ea7913ba3462d3392e89ee02491078cd011a"
+    },
+    "agent-references/index.md": {
+      "bytes": 4877,
+      "sha256": "cb30b6a89180e0335cdfda8ce140cb63b8f5b45a187797ba431a9fddf49f59c6"
+    }
+  },
+  "reduction_percent": 77.58,
+  "last_section_complete_at_16384_bytes": 13,
+  "matching_numbered_sections": 13,
+  "links": {
+    "relative_targets_checked": 19,
+    "anchors_checked": [
+      "./verification-flow.md#evidence-retention-for-new-runs",
+      "./installer-and-profiles.md#publishing-to-npm-the-staged-lane"
+    ]
+  },
+  "commands": [
+    {
+      "command": "node scripts/verify-manual-paths.ts",
+      "exit": 0
+    },
+    {
+      "command": "bun run verify:docs",
+      "exit": 0
+    },
+    {
+      "command": "git diff --check",
+      "exit": 0
+    },
+    {
+      "command": "bun run verify:manifest",
+      "environment": "restricted sandbox",
+      "exit": 1,
+      "reason": "npm returned empty stdout to Node spawnSync, so the gate could not parse the manifest JSON."
+    },
+    {
+      "command": "bun run verify:manifest",
+      "environment": "outside restricted sandbox with temporary HOME and DSH_HOME",
+      "exit": 0
+    }
+  ],
+  "review": "Found missing explicit ban on direct pushes to master. Confirmed §5 restores it after repair.",
+  "checks": "Settled pre/post hashes match. Compared headings, front-loaded guidance, language policy, gate triggers and commands, captain rules, Git and review policy, compatibility, isolation and release obligations with baseline docs. Checked relative Markdown links outside code spans and both fragments.",
+  "bounds": "Documentation-only review. Cutoffs simulated by byte slicing. No runtime or live loader validation. No MPD verification tools in this harness. Gate output is excerpted.",
+  "verdict": "PASS"
+}
